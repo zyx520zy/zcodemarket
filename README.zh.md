@@ -1,0 +1,173 @@
+<p align="center">
+  <img src="site/logo.svg" width="88" alt="zcodemarket logo">
+</p>
+
+# zcodemarket
+
+[中文](README.zh.md) | [English](README.md)
+
+[![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
+[![plugins](https://img.shields.io/badge/plugins-12-4657e6)](site/index.zh.html)
+[![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
+
+好用的 ZCode 插件市场：**浏览 / 搜索 / 一键安装**，仓库根目录的 `marketplace.json` 就是市场清单，任何 ZCode 客户端都可以直接添加，无需搭建任何服务。
+
+👉 **[在线浏览插件（支持实时筛选）](https://zyx520zy.github.io/zcodemarket/)**
+
+## 特性
+
+- **免服务市场** — 纯 GitHub 仓库，`marketplace.json` 即清单，添加即用
+- **浏览与筛选** — [生成式浏览站点](https://zyx520zy.github.io/zcodemarket/)：分类跳转 + 实时搜索，双语（中/英）
+- **社区插件导入管线** — `scripts/import_plugins.py` 在 GitHub 上搜索带 "Z Code" 字样的插件仓库、校验插件清单、生成待审条目
+- **自动校验** — CI 对清单结构、插件命名、本地组件路径、SKILL.md frontmatter、分类字段逐项检查
+- **第三方市场源推荐** — 精选 7 个社区市场仓库，可作为额外市场源添加
+
+## 已收录插件（12）
+
+### 开发工具
+
+| 插件 | 说明 | 版本 | 来源 |
+| --- | --- | --- | --- |
+| Commit Writer（提交信息助手） | 根据暂存区改动生成 Conventional Commits 风格的提交信息 | 0.1.0 | 内置 |
+| Plugin Scaffold（插件脚手架） | 生成符合本市场收录规范的新插件骨架，并自动登记清单 | 0.1.0 | 内置 |
+| GLM Hammer（锻锤工程 Harness） | 三评审团强规划 + worker-validator-critic 实现循环，hooks 强制评审门禁 | 0.6.0 | [tmdgusya/glm-hammer](https://github.com/tmdgusya/glm-hammer) |
+| pstack for ZCode（pstack 全量移植） | poteto pstack 工作流全量移植：54 个技能 + 可选摘要 hook | 0.15.50 | [ChHsiching/pstack-zcode](https://github.com/ChHsiching/pstack-zcode) |
+| Embedded Workbench（嵌入式工具箱） | FreeRTOS、Keil MDK、ARMCLANG、HardFault 排查、LVGL 模式等嵌入式技能 | 0.9.11 | [AmethystLuna/embedded-workbench](https://github.com/AmethystLuna/embedded-workbench) |
+| Speccode（规范驱动开发） | SDD 方法论：多需求并行开发、规格托管、标准化 PR 流程 | 0.9.1 | [vip-pan/speccode](https://github.com/vip-pan/speccode) |
+
+### 效率
+
+| 插件 | 说明 | 版本 | 来源 |
+| --- | --- | --- | --- |
+| Meow Memory Carry（跨会话记忆交接） | /handoff 沉淀会话知识入库，/recall 新窗口载入继续 | 0.1.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
+| Auto Continue（自动继续） | 对话结束时自动让 agent 继续，支持时长/自定义消息/agent 豁免 | 1.1.0 | [chr431/zcode-plugin-auto-continue](https://github.com/chr431/zcode-plugin-auto-continue) |
+| Auto Resume（自动恢复） | 因系统繁忙/限流/5xx 中断时自动恢复任务，永久性错误不盲目重试 | 0.1.0 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
+| Dragon Agents（研究型子代理） | 仓库地图、审计、CI 分诊、代码评审、论断核查、金融研究简报等子代理 | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
+
+### 实用工具
+
+| 插件 | 说明 | 版本 | 来源 |
+| --- | --- | --- | --- |
+| TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.23 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
+| ZCode Beautify（壁纸美化） | 导入壁纸（含 Wallpaper Engine），Material Design 3 动态取色 | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
+
+> 社区插件条目指向作者仓库（`source: github`），安装时由 ZCode 直接从对应仓库拉取；版本号与上游清单保持同步，由 `python3 scripts/import_plugins.py verify` 定期核对。
+
+## 第三方市场源
+
+这些仓库本身就是 ZCode 插件市场，可作为额外的市场源添加（完整信息见 [marketplace-sources.json](marketplace-sources.json)）：
+
+| 市场 | 仓库 | 内容 |
+| --- | --- | --- |
+| suian-zcode-plugins | [ONEGAYI/ZCode-Plugins](https://github.com/ONEGAYI/ZCode-Plugins) | AI 会话自动命名、会话操控 MCP |
+| agent-board-market | [zheyu-Julie-Liu/zcode-agent-board](https://github.com/zheyu-Julie-Liu/zcode-agent-board) | 跨对话多 Agent 任务看板 |
+| expert-panel-market | [Zhang24y/expert-panel](https://github.com/Zhang24y/expert-panel) | 专家团共识评审 |
+| trellis-zcode-marketplace | [CNHLAIA/ZCode-Trellis-Plugin](https://github.com/CNHLAIA/ZCode-Trellis-Plugin) | Trellis 项目级 hooks 桥接 |
+| ops120-zcode-plugins | [ops120/ops120-zcode-plugins](https://github.com/ops120/ops120-zcode-plugins) | Agent 模型路由 / 多模型协作 |
+| tps-local-marketplace | [shy3130/zcode-tps-monitor](https://github.com/shy3130/zcode-tps-monitor) | 会话 tok/s 吞吐监控 |
+| duanluan-zcode-plugins | [duanluan/zcode-plugins](https://github.com/duanluan/zcode-plugins) | open-code-review、zcode-vision 等 |
+
+## 添加到 ZCode
+
+1. 打开 **插件市场 / Plugin Marketplace**。
+2. 点击 **添加 / Add → 添加插件市场 / Add Plugin Marketplace**。
+3. 粘贴本仓库地址：`zyx520zy/zcodemarket`（或完整 URL `https://github.com/zyx520zy/zcodemarket`），点击 **添加 / Add**。
+4. 在 **个人 / Personal** 中找到 zcodemarket 下的插件，点击 **安装 / Install**。
+5. 安装后可在 **设置 → 插件 / Settings → Plugins** 管理插件的启用状态。
+
+> 网络提示：添加市场失败且报 `RPC failed` / `timed out` / `early EOF` 时，设置环境变量 `ZCODE_HTTP_PROXY=http://host:port` 后重试（ZCode 只读取这个变量）。
+
+也可以本地使用：`git clone` 本仓库后，把克隆出的目录粘贴为市场根目录。
+
+## 更新插件
+
+1. 插件市场页的齿轮按钮 → **市场源 / Marketplace Sources** → 找到 zcodemarket → **刷新该市场 / Refresh this marketplace**。
+2. 回到 **个人 / Personal**，打开插件详情，出现 **更新 / Update** 时点击更新。
+
+## 插件导入与筛选（维护者）
+
+市场里的社区插件由 `scripts/import_plugins.py` 从 GitHub 上带 "Z Code" 字样的仓库中筛选而来，流程可复现：
+
+```bash
+# 1. 搜索候选仓库（默认查询见 scripts/sources.json，均可带 "Z Code" 字样）
+python3 scripts/import_plugins.py search
+
+# 2. 复核入选仓库与市场内全部外部条目的清单仍然有效
+python3 scripts/import_plugins.py verify
+
+# 3. 为新仓库生成待审的 marketplace.json 条目（只打印，不写入）
+python3 scripts/import_plugins.py add <owner>/<repo> --category developer-tools
+```
+
+筛选规则：仓库根目录必须存在 `.zcode-plugin/plugin.json`（或兼容的 `.claude-plugin/plugin.json`）；`marketplace.json` 仓库不作为插件导入，而是收录进「第三方市场源」。落选仓库与原因都记录在 [scripts/sources.json](scripts/sources.json) 里，随时可以复查或翻案。
+
+## 收录插件
+
+### 方式 A：插件放进本仓库
+
+目录结构：
+
+```text
+plugins/<your-plugin>/
+  .zcode-plugin/plugin.json        # 插件清单，name 必须与市场条目一致
+  skills/<your-plugin>/SKILL.md    # 技能插件
+  # 或
+  commands/<your-plugin>.md        # 命令插件
+```
+
+提交步骤：
+
+1. Fork 本仓库，在 `plugins/` 下新增插件目录。
+2. 在根目录 `marketplace.json` 的 `plugins` 数组中追加条目：`source` 用相对路径 `./plugins/<your-plugin>`，`version`/`description` 必须与插件清单一致，并带上 `category`（官方分类：`developer-tools` / `productivity` / `utilities` / `finance`）。
+3. 提交 PR。CI 会自动运行 `scripts/validate.py` 校验，通过后合并。
+
+不想手写清单条目？安装本市场的 **Plugin Scaffold** 插件后，在 ZCode 中运行 `/new-plugin <名称> <描述>`，即可自动生成骨架并登记清单。
+
+### 方式 B：插件放在你自己的 GitHub 仓库
+
+市场条目的 `source` 支持指向外部仓库：
+
+```json
+{
+  "name": "your-plugin",
+  "source": { "source": "github", "repo": "owner/your-plugin-repo" },
+  "version": "0.1.0",
+  "description": "插件说明",
+  "category": "developer-tools"
+}
+```
+
+要求：
+
+- 目标仓库根目录包含 `.zcode-plugin/plugin.json`（兼容 `.claude-plugin/plugin.json`）。
+- 市场条目必须写明 `version` 和 `description`（远端清单无法自动同步到列表展示）。
+- 同样通过 PR 提交条目，CI 校验通过后合并。
+
+## 本地校验与构建
+
+```bash
+python3 scripts/validate.py     # 清单与插件校验（本地与 CI 共用）
+python3 scripts/build_site.py   # 重新生成 site/ 浏览页面（改完 marketplace.json 后运行）
+```
+
+## 目录结构
+
+```text
+zcodemarket/
+  marketplace.json                 # 市场清单，ZCode 添加市场的入口文件
+  marketplace-sources.json         # 推荐的第三方市场源
+  plugins/                         # 内置插件
+  scripts/
+    validate.py                    # 清单校验脚本（本地与 CI 共用）
+    import_plugins.py              # 社区插件搜索 / 验证 / 导入管线
+    sources.json                   # 导入管线数据：查询、入选、落选与原因
+    build_site.py                  # 浏览站点生成器
+  site/                            # 生成的浏览站点（GitHub Pages）
+  .github/workflows/
+    validate.yml                   # PR/push 自动校验
+    pages.yml                      # 浏览站点部署
+```
+
+## License
+
+MIT

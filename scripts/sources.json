@@ -1,0 +1,80 @@
+{
+  "description": "Data for scripts/import_plugins.py: where candidates come from, which were accepted, and which were rejected (with reasons). Edit this file to change the import pipeline; marketplace.json stays the single source of truth for what is published.",
+  "searchQueries": [
+    "zcode plugin in:name,description,readme",
+    "zcode-plugin",
+    "\"ZCode\" plugin marketplace in:description"
+  ],
+  "manifestPaths": [
+    ".zcode-plugin/plugin.json",
+    ".claude-plugin/plugin.json",
+    "marketplace.json"
+  ],
+  "categories": [
+    "developer-tools",
+    "productivity",
+    "utilities",
+    "finance"
+  ],
+  "selected": {
+    "tmdgusya/glm-hammer": {
+      "category": "developer-tools",
+      "note": "engineering harness with hook-enforced review gates"
+    },
+    "ChHsiching/pstack-zcode": {
+      "category": "developer-tools",
+      "note": "full pstack port (54 skills); preferred over Luks3110/pstack-zcode which is an earlier port of the same upstream"
+    },
+    "AmethystLuna/embedded-workbench": {
+      "category": "developer-tools",
+      "note": "claude-plugin manifest, accepted because ZCode reads .claude-plugin/plugin.json too"
+    },
+    "vip-pan/speccode": {
+      "category": "developer-tools",
+      "note": "SDD process orchestration"
+    },
+    "Logocceai/meow-memorycarry-zcode": {
+      "category": "productivity",
+      "note": "session memory handoff"
+    },
+    "chr431/zcode-plugin-auto-continue": {
+      "category": "productivity",
+      "note": "auto-continue with /auto-continue command"
+    },
+    "cv-superding/zcode-auto-resume": {
+      "category": "productivity",
+      "note": "auto-resume on transient errors; coexists with auto-continue as an alternative"
+    },
+    "VirInvictus/dragon-agents": {
+      "category": "productivity",
+      "note": "research subagents"
+    },
+    "c80361619/zcode-toolkit": {
+      "category": "utilities",
+      "note": "desktop enhancement suite (plugin name zcode-tokenspeed)"
+    },
+    "sorrowKnight123/zcode-beautify-for-wallpaper-engine": {
+      "category": "utilities",
+      "note": "wallpaper / Monet theming (plugin name zcode-beautify)"
+    }
+  },
+  "rejected": {
+    "Luks3110/pstack-zcode": "earlier port of the same upstream as ChHsiching/pstack-zcode; kept only one to avoid two conflicting pstack installs",
+    "50kg/zcode-deepseek-eye": "skills/templates repo without a plugin manifest",
+    "ashelylinluo/zcode-plugin-swarm": "release zips only, no importable manifest at a fixed path",
+    "HHQ-666/zcode-model-puller": "client injection tool, not an installable plugin",
+    "tizerluo/zcode-open-bridge": "standalone bridge project, not packaged as a plugin",
+    "Adamaik/dsh-zcode-plugins": "DSH-format bundles, not ZCode manifests",
+    "pjpv/zcode-switch": "account switcher app, not a plugin",
+    "csuftt/zcode-jetbrains-plugin": "JetBrains IDE plugin, not a ZCode plugin"
+  },
+  "thirdPartyMarketplaces": [
+    "ONEGAYI/ZCode-Plugins",
+    "zheyu-Julie-Liu/zcode-agent-board",
+    "Zhang24y/expert-panel",
+    "CNHLAIA/ZCode-Trellis-Plugin",
+    "ops120/ops120-zcode-plugins",
+    "shy3130/zcode-tps-monitor",
+    "duanluan/zcode-plugins"
+  ]
+}

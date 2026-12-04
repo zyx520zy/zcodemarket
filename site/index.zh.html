@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zcodemarket · ZCode 插件市场</title>
+<meta name="description" content="精选的 ZCode 社区插件市场：浏览、搜索、一键安装。">
+<link rel="canonical" href="https://zyx520zy.github.io/zcodemarket/index.zh.html">
+<link rel="alternate" hreflang="zh-CN" href="https://zyx520zy.github.io/zcodemarket/index.zh.html">
+<link rel="alternate" hreflang="en" href="https://zyx520zy.github.io/zcodemarket/index.en.html">
+<style>
+:root{
+  --accent:#4657e6;--accent-soft:#e9ecfd;--ink:#12141c;--ink2:#5b6472;--ink3:#9aa3b2;
+  --line:#e5e8ef;--bg:#fafbfd;--card:#fff;--chip:#f1f3f8;--badge:#e9ecfd
+}
+@media (prefers-color-scheme:dark){
+  :root{--accent:#8b9aff;--accent-soft:#1d2340;--ink:#e8eaf2;--ink2:#a8b0c0;--ink3:#6b7384;
+  --line:#262b3a;--bg:#0f1117;--card:#171b26;--chip:#1e2230;--badge:#1d2340}
+}
+*{margin:0;box-sizing:border-box}
+body{font-family:-apple-system,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--ink);line-height:1.65}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:64rem;margin:0 auto;padding:0 1.5rem}
+header{display:flex;align-items:center;gap:.8rem;padding:1.1rem 0;border-bottom:1px solid var(--line)}
+header .logo{display:flex;align-items:center;gap:.55rem;font-weight:800;font-size:1.05rem;color:var(--ink)}
+header .logo:hover{text-decoration:none}
+header .logo svg{width:26px;height:26px}
+header .grow{flex:1}
+header a{color:var(--ink2);font-size:.9rem;margin-left:1.1rem}
+header a:hover{color:var(--accent);text-decoration:none}
+.head{padding:2.2rem 0 1.2rem}
+.head h1{font-size:clamp(1.7rem,4vw,2.4rem);font-weight:800;letter-spacing:-.02em}
+.head p{color:var(--ink2);margin-top:.7rem;max-width:44rem}
+.stats{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.1rem}
+.stats span{background:var(--chip);border-radius:999px;padding:.22rem .75rem;font-size:.82rem;color:var(--ink2)}
+.addbox{margin-top:1.2rem;background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:.9rem 1rem;font-size:.88rem;color:var(--ink2)}
+.addbox code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--badge);color:var(--ink);
+  border-radius:5px;padding:.1em .4em;font-size:.92em}
+.jump{display:flex;flex-wrap:wrap;gap:.4rem;margin:1.4rem 0 0}
+.jump button{font:inherit;font-size:.82rem;border:1px solid var(--line);background:var(--card);
+  border-radius:999px;padding:.24rem .75rem;color:var(--ink2);cursor:pointer}
+.jump button:hover{border-color:var(--accent);color:var(--accent)}
+.jump button small{color:var(--ink3);margin-left:.3rem}
+.filterrow{display:flex;align-items:center;gap:.8rem;margin-top:1.2rem}
+.filter{width:100%;max-width:24rem;font:inherit;font-size:.9rem;padding:.5rem .8rem;
+  border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.filter:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.count{font-size:.85rem;color:var(--ink3)}
+.grid{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr));
+  gap:.9rem;margin-top:.9rem}
+.grid>li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;
+  display:flex;flex-direction:column;gap:.45rem}
+.grid>li[hidden]{display:none}
+.card-top{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.card-top a.name{font-weight:700;font-size:.98rem;color:var(--ink)}
+.card-top a.name:hover{color:var(--accent)}
+.badge{font-size:.72rem;font-weight:600;background:var(--badge);color:var(--accent);
+  border-radius:999px;padding:.1rem .55rem}
+.chip{font-size:.72rem;background:var(--chip);color:var(--ink2);border-radius:999px;padding:.1rem .55rem}
+.card p{font-size:.84rem;color:var(--ink2)}
+.kw{font-size:.75rem;color:var(--ink3)}
+.kw code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--chip);border-radius:4px;
+  padding:.05em .35em;margin-right:.3rem}
+.meta{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--ink3)}
+.meta a{color:var(--ink2)}
+section.cat{padding:1.8rem 0 .4rem;border-top:1px solid var(--line);margin-top:1.4rem}
+section.cat h2{font-size:1.15rem;font-weight:700;scroll-margin-top:1rem}
+section.cat h2 small{color:var(--ink3);font-weight:500;font-size:.8rem;margin-left:.45rem}
+.empty{color:var(--ink3);font-size:.85rem;padding:1.2rem 0}
+footer{border-top:1px solid var(--line);margin-top:2.5rem;padding:2rem 0 3rem;font-size:.85rem;
+  color:var(--ink3);display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between}
+footer a{color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="logo" href="index.html"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor" opacity=".12"/><path d="M10 12l6 8 6-8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>zcodemarket</span></a>
+  <span class="grow"></span>
+  <a href="https://github.com/zyx520zy/zcodemarket" rel="noopener">GitHub</a>
+  <a href="https://github.com/zyx520zy/zcodemarket/blob/main/README.zh.md" rel="noopener">文档</a>
+  <a href="index.en.html" hreflang="en" rel="alternate">en</a>
+</header>
+
+<div class="head">
+  <h1>ZCode 插件市场</h1>
+  <p>基于 GitHub 的 ZCode 插件市场，把本仓库添加为插件市场即可直接安装以下插件；本页提供浏览与实时筛选，数据全部来自仓库内的 marketplace.json。</p>
+  <div class="stats"><span>12 插件</span><span>3 分类</span><span>7 第三方市场源</span></div>
+  <div class="addbox">添加市场：插件市场 → 添加 → 添加插件市场，粘贴 <code>zyx520zy/zcodemarket</code></div>
+  <nav class="jump"><button data-target="#cat-developer-tools">开发工具<small>6</small></button> <button data-target="#cat-productivity">效率<small>4</small></button> <button data-target="#cat-utilities">实用工具<small>2</small></button></nav>
+  <div class="filterrow">
+    <input id="filter" class="filter" type="search" placeholder="筛选插件（名称 / 描述 / 关键词）…" aria-label="筛选插件（名称 / 描述 / 关键词）…" autocomplete="off">
+    <span class="count" id="count" aria-live="polite">12 个插件</span>
+  </div>
+</div>
+
+<main>
+  <section class="cat" id="cat-developer-tools">
+    <h2>开发工具<small>6 插件</small></h2>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/commit-writer" rel="noopener">提交信息助手</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">内置</span>
+          </div>
+          <p>根据暂存区的改动生成 Conventional Commits 风格的提交信息</p>
+          <div class="kw"><code>git</code> <code>commit</code> <code>conventional-commits</code></div>
+          <div class="meta">
+            <span>commit-writer · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/commit-writer" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/AmethystLuna/embedded-workbench" rel="noopener">嵌入式开发工具箱</a>
+            <span class="badge">v0.9.11</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>嵌入式 C/C++ 开发工具箱：FreeRTOS、Keil MDK、ARMCLANG、HardFault 排查、状态机、架构、LVGL 模式与论断事实核查。</p>
+          <div class="kw"><code>embedded</code> <code>freertos</code> <code>keil</code> <code>arm</code> <code>lvgl</code></div>
+          <div class="meta">
+            <span>embedded-workbench · Amethyst Luna</span>
+            <a href="https://github.com/AmethystLuna/embedded-workbench" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/tmdgusya/glm-hammer" rel="noopener">锻锤工程 Harness</a>
+            <span class="badge">v0.6.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>锻锤工程 harness：设计令牌由设计师面板（crucible）验证、侦察优先的三评审团强规划、worker-validator-critic 实现循环，并以 hooks 强制安全/QA 评审门禁。</p>
+          <div class="kw"><code>planning</code> <code>workflow</code> <code>hooks</code> <code>engineering</code></div>
+          <div class="meta">
+            <span>glm-hammer · tmdgusya</span>
+            <a href="https://github.com/tmdgusya/glm-hammer" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">插件脚手架</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">内置</span>
+          </div>
+          <p>生成符合本市场收录规范的新插件骨架，并自动登记到市场清单</p>
+          <div class="kw"><code>scaffold</code> <code>template</code> <code>marketplace</code></div>
+          <div class="meta">
+            <span>plugin-scaffold · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/ChHsiching/pstack-zcode" rel="noopener">pstack 全量移植</a>
+            <span class="badge">v0.15.50</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>poteto pstack 工作流的 ZCode 全量移植：54 个技能与可选的 poteto-mode 摘要 hook（默认关闭），一次安装全部带走。</p>
+          <div class="kw"><code>workflow</code> <code>skills</code> <code>playbooks</code> <code>subagents</code></div>
+          <div class="meta">
+            <span>pstack-zcode · ChHsiching</span>
+            <a href="https://github.com/ChHsiching/pstack-zcode" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/vip-pan/speccode" rel="noopener">规范驱动开发</a>
+            <span class="badge">v0.9.1</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>SDD 规范驱动开发插件：多需求并行开发（git worktree）、仓库内规格托管、标准化 PR 流程与探索/文档/规划/子代理执行/评审方法论。</p>
+          <div class="kw"><code>sdd</code> <code>spec</code> <code>worktree</code> <code>pull-request</code></div>
+          <div class="meta">
+            <span>speccode · speccode</span>
+            <a href="https://github.com/vip-pan/speccode" rel="noopener">仓库</a>
+          </div>
+        </li>
+    </ul>
+  </section>
+  <section class="cat" id="cat-productivity">
+    <h2>效率<small>4 插件</small></h2>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/chr431/zcode-plugin-auto-continue" rel="noopener">自动继续</a>
+            <span class="badge">v1.1.0</span>
+            <span class="chip">效率</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>自动继续插件：对话结束（含正常结束与出错停止）时自动让 agent 继续；支持生效时长、自定义继续消息与 agent 豁免；/auto-continue 直连命令不消耗模型调用。</p>
+          <div class="kw"><code>auto-continue</code> <code>stop-hook</code> <code>session</code> <code>automation</code></div>
+          <div class="meta">
+            <span>auto-continue · chr431</span>
+            <a href="https://github.com/chr431/zcode-plugin-auto-continue" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/VirInvictus/dragon-agents" rel="noopener">研究型子代理集合</a>
+            <span class="badge">v1.7.5</span>
+            <span class="chip">效率</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>研究型子代理集合：仓库地图、文档漂移与发布审计、CI 分诊、代码评审、git 考古、论断核查、依赖与测试缺口审计，以及股票/ETF 研究简报等。</p>
+          <div class="kw"><code>subagents</code> <code>research</code> <code>review</code> <code>audit</code></div>
+          <div class="meta">
+            <span>dragon-agents · VirInvictus</span>
+            <a href="https://github.com/VirInvictus/dragon-agents" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/Logocceai/meow-memorycarry-zcode" rel="noopener">跨会话记忆交接</a>
+            <span class="badge">v0.1.5</span>
+            <span class="chip">效率</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>跨会话记忆交接：/handoff 将当前窗口的知识分层沉淀为 Markdown 记忆库，/recall 在新窗口按时间浏览并载入继续。</p>
+          <div class="kw"><code>memory</code> <code>handoff</code> <code>session</code> <code>context</code></div>
+          <div class="meta">
+            <span>meow-memorycarry-zcode · Logocceai</span>
+            <a href="https://github.com/Logocceai/meow-memorycarry-zcode" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/cv-superding/zcode-auto-resume" rel="noopener">自动恢复</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">效率</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>回合因「系统繁忙 / 限流 / 5xx / 超时 / 网络错误」等临时性错误中断时，自动注入继续指令恢复任务；永久性错误（认证、余额、模型不存在等）不盲目重试。</p>
+          <div class="kw"><code>auto-resume</code> <code>retry</code> <code>stop-hook</code></div>
+          <div class="meta">
+            <span>zcode-auto-resume · zcode-auto-resume contributors</span>
+            <a href="https://github.com/cv-superding/zcode-auto-resume" rel="noopener">仓库</a>
+          </div>
+        </li>
+    </ul>
+  </section>
+  <section class="cat" id="cat-utilities">
+    <h2>实用工具<small>2 插件</small></h2>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine" rel="noopener">壁纸美化</a>
+            <span class="badge">v0.2.1</span>
+            <span class="chip">实用工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>ZCode 桌面客户端美化：导入背景壁纸（含 Wallpaper Engine 场景），用 Material Design 3（Monet）动态取色适配 UI 配色，附实时设置面板。</p>
+          <div class="kw"><code>wallpaper</code> <code>theme</code> <code>beautify</code> <code>monet</code></div>
+          <div class="meta">
+            <span>zcode-beautify · sorrowKnight123</span>
+            <a href="https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/c80361619/zcode-toolkit" rel="noopener">桌面增强套件</a>
+            <span class="badge">v0.6.23</span>
+            <span class="chip">实用工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>ZCode 桌面客户端全方位原生体验增强套件：TPS 实时状态栏、提示词多模型智能润色、用量图表去截断与设置页模型拉取；全量幂等、安全可还原、支持按需逐项开关。</p>
+          <div class="kw"><code>desktop</code> <code>tps</code> <code>statusbar</code> <code>prompt</code> <code>usage</code></div>
+          <div class="meta">
+            <span>zcode-tokenspeed · c80361619</span>
+            <a href="https://github.com/c80361619/zcode-toolkit" rel="noopener">仓库</a>
+          </div>
+        </li>
+    </ul>
+  </section>
+  <section class="cat" id="sources">
+    <h2>第三方市场源<small>7</small></h2>
+    <p style="font-size:.87rem;color:var(--ink2);margin-top:.4rem">这些仓库本身就是 ZCode 插件市场，可作为额外的市场源添加：</p>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/ONEGAYI/ZCode-Plugins" rel="noopener">suian-zcode-plugins</a>
+            <span class="chip">ONEGAYI/ZCode-Plugins</span>
+          </div>
+          <p>AI 会话自动命名、会话操控 MCP（Stop Hook + 官方远控通道）等插件集合</p>
+          <div class="kw">suian-zcode-common · suian-zcode-naming · suian-zcode-session-mcp</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zheyu-Julie-Liu/zcode-agent-board" rel="noopener">agent-board-market</a>
+            <span class="chip">zheyu-Julie-Liu/zcode-agent-board</span>
+          </div>
+          <p>跨对话多 Agent 任务看板：原子文件锁认领/提交任务，含 MCP 服务与交接协议</p>
+          <div class="kw">agent-board</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/Zhang24y/expert-panel" rel="noopener">expert-panel-market</a>
+            <span class="chip">Zhang24y/expert-panel</span>
+          </div>
+          <p>专家团共识评审：独立作答 → 匿名互评 → 仲裁 → 主席 → 事实复核，quick/standard/deep 三档</p>
+          <div class="kw">expert-panel</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/CNHLAIA/ZCode-Trellis-Plugin" rel="noopener">trellis-zcode-marketplace</a>
+            <span class="chip">CNHLAIA/ZCode-Trellis-Plugin</span>
+          </div>
+          <p>Trellis × ZCode 集成：trellis-bridge 以插件委派方式恢复被安全策略禁用的项目级 hooks</p>
+          <div class="kw">trellis-bridge</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/ops120/ops120-zcode-plugins" rel="noopener">ops120-zcode-plugins</a>
+            <span class="chip">ops120/ops120-zcode-plugins</span>
+          </div>
+          <p>调用 Agent 时选择不同的 provider 路由和模型，支持多模型协作和成本优化</p>
+          <div class="kw">agent-model-router</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/shy3130/zcode-tps-monitor" rel="noopener">tps-local-marketplace</a>
+            <span class="chip">shy3130/zcode-tps-monitor</span>
+          </div>
+          <p>在 ZCode 桌面端输入框底部显示当前会话 tok/s（含实时监控大屏与 /tps 命令）</p>
+          <div class="kw">zcode-tps-monitor</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/duanluan/zcode-plugins" rel="noopener">duanluan-zcode-plugins</a>
+            <span class="chip">duanluan/zcode-plugins</span>
+          </div>
+          <p>自制 ZCode 插件统一收纳：open-code-review、headroom、rtk、zcode-vision 等</p>
+          <div class="kw">open-code-review · headroom · rtk · zcode-vision</div>
+        </li>
+    </ul>
+  </section>
+</main>
+</div>
+
+<footer class="wrap">
+  <span>MIT · zyx520zy/zcodemarket · <a href="https://github.com/zyx520zy/zcodemarket" rel="noopener">GitHub</a></span>
+  <span><a href="index.html">返回首页</a></span>
+</footer>
+<script>
+// One page, live filter: rows are already in the DOM, so narrow them with a
+// substring filter — no fetch, no re-render, works with scripting off too.
+(() => {
+  const input = document.getElementById('filter')
+  const counter = document.getElementById('count')
+  const cards = [...document.querySelectorAll('.grid > li')].filter((li) => li.closest('#sources') === null)
+  const sections = [...document.querySelectorAll('section.cat')]
+  const template = "{n} 个插件"
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase()
+    let shown = 0
+    for (const li of cards) {
+      const hit = !q || li.textContent.toLowerCase().includes(q)
+      li.hidden = !hit
+      if (hit) shown++
+    }
+    for (const s of sections) {
+      if (s.id === 'sources') continue
+      const visible = [...s.querySelectorAll('.grid > li')].some((li) => !li.hidden)
+      s.hidden = q !== '' && !visible
+    }
+    counter.textContent = template.replace('{n}', shown)
+  })
+  for (const button of document.querySelectorAll('.jump button')) {
+    button.addEventListener('click', () => {
+      input.value = ''
+      input.dispatchEvent(new Event('input'))
+      const target = document.querySelector(button.dataset.target)
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+})()
+</script>
+</body>
+</html>

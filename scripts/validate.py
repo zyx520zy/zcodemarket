@@ -9,6 +9,9 @@ Checks (stdlib only, runs locally and in CI):
 - declared component paths exist and stay inside the plugin root
 - every SKILL.md has frontmatter name (matching its folder) and description
 - remote (github/git/git-subdir/url) entries declare version and description
+- entries carry a category from the official taxonomy, well-formed keywords
+  and i18n objects
+- marketplace-sources.json parses and lists owner/repo marketplace sources
 
 Usage: python3 scripts/validate.py
 """
@@ -23,6 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 OWNER_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SUPPORTED_KINDS = {"directory", "github", "git", "git-subdir", "url"}
+# Aligned with the official zai-org/zcode-plugins marketplace taxonomy.
+CATEGORIES = {"developer-tools", "productivity", "utilities", "finance"}
 
 errors: list[str] = []
 warnings: list[str] = []
@@ -150,6 +155,17 @@ def main() -> int:
         print_report(0)
         return 1
 
+    sources = load_json(ROOT / "marketplace-sources.json")
+    if isinstance(sources, dict):
+        entries = sources.get("sources")
+        if not isinstance(entries, list) or not entries:
+            warn("marketplace-sources.json: 'sources' should be a non-empty array")
+        else:
+            for i, src_entry in enumerate(entries):
+                repo = src_entry.get("repo") if isinstance(src_entry, dict) else None
+                if not isinstance(repo, str) or not OWNER_REPO_RE.match(repo):
+                    err(f"marketplace-sources.json: sources[{i}] needs a valid repo field like \"owner/repo\"")
+
     name = catalog.get("name")
     if not isinstance(name, str) or not name.strip():
         err("marketplace.json: missing market name")
@@ -181,6 +197,28 @@ def main() -> int:
         desc = entry.get("description")
         if not isinstance(desc, str) or not desc:
             warn(f"{pname}: entry has no description")
+
+        category = entry.get("category")
+        if not isinstance(category, str) or not category:
+            err(f"{pname}: entry has no category (expected one of {sorted(CATEGORIES)})")
+        elif category not in CATEGORIES:
+            warn(f"{pname}: unknown category {category!r} (official taxonomy: {sorted(CATEGORIES)})")
+
+        keywords = entry.get("keywords")
+        if keywords is not None:
+            if not isinstance(keywords, list) or not all(isinstance(k, str) and k for k in keywords):
+                err(f"{pname}: keywords must be an array of non-empty strings")
+            elif len(keywords) != len(set(keywords)):
+                warn(f"{pname}: keywords contain duplicates")
+
+        for field in ("description_i18n", "displayName_i18n"):
+            i18n = entry.get(field)
+            if i18n is None:
+                continue
+            if not isinstance(i18n, dict) or not i18n or not all(
+                isinstance(k, str) and k and isinstance(v, str) and v for k, v in i18n.items()
+            ):
+                err(f"{pname}: {field} must be an object of non-empty language -> string")
 
         src = entry.get("source")
         if isinstance(src, str):

@@ -1,0 +1,54 @@
+{
+  "description": "Curated third-party ZCode plugin marketplaces. Add any of these repos as an extra marketplace source in ZCode (插件市场 → 添加插件市场). Regenerated docs should treat this file as the source of truth.",
+  "sources": [
+    {
+      "name": "suian-zcode-plugins",
+      "repo": "ONEGAYI/ZCode-Plugins",
+      "description": "AI 会话自动命名、会话操控 MCP（Stop Hook + 官方远控通道）等插件集合",
+      "description_en": "Session auto-naming, session-control MCP (Stop Hook + official remote channel) and more",
+      "plugins": ["suian-zcode-common", "suian-zcode-naming", "suian-zcode-session-mcp"]
+    },
+    {
+      "name": "agent-board-market",
+      "repo": "zheyu-Julie-Liu/zcode-agent-board",
+      "description": "跨对话多 Agent 任务看板：原子文件锁认领/提交任务，含 MCP 服务与交接协议",
+      "description_en": "File-based multi-agent task board across conversations: atomic file locks, MCP server, boss channel",
+      "plugins": ["agent-board"]
+    },
+    {
+      "name": "expert-panel-market",
+      "repo": "Zhang24y/expert-panel",
+      "description": "专家团共识评审：独立作答 → 匿名互评 → 仲裁 → 主席 → 事实复核，quick/standard/deep 三档",
+      "description_en": "Expert-panel consensus review: independent answers, anonymous peer review, arbitration, chair, fact check",
+      "plugins": ["expert-panel"]
+    },
+    {
+      "name": "trellis-zcode-marketplace",
+      "repo": "CNHLAIA/ZCode-Trellis-Plugin",
+      "description": "Trellis × ZCode 集成：trellis-bridge 以插件委派方式恢复被安全策略禁用的项目级 hooks",
+      "description_en": "Trellis integration: trellis-bridge restores project-level hooks via plugin delegation",
+      "plugins": ["trellis-bridge"]
+    },
+    {
+      "name": "ops120-zcode-plugins",
+      "repo": "ops120/ops120-zcode-plugins",
+      "description": "调用 Agent 时选择不同的 provider 路由和模型，支持多模型协作和成本优化",
+      "description_en": "Provider/model routing when invoking agents, with multi-model collaboration and cost optimization",
+      "plugins": ["agent-model-router"]
+    },
+    {
+      "name": "tps-local-marketplace",
+      "repo": "shy3130/zcode-tps-monitor",
+      "description": "在 ZCode 桌面端输入框底部显示当前会话 tok/s（含实时监控大屏与 /tps 命令）",
+      "description_en": "Show the current session tok/s at the bottom of the input box, with a live dashboard and /tps command",
+      "plugins": ["zcode-tps-monitor"]
+    },
+    {
+      "name": "duanluan-zcode-plugins",
+      "repo": "duanluan/zcode-plugins",
+      "description": "自制 ZCode 插件统一收纳：open-code-review、headroom、rtk、zcode-vision 等",
+      "description_en": "Self-made ZCode plugins: open-code-review, headroom, rtk, zcode-vision and more",
+      "plugins": ["open-code-review", "headroom", "rtk", "zcode-vision"]
+    }
+  ]
+}

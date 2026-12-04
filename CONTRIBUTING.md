@@ -13,6 +13,7 @@
 
 - **一个 PR 只收录一个插件**，便于审核与回滚。
 - 插件名必须匹配 `^[a-z0-9][a-z0-9._-]{0,127}$`，且不得与已有条目重名。
+- 市场条目必须带 `category`，取官方分类：`developer-tools` / `productivity` / `utilities` / `finance`；`keywords` 建议提供 3-5 个，用于浏览站的搜索筛选。
 - 内置插件：`plugins/<name>/.zcode-plugin/plugin.json` 的 `name`、`version`、`description` 必须与 `marketplace.json` 条目一致；组件路径不得越出插件根目录。
 - 外部 GitHub 仓库插件：仓库根目录必须包含插件清单；市场条目必须写明 `version` 和 `description`。
 - 功能或修复每次变更都要递增插件清单与市场条目中的 `version`（语义化版本）。

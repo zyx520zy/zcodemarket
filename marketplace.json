@@ -1,33 +1,351 @@
 {
   "name": "zcodemarket",
+  "description": "A curated community marketplace for ZCode plugins: browse, search, and install with one click.",
+  "description_i18n": {
+    "en": "A curated community marketplace for ZCode plugins: browse, search, and install with one click.",
+    "zh-CN": "精选的 ZCode 社区插件市场：浏览、搜索、一键安装。"
+  },
+  "owner": {
+    "name": "zyx520zy",
+    "url": "https://github.com/zyx520zy"
+  },
   "plugins": [
     {
       "name": "commit-writer",
       "source": "./plugins/commit-writer",
       "version": "0.1.0",
-      "description": "Generate a conventional commit message from staged changes",
-      "description_i18n": {
-        "zh-CN": "根据暂存区的改动生成 Conventional Commits 风格的提交信息"
-      },
       "displayName": "Commit Writer",
       "displayName_i18n": {
+        "en": "Commit Writer",
         "zh-CN": "提交信息助手"
       },
-      "category": "developer-tools"
+      "description": "Generate a conventional commit message from staged changes",
+      "description_i18n": {
+        "en": "Generate a conventional commit message from staged changes",
+        "zh-CN": "根据暂存区的改动生成 Conventional Commits 风格的提交信息"
+      },
+      "author": {
+        "name": "zcodemarket"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "git",
+        "commit",
+        "conventional-commits"
+      ]
     },
     {
       "name": "plugin-scaffold",
       "source": "./plugins/plugin-scaffold",
       "version": "0.1.0",
-      "description": "Scaffold a new ZCode plugin ready to submit to this marketplace",
-      "description_i18n": {
-        "zh-CN": "生成符合本市场收录规范的新插件骨架，并自动登记到市场清单"
-      },
       "displayName": "Plugin Scaffold",
       "displayName_i18n": {
+        "en": "Plugin Scaffold",
         "zh-CN": "插件脚手架"
       },
-      "category": "template"
+      "description": "Scaffold a new ZCode plugin ready to submit to this marketplace",
+      "description_i18n": {
+        "en": "Scaffold a new ZCode plugin ready to submit to this marketplace",
+        "zh-CN": "生成符合本市场收录规范的新插件骨架，并自动登记到市场清单"
+      },
+      "author": {
+        "name": "zcodemarket"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "scaffold",
+        "template",
+        "marketplace"
+      ]
+    },
+    {
+      "name": "glm-hammer",
+      "source": {
+        "source": "github",
+        "repo": "tmdgusya/glm-hammer"
+      },
+      "version": "0.6.0",
+      "displayName": "GLM Hammer",
+      "displayName_i18n": {
+        "en": "GLM Hammer",
+        "zh-CN": "锻锤工程 Harness"
+      },
+      "description": "Forge-and-hammer engineering harness: storyline-driven design tokens verified by a designer panel (crucible), recon-first strong planning verified by a 3-critic panel, and a worker-validator-critic implementation loop with security/QA review gates enforced by hooks.",
+      "description_i18n": {
+        "en": "Forge-and-hammer engineering harness: storyline-driven design tokens verified by a designer panel (crucible), recon-first strong planning verified by a 3-critic panel, and a worker-validator-critic implementation loop with security/QA review gates enforced by hooks.",
+        "zh-CN": "锻锤工程 harness：设计令牌由设计师面板（crucible）验证、侦察优先的三评审团强规划、worker-validator-critic 实现循环，并以 hooks 强制安全/QA 评审门禁。"
+      },
+      "author": {
+        "name": "tmdgusya",
+        "url": "https://github.com/tmdgusya"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "planning",
+        "workflow",
+        "hooks",
+        "engineering"
+      ]
+    },
+    {
+      "name": "pstack-zcode",
+      "source": {
+        "source": "github",
+        "repo": "ChHsiching/pstack-zcode"
+      },
+      "version": "0.15.50",
+      "displayName": "pstack for ZCode",
+      "displayName_i18n": {
+        "en": "pstack for ZCode",
+        "zh-CN": "pstack 全量移植"
+      },
+      "description": "The whole pstack collection for ZCode, adapted from Lauren @poteto's workflow: all 54 skills plus an optional poteto-mode summary hook, off by default. One install carries everything.",
+      "description_i18n": {
+        "en": "The whole pstack collection for ZCode, adapted from Lauren @poteto's workflow: all 54 skills plus an optional poteto-mode summary hook, off by default. One install carries everything.",
+        "zh-CN": "poteto pstack 工作流的 ZCode 全量移植：54 个技能与可选的 poteto-mode 摘要 hook（默认关闭），一次安装全部带走。"
+      },
+      "author": {
+        "name": "ChHsiching",
+        "url": "https://github.com/ChHsiching"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "workflow",
+        "skills",
+        "playbooks",
+        "subagents"
+      ]
+    },
+    {
+      "name": "embedded-workbench",
+      "source": {
+        "source": "github",
+        "repo": "AmethystLuna/embedded-workbench"
+      },
+      "version": "0.9.11",
+      "displayName": "Embedded Workbench",
+      "displayName_i18n": {
+        "en": "Embedded Workbench",
+        "zh-CN": "嵌入式开发工具箱"
+      },
+      "description": "Embedded C/C++ development toolbox: FreeRTOS, Keil MDK, ARMCLANG, HardFault triage, state machines, architecture, LVGL patterns, claim fact-checking.",
+      "description_i18n": {
+        "en": "Embedded C/C++ development toolbox: FreeRTOS, Keil MDK, ARMCLANG, HardFault triage, state machines, architecture, LVGL patterns, claim fact-checking.",
+        "zh-CN": "嵌入式 C/C++ 开发工具箱：FreeRTOS、Keil MDK、ARMCLANG、HardFault 排查、状态机、架构、LVGL 模式与论断事实核查。"
+      },
+      "author": {
+        "name": "Amethyst Luna",
+        "url": "https://github.com/AmethystLuna"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "embedded",
+        "freertos",
+        "keil",
+        "arm",
+        "lvgl"
+      ]
+    },
+    {
+      "name": "speccode",
+      "source": {
+        "source": "github",
+        "repo": "vip-pan/speccode"
+      },
+      "version": "0.9.1",
+      "displayName": "Speccode",
+      "displayName_i18n": {
+        "en": "Speccode",
+        "zh-CN": "规范驱动开发"
+      },
+      "description": "Multi-requirement parallel development, in-repo spec hosting, standardized PR flow, and SDD methodology (explore / document / plan / subagent execution / review) — a process orchestration plugin.",
+      "description_i18n": {
+        "en": "Multi-requirement parallel development, in-repo spec hosting, standardized PR flow, and SDD methodology (explore / document / plan / subagent execution / review) — a process orchestration plugin.",
+        "zh-CN": "SDD 规范驱动开发插件：多需求并行开发（git worktree）、仓库内规格托管、标准化 PR 流程与探索/文档/规划/子代理执行/评审方法论。"
+      },
+      "author": {
+        "name": "speccode"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "sdd",
+        "spec",
+        "worktree",
+        "pull-request"
+      ]
+    },
+    {
+      "name": "meow-memorycarry-zcode",
+      "source": {
+        "source": "github",
+        "repo": "Logocceai/meow-memorycarry-zcode"
+      },
+      "version": "0.1.5",
+      "displayName": "Meow Memory Carry",
+      "displayName_i18n": {
+        "en": "Meow Memory Carry",
+        "zh-CN": "跨会话记忆交接"
+      },
+      "description": "Carry valuable session memory across AI coding windows: summarize a window into a layered Markdown memory store, browse and reload it in a new window.",
+      "description_i18n": {
+        "en": "Carry valuable session memory across AI coding windows: summarize a window into a layered Markdown memory store, browse and reload it in a new window.",
+        "zh-CN": "跨会话记忆交接：/handoff 将当前窗口的知识分层沉淀为 Markdown 记忆库，/recall 在新窗口按时间浏览并载入继续。"
+      },
+      "author": {
+        "name": "Logocceai",
+        "url": "https://github.com/Logocceai"
+      },
+      "category": "productivity",
+      "keywords": [
+        "memory",
+        "handoff",
+        "session",
+        "context"
+      ]
+    },
+    {
+      "name": "auto-continue",
+      "source": {
+        "source": "github",
+        "repo": "chr431/zcode-plugin-auto-continue"
+      },
+      "version": "1.1.0",
+      "displayName": "Auto Continue",
+      "displayName_i18n": {
+        "en": "Auto Continue",
+        "zh-CN": "自动继续"
+      },
+      "description": "Auto-continue: when enabled, automatically lets the agent continue when a conversation ends (including normal completion and error stops); supports duration limits, custom continue messages and per-agent exemptions; the /auto-continue command runs directly without model calls.",
+      "description_i18n": {
+        "en": "Auto-continue: when enabled, automatically lets the agent continue when a conversation ends (including normal completion and error stops); supports duration limits, custom continue messages and per-agent exemptions; the /auto-continue command runs directly without model calls.",
+        "zh-CN": "自动继续插件：对话结束（含正常结束与出错停止）时自动让 agent 继续；支持生效时长、自定义继续消息与 agent 豁免；/auto-continue 直连命令不消耗模型调用。"
+      },
+      "author": {
+        "name": "chr431",
+        "url": "https://github.com/chr431"
+      },
+      "category": "productivity",
+      "keywords": [
+        "auto-continue",
+        "stop-hook",
+        "session",
+        "automation"
+      ]
+    },
+    {
+      "name": "zcode-auto-resume",
+      "source": {
+        "source": "github",
+        "repo": "cv-superding/zcode-auto-resume"
+      },
+      "version": "0.1.0",
+      "displayName": "Auto Resume",
+      "displayName_i18n": {
+        "en": "Auto Resume",
+        "zh-CN": "自动恢复"
+      },
+      "description": "Auto-resume when a turn is interrupted by transient errors (busy / rate limit / 5xx / timeout / network); permanent errors (auth, quota, unknown model) are not retried blindly.",
+      "description_i18n": {
+        "en": "Auto-resume when a turn is interrupted by transient errors (busy / rate limit / 5xx / timeout / network); permanent errors (auth, quota, unknown model) are not retried blindly.",
+        "zh-CN": "回合因「系统繁忙 / 限流 / 5xx / 超时 / 网络错误」等临时性错误中断时，自动注入继续指令恢复任务；永久性错误（认证、余额、模型不存在等）不盲目重试。"
+      },
+      "author": {
+        "name": "zcode-auto-resume contributors"
+      },
+      "category": "productivity",
+      "keywords": [
+        "auto-resume",
+        "retry",
+        "stop-hook"
+      ]
+    },
+    {
+      "name": "dragon-agents",
+      "source": {
+        "source": "github",
+        "repo": "VirInvictus/dragon-agents"
+      },
+      "version": "1.7.5",
+      "displayName": "Dragon Agents",
+      "displayName_i18n": {
+        "en": "Dragon Agents",
+        "zh-CN": "研究型子代理集合"
+      },
+      "description": "Research subagents for repo, markets, and machine work: repo maps, doc-drift and release audits, CI triage and posture, workspace sweeps, code review, git archaeology, claim verification, dependency and test-gap audits, equity and ETF research briefs.",
+      "description_i18n": {
+        "en": "Research subagents for repo, markets, and machine work: repo maps, doc-drift and release audits, CI triage and posture, workspace sweeps, code review, git archaeology, claim verification, dependency and test-gap audits, equity and ETF research briefs.",
+        "zh-CN": "研究型子代理集合：仓库地图、文档漂移与发布审计、CI 分诊、代码评审、git 考古、论断核查、依赖与测试缺口审计，以及股票/ETF 研究简报等。"
+      },
+      "author": {
+        "name": "VirInvictus",
+        "url": "https://github.com/VirInvictus"
+      },
+      "category": "productivity",
+      "keywords": [
+        "subagents",
+        "research",
+        "review",
+        "audit"
+      ]
+    },
+    {
+      "name": "zcode-tokenspeed",
+      "source": {
+        "source": "github",
+        "repo": "c80361619/zcode-toolkit"
+      },
+      "version": "0.6.23",
+      "displayName": "TokenSpeed Toolkit",
+      "displayName_i18n": {
+        "en": "TokenSpeed Toolkit",
+        "zh-CN": "桌面增强套件"
+      },
+      "description": "ZCode desktop enhancement suite: live TPS status bar, multi-model prompt polish, usage chart un-truncation and settings-page model pull. Idempotent, fully reversible, per-feature switches, auto-heals after client upgrades.",
+      "description_i18n": {
+        "en": "ZCode desktop enhancement suite: live TPS status bar, multi-model prompt polish, usage chart un-truncation and settings-page model pull. Idempotent, fully reversible, per-feature switches, auto-heals after client upgrades.",
+        "zh-CN": "ZCode 桌面客户端全方位原生体验增强套件：TPS 实时状态栏、提示词多模型智能润色、用量图表去截断与设置页模型拉取；全量幂等、安全可还原、支持按需逐项开关。"
+      },
+      "author": {
+        "name": "c80361619",
+        "url": "https://github.com/c80361619"
+      },
+      "category": "utilities",
+      "keywords": [
+        "desktop",
+        "tps",
+        "statusbar",
+        "prompt",
+        "usage"
+      ]
+    },
+    {
+      "name": "zcode-beautify",
+      "source": {
+        "source": "github",
+        "repo": "sorrowKnight123/zcode-beautify-for-wallpaper-engine"
+      },
+      "version": "0.2.1",
+      "displayName": "ZCode Beautify",
+      "displayName_i18n": {
+        "en": "ZCode Beautify",
+        "zh-CN": "壁纸美化"
+      },
+      "description": "Beautify the ZCode desktop client: import a background wallpaper (Wallpaper Engine scenes included) and adapt the UI colors with Material Design 3 (Monet) dynamic color, with a live settings panel.",
+      "description_i18n": {
+        "en": "Beautify the ZCode desktop client: import a background wallpaper (Wallpaper Engine scenes included) and adapt the UI colors with Material Design 3 (Monet) dynamic color, with a live settings panel.",
+        "zh-CN": "ZCode 桌面客户端美化：导入背景壁纸（含 Wallpaper Engine 场景），用 Material Design 3（Monet）动态取色适配 UI 配色，附实时设置面板。"
+      },
+      "author": {
+        "name": "sorrowKnight123",
+        "url": "https://github.com/sorrowKnight123"
+      },
+      "category": "utilities",
+      "keywords": [
+        "wallpaper",
+        "theme",
+        "beautify",
+        "monet"
+      ]
     }
   ]
 }

@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zcodemarket · ZCode plugin marketplace</title>
+<meta name="description" content="A curated community marketplace for ZCode plugins: browse, search, and install with one click.">
+<link rel="canonical" href="https://zyx520zy.github.io/zcodemarket/index.en.html">
+<link rel="alternate" hreflang="en" href="https://zyx520zy.github.io/zcodemarket/index.en.html">
+<link rel="alternate" hreflang="zh-CN" href="https://zyx520zy.github.io/zcodemarket/index.zh.html">
+<style>
+:root{
+  --accent:#4657e6;--accent-soft:#e9ecfd;--ink:#12141c;--ink2:#5b6472;--ink3:#9aa3b2;
+  --line:#e5e8ef;--bg:#fafbfd;--card:#fff;--chip:#f1f3f8;--badge:#e9ecfd
+}
+@media (prefers-color-scheme:dark){
+  :root{--accent:#8b9aff;--accent-soft:#1d2340;--ink:#e8eaf2;--ink2:#a8b0c0;--ink3:#6b7384;
+  --line:#262b3a;--bg:#0f1117;--card:#171b26;--chip:#1e2230;--badge:#1d2340}
+}
+*{margin:0;box-sizing:border-box}
+body{font-family:-apple-system,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--ink);line-height:1.65}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:64rem;margin:0 auto;padding:0 1.5rem}
+header{display:flex;align-items:center;gap:.8rem;padding:1.1rem 0;border-bottom:1px solid var(--line)}
+header .logo{display:flex;align-items:center;gap:.55rem;font-weight:800;font-size:1.05rem;color:var(--ink)}
+header .logo:hover{text-decoration:none}
+header .logo svg{width:26px;height:26px}
+header .grow{flex:1}
+header a{color:var(--ink2);font-size:.9rem;margin-left:1.1rem}
+header a:hover{color:var(--accent);text-decoration:none}
+.head{padding:2.2rem 0 1.2rem}
+.head h1{font-size:clamp(1.7rem,4vw,2.4rem);font-weight:800;letter-spacing:-.02em}
+.head p{color:var(--ink2);margin-top:.7rem;max-width:44rem}
+.stats{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.1rem}
+.stats span{background:var(--chip);border-radius:999px;padding:.22rem .75rem;font-size:.82rem;color:var(--ink2)}
+.addbox{margin-top:1.2rem;background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:.9rem 1rem;font-size:.88rem;color:var(--ink2)}
+.addbox code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--badge);color:var(--ink);
+  border-radius:5px;padding:.1em .4em;font-size:.92em}
+.jump{display:flex;flex-wrap:wrap;gap:.4rem;margin:1.4rem 0 0}
+.jump button{font:inherit;font-size:.82rem;border:1px solid var(--line);background:var(--card);
+  border-radius:999px;padding:.24rem .75rem;color:var(--ink2);cursor:pointer}
+.jump button:hover{border-color:var(--accent);color:var(--accent)}
+.jump button small{color:var(--ink3);margin-left:.3rem}
+.filterrow{display:flex;align-items:center;gap:.8rem;margin-top:1.2rem}
+.filter{width:100%;max-width:24rem;font:inherit;font-size:.9rem;padding:.5rem .8rem;
+  border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.filter:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.count{font-size:.85rem;color:var(--ink3)}
+.grid{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr));
+  gap:.9rem;margin-top:.9rem}
+.grid>li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;
+  display:flex;flex-direction:column;gap:.45rem}
+.grid>li[hidden]{display:none}
+.card-top{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.card-top a.name{font-weight:700;font-size:.98rem;color:var(--ink)}
+.card-top a.name:hover{color:var(--accent)}
+.badge{font-size:.72rem;font-weight:600;background:var(--badge);color:var(--accent);
+  border-radius:999px;padding:.1rem .55rem}
+.chip{font-size:.72rem;background:var(--chip);color:var(--ink2);border-radius:999px;padding:.1rem .55rem}
+.card p{font-size:.84rem;color:var(--ink2)}
+.kw{font-size:.75rem;color:var(--ink3)}
+.kw code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--chip);border-radius:4px;
+  padding:.05em .35em;margin-right:.3rem}
+.meta{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--ink3)}
+.meta a{color:var(--ink2)}
+section.cat{padding:1.8rem 0 .4rem;border-top:1px solid var(--line);margin-top:1.4rem}
+section.cat h2{font-size:1.15rem;font-weight:700;scroll-margin-top:1rem}
+section.cat h2 small{color:var(--ink3);font-weight:500;font-size:.8rem;margin-left:.45rem}
+.empty{color:var(--ink3);font-size:.85rem;padding:1.2rem 0}
+footer{border-top:1px solid var(--line);margin-top:2.5rem;padding:2rem 0 3rem;font-size:.85rem;
+  color:var(--ink3);display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between}
+footer a{color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="logo" href="index.html"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor" opacity=".12"/><path d="M10 12l6 8 6-8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>zcodemarket</span></a>
+  <span class="grow"></span>
+  <a href="https://github.com/zyx520zy/zcodemarket" rel="noopener">GitHub</a>
+  <a href="https://github.com/zyx520zy/zcodemarket/blob/main/README.md" rel="noopener">Docs</a>
+  <a href="index.zh.html" hreflang="zh-CN" rel="alternate">zh-CN</a>
+</header>
+
+<div class="head">
+  <h1>ZCode plugin marketplace</h1>
+  <p>A GitHub-based plugin marketplace for ZCode. Add this repo as a marketplace source to install the plugins below; this page offers browsing and live filtering, generated from marketplace.json.</p>
+  <div class="stats"><span>12 plugins</span><span>3 categories</span><span>7 third-party sources</span></div>
+  <div class="addbox">Add marketplace: Plugin Marketplace → Add → Add Plugin Marketplace, paste <code>zyx520zy/zcodemarket</code></div>
+  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>6</small></button> <button data-target="#cat-productivity">Productivity<small>4</small></button> <button data-target="#cat-utilities">Utilities<small>2</small></button></nav>
+  <div class="filterrow">
+    <input id="filter" class="filter" type="search" placeholder="Filter plugins (name / description / keyword)…" aria-label="Filter plugins (name / description / keyword)…" autocomplete="off">
+    <span class="count" id="count" aria-live="polite">12 plugins</span>
+  </div>
+</div>
+
+<main>
+  <section class="cat" id="cat-developer-tools">
+    <h2>Developer tools<small>6 plugins</small></h2>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/commit-writer" rel="noopener">Commit Writer</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">built-in</span>
+          </div>
+          <p>Generate a conventional commit message from staged changes</p>
+          <div class="kw"><code>git</code> <code>commit</code> <code>conventional-commits</code></div>
+          <div class="meta">
+            <span>commit-writer · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/commit-writer" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/AmethystLuna/embedded-workbench" rel="noopener">Embedded Workbench</a>
+            <span class="badge">v0.9.11</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Embedded C/C++ development toolbox: FreeRTOS, Keil MDK, ARMCLANG, HardFault triage, state machines, architecture, LVGL patterns, claim fact-checking.</p>
+          <div class="kw"><code>embedded</code> <code>freertos</code> <code>keil</code> <code>arm</code> <code>lvgl</code></div>
+          <div class="meta">
+            <span>embedded-workbench · Amethyst Luna</span>
+            <a href="https://github.com/AmethystLuna/embedded-workbench" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/tmdgusya/glm-hammer" rel="noopener">GLM Hammer</a>
+            <span class="badge">v0.6.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Forge-and-hammer engineering harness: storyline-driven design tokens verified by a designer panel (crucible), recon-first strong planning verified by a 3-critic panel, and a worker-validator-critic implementation loop with security/QA review gates enforced by hooks.</p>
+          <div class="kw"><code>planning</code> <code>workflow</code> <code>hooks</code> <code>engineering</code></div>
+          <div class="meta">
+            <span>glm-hammer · tmdgusya</span>
+            <a href="https://github.com/tmdgusya/glm-hammer" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">Plugin Scaffold</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">built-in</span>
+          </div>
+          <p>Scaffold a new ZCode plugin ready to submit to this marketplace</p>
+          <div class="kw"><code>scaffold</code> <code>template</code> <code>marketplace</code></div>
+          <div class="meta">
+            <span>plugin-scaffold · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/ChHsiching/pstack-zcode" rel="noopener">pstack for ZCode</a>
+            <span class="badge">v0.15.50</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>The whole pstack collection for ZCode, adapted from Lauren @poteto&#x27;s workflow: all 54 skills plus an optional poteto-mode summary hook, off by default. One install carries everything.</p>
+          <div class="kw"><code>workflow</code> <code>skills</code> <code>playbooks</code> <code>subagents</code></div>
+          <div class="meta">
+            <span>pstack-zcode · ChHsiching</span>
+            <a href="https://github.com/ChHsiching/pstack-zcode" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/vip-pan/speccode" rel="noopener">Speccode</a>
+            <span class="badge">v0.9.1</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Multi-requirement parallel development, in-repo spec hosting, standardized PR flow, and SDD methodology (explore / document / plan / subagent execution / review) — a process orchestration plugin.</p>
+          <div class="kw"><code>sdd</code> <code>spec</code> <code>worktree</code> <code>pull-request</code></div>
+          <div class="meta">
+            <span>speccode · speccode</span>
+            <a href="https://github.com/vip-pan/speccode" rel="noopener">repo</a>
+          </div>
+        </li>
+    </ul>
+  </section>
+  <section class="cat" id="cat-productivity">
+    <h2>Productivity<small>4 plugins</small></h2>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/chr431/zcode-plugin-auto-continue" rel="noopener">Auto Continue</a>
+            <span class="badge">v1.1.0</span>
+            <span class="chip">Productivity</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Auto-continue: when enabled, automatically lets the agent continue when a conversation ends (including normal completion and error stops); supports duration limits, custom continue messages and per-agent exemptions; the /auto-continue command runs directly without model calls.</p>
+          <div class="kw"><code>auto-continue</code> <code>stop-hook</code> <code>session</code> <code>automation</code></div>
+          <div class="meta">
+            <span>auto-continue · chr431</span>
+            <a href="https://github.com/chr431/zcode-plugin-auto-continue" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/VirInvictus/dragon-agents" rel="noopener">Dragon Agents</a>
+            <span class="badge">v1.7.5</span>
+            <span class="chip">Productivity</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Research subagents for repo, markets, and machine work: repo maps, doc-drift and release audits, CI triage and posture, workspace sweeps, code review, git archaeology, claim verification, dependency and test-gap audits, equity and ETF research briefs.</p>
+          <div class="kw"><code>subagents</code> <code>research</code> <code>review</code> <code>audit</code></div>
+          <div class="meta">
+            <span>dragon-agents · VirInvictus</span>
+            <a href="https://github.com/VirInvictus/dragon-agents" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/Logocceai/meow-memorycarry-zcode" rel="noopener">Meow Memory Carry</a>
+            <span class="badge">v0.1.5</span>
+            <span class="chip">Productivity</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Carry valuable session memory across AI coding windows: summarize a window into a layered Markdown memory store, browse and reload it in a new window.</p>
+          <div class="kw"><code>memory</code> <code>handoff</code> <code>session</code> <code>context</code></div>
+          <div class="meta">
+            <span>meow-memorycarry-zcode · Logocceai</span>
+            <a href="https://github.com/Logocceai/meow-memorycarry-zcode" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/cv-superding/zcode-auto-resume" rel="noopener">Auto Resume</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">Productivity</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Auto-resume when a turn is interrupted by transient errors (busy / rate limit / 5xx / timeout / network); permanent errors (auth, quota, unknown model) are not retried blindly.</p>
+          <div class="kw"><code>auto-resume</code> <code>retry</code> <code>stop-hook</code></div>
+          <div class="meta">
+            <span>zcode-auto-resume · zcode-auto-resume contributors</span>
+            <a href="https://github.com/cv-superding/zcode-auto-resume" rel="noopener">repo</a>
+          </div>
+        </li>
+    </ul>
+  </section>
+  <section class="cat" id="cat-utilities">
+    <h2>Utilities<small>2 plugins</small></h2>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine" rel="noopener">ZCode Beautify</a>
+            <span class="badge">v0.2.1</span>
+            <span class="chip">Utilities</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Beautify the ZCode desktop client: import a background wallpaper (Wallpaper Engine scenes included) and adapt the UI colors with Material Design 3 (Monet) dynamic color, with a live settings panel.</p>
+          <div class="kw"><code>wallpaper</code> <code>theme</code> <code>beautify</code> <code>monet</code></div>
+          <div class="meta">
+            <span>zcode-beautify · sorrowKnight123</span>
+            <a href="https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/c80361619/zcode-toolkit" rel="noopener">TokenSpeed Toolkit</a>
+            <span class="badge">v0.6.23</span>
+            <span class="chip">Utilities</span>
+            <span class="chip">community</span>
+          </div>
+          <p>ZCode desktop enhancement suite: live TPS status bar, multi-model prompt polish, usage chart un-truncation and settings-page model pull. Idempotent, fully reversible, per-feature switches, auto-heals after client upgrades.</p>
+          <div class="kw"><code>desktop</code> <code>tps</code> <code>statusbar</code> <code>prompt</code> <code>usage</code></div>
+          <div class="meta">
+            <span>zcode-tokenspeed · c80361619</span>
+            <a href="https://github.com/c80361619/zcode-toolkit" rel="noopener">repo</a>
+          </div>
+        </li>
+    </ul>
+  </section>
+  <section class="cat" id="sources">
+    <h2>Third-party marketplace sources<small>7</small></h2>
+    <p style="font-size:.87rem;color:var(--ink2);margin-top:.4rem">These repos are themselves ZCode plugin marketplaces and can be added as extra sources:</p>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/ONEGAYI/ZCode-Plugins" rel="noopener">suian-zcode-plugins</a>
+            <span class="chip">ONEGAYI/ZCode-Plugins</span>
+          </div>
+          <p>Session auto-naming, session-control MCP (Stop Hook + official remote channel) and more</p>
+          <div class="kw">suian-zcode-common · suian-zcode-naming · suian-zcode-session-mcp</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zheyu-Julie-Liu/zcode-agent-board" rel="noopener">agent-board-market</a>
+            <span class="chip">zheyu-Julie-Liu/zcode-agent-board</span>
+          </div>
+          <p>File-based multi-agent task board across conversations: atomic file locks, MCP server, boss channel</p>
+          <div class="kw">agent-board</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/Zhang24y/expert-panel" rel="noopener">expert-panel-market</a>
+            <span class="chip">Zhang24y/expert-panel</span>
+          </div>
+          <p>Expert-panel consensus review: independent answers, anonymous peer review, arbitration, chair, fact check</p>
+          <div class="kw">expert-panel</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/CNHLAIA/ZCode-Trellis-Plugin" rel="noopener">trellis-zcode-marketplace</a>
+            <span class="chip">CNHLAIA/ZCode-Trellis-Plugin</span>
+          </div>
+          <p>Trellis integration: trellis-bridge restores project-level hooks via plugin delegation</p>
+          <div class="kw">trellis-bridge</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/ops120/ops120-zcode-plugins" rel="noopener">ops120-zcode-plugins</a>
+            <span class="chip">ops120/ops120-zcode-plugins</span>
+          </div>
+          <p>Provider/model routing when invoking agents, with multi-model collaboration and cost optimization</p>
+          <div class="kw">agent-model-router</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/shy3130/zcode-tps-monitor" rel="noopener">tps-local-marketplace</a>
+            <span class="chip">shy3130/zcode-tps-monitor</span>
+          </div>
+          <p>Show the current session tok/s at the bottom of the input box, with a live dashboard and /tps command</p>
+          <div class="kw">zcode-tps-monitor</div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/duanluan/zcode-plugins" rel="noopener">duanluan-zcode-plugins</a>
+            <span class="chip">duanluan/zcode-plugins</span>
+          </div>
+          <p>Self-made ZCode plugins: open-code-review, headroom, rtk, zcode-vision and more</p>
+          <div class="kw">open-code-review · headroom · rtk · zcode-vision</div>
+        </li>
+    </ul>
+  </section>
+</main>
+</div>
+
+<footer class="wrap">
+  <span>MIT · zyx520zy/zcodemarket · <a href="https://github.com/zyx520zy/zcodemarket" rel="noopener">GitHub</a></span>
+  <span><a href="index.html">Back to home</a></span>
+</footer>
+<script>
+// One page, live filter: rows are already in the DOM, so narrow them with a
+// substring filter — no fetch, no re-render, works with scripting off too.
+(() => {
+  const input = document.getElementById('filter')
+  const counter = document.getElementById('count')
+  const cards = [...document.querySelectorAll('.grid > li')].filter((li) => li.closest('#sources') === null)
+  const sections = [...document.querySelectorAll('section.cat')]
+  const template = "{n} plugins"
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase()
+    let shown = 0
+    for (const li of cards) {
+      const hit = !q || li.textContent.toLowerCase().includes(q)
+      li.hidden = !hit
+      if (hit) shown++
+    }
+    for (const s of sections) {
+      if (s.id === 'sources') continue
+      const visible = [...s.querySelectorAll('.grid > li')].some((li) => !li.hidden)
+      s.hidden = q !== '' && !visible
+    }
+    counter.textContent = template.replace('{n}', shown)
+  })
+  for (const button of document.querySelectorAll('.jump button')) {
+    button.addEventListener('click', () => {
+      input.value = ''
+      input.dispatchEvent(new Event('input'))
+      const target = document.querySelector(button.dataset.target)
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+})()
+</script>
+</body>
+</html>

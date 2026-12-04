@@ -1,88 +1,171 @@
+<p align="center">
+  <img src="site/logo.svg" width="88" alt="zcodemarket logo">
+</p>
+
 # zcodemarket
 
-基于 GitHub 的 ZCode 插件市场。仓库根目录的 `marketplace.json` 就是市场清单，任何 ZCode 客户端都可以直接把这个仓库添加为插件市场，无需搭建任何服务。
+English | [中文](README.zh.md)
 
-## 已收录插件
+[![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
+[![plugins](https://img.shields.io/badge/plugins-12-4657e6)](site/index.en.html)
+[![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
-| 插件 | 说明 | 类别 |
+A handy ZCode plugin marketplace: **browse / search / one-click install**. The `marketplace.json` at the repository root is the marketplace manifest — any ZCode client can add this repo directly, no server needed.
+
+👉 **[Browse the plugins online (with live filtering)](https://zyx520zy.github.io/zcodemarket/)**
+
+## Features
+
+- **Serverless marketplace** — a plain GitHub repo; `marketplace.json` is the manifest, add it and go
+- **Browse & filter** — a [generated browse site](https://zyx520zy.github.io/zcodemarket/) with category jumps and a live filter, bilingual (zh/en)
+- **Community plugin import pipeline** — `scripts/import_plugins.py` searches GitHub for repos tagged "Z Code", verifies their plugin manifests, and drafts marketplace entries
+- **Automatic validation** — CI checks the manifest structure, plugin naming, local component paths, SKILL.md frontmatter, and category fields
+- **Curated third-party sources** — 7 community marketplace repos you can add as extra marketplace sources
+
+## Published plugins (12)
+
+### Developer tools
+
+| Plugin | Description | Version | Source |
+| --- | --- | --- | --- |
+| Commit Writer | Generate a conventional commit message from staged changes | 0.1.0 | built-in |
+| Plugin Scaffold | Scaffold a new ZCode plugin ready to submit to this marketplace | 0.1.0 | built-in |
+| GLM Hammer | Engineering harness: 3-critic strong planning + worker-validator-critic loop with hook-enforced review gates | 0.6.0 | [tmdgusya/glm-hammer](https://github.com/tmdgusya/glm-hammer) |
+| pstack for ZCode | Full port of poteto's pstack workflow: all 54 skills + an optional summary hook | 0.15.50 | [ChHsiching/pstack-zcode](https://github.com/ChHsiching/pstack-zcode) |
+| Embedded Workbench | Embedded C/C++ toolbox: FreeRTOS, Keil MDK, ARMCLANG, HardFault triage, LVGL patterns | 0.9.11 | [AmethystLuna/embedded-workbench](https://github.com/AmethystLuna/embedded-workbench) |
+| Speccode | SDD methodology: multi-requirement parallel development, in-repo specs, standardized PR flow | 0.9.1 | [vip-pan/speccode](https://github.com/vip-pan/speccode) |
+
+### Productivity
+
+| Plugin | Description | Version | Source |
+| --- | --- | --- | --- |
+| Meow Memory Carry | Carry session memory across windows: /handoff stores, /recall reloads | 0.1.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
+| Auto Continue | Let the agent continue automatically when a conversation ends; duration limits, custom messages, agent exemptions | 1.1.0 | [chr431/zcode-plugin-auto-continue](https://github.com/chr431/zcode-plugin-auto-continue) |
+| Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly | 0.1.0 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
+| Dragon Agents | Research subagents: repo maps, audits, CI triage, code review, claim verification, finance briefs | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
+
+### Utilities
+
+| Plugin | Description | Version | Source |
+| --- | --- | --- | --- |
+| TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.23 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
+| ZCode Beautify | Wallpaper backgrounds (Wallpaper Engine scenes included) + Material Design 3 dynamic color | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
+
+> Community entries point at the author's repository (`source: github`) — ZCode pulls straight from there at install time. Versions track the upstream manifest and are re-checked by `python3 scripts/import_plugins.py verify`.
+
+## Third-party marketplace sources
+
+These repos are themselves ZCode plugin marketplaces and can be added as extra marketplace sources (full details in [marketplace-sources.json](marketplace-sources.json)):
+
+| Marketplace | Repo | Contents |
 | --- | --- | --- |
-| Commit Writer（提交信息助手） | 根据暂存区改动生成 Conventional Commits 风格的提交信息 | developer-tools |
-| Plugin Scaffold（插件脚手架） | 生成符合本市场收录规范的新插件骨架，并自动登记清单 | template |
+| suian-zcode-plugins | [ONEGAYI/ZCode-Plugins](https://github.com/ONEGAYI/ZCode-Plugins) | Session auto-naming, session-control MCP |
+| agent-board-market | [zheyu-Julie-Liu/zcode-agent-board](https://github.com/zheyu-Julie-Liu/zcode-agent-board) | Cross-conversation multi-agent task board |
+| expert-panel-market | [Zhang24y/expert-panel](https://github.com/Zhang24y/expert-panel) | Expert-panel consensus review |
+| trellis-zcode-marketplace | [CNHLAIA/ZCode-Trellis-Plugin](https://github.com/CNHLAIA/ZCode-Trellis-Plugin) | Trellis project-level hooks bridge |
+| ops120-zcode-plugins | [ops120/ops120-zcode-plugins](https://github.com/ops120/ops120-zcode-plugins) | Agent model routing / multi-model collaboration |
+| tps-local-marketplace | [shy3130/zcode-tps-monitor](https://github.com/shy3130/zcode-tps-monitor) | Session tok/s throughput monitor |
+| duanluan-zcode-plugins | [duanluan/zcode-plugins](https://github.com/duanluan/zcode-plugins) | open-code-review, zcode-vision, and more |
 
-## 添加到 ZCode
+## Add to ZCode
 
-1. 打开 **插件市场 / Plugin Marketplace**。
-2. 点击 **添加 / Add → 添加插件市场 / Add Plugin Marketplace**。
-3. 粘贴本仓库地址：`https://github.com/<owner>/zcodemarket`（或直接 `<owner>/zcodemarket`），点击 **添加 / Add**。
-4. 在 **个人 / Personal** 中找到 zcodemarket 下的插件，点击 **安装 / Install**。
-5. 安装后可在 **设置 → 插件 / Settings → Plugins** 管理插件的启用状态。
+1. Open **Plugin Marketplace**.
+2. Click **Add → Add Plugin Marketplace**.
+3. Paste this repository: `zyx520zy/zcodemarket` (or the full URL `https://github.com/zyx520zy/zcodemarket`), click **Add**.
+4. Under **Personal**, find the plugins under zcodemarket and click **Install**.
+5. Manage enabled state under **Settings → Plugins**.
 
-> 网络提示：添加市场失败且报 `RPC failed` / `timed out` / `early EOF` 时，设置环境变量 `ZCODE_HTTP_PROXY=http://host:port` 后重试（ZCode 只读取这个变量）。
+> Network tip: if adding the marketplace fails with `RPC failed` / `timed out` / `early EOF`, set the environment variable `ZCODE_HTTP_PROXY=http://host:port` and retry (ZCode reads only this variable).
 
-也可以本地使用：`git clone` 本仓库后，把克隆出的目录粘贴为市场根目录。
+You can also use it locally: `git clone` this repo and paste the cloned directory as the marketplace root.
 
-## 更新插件
+## Update plugins
 
-1. 插件市场页的齿轮按钮 → **市场源 / Marketplace Sources** → 找到 zcodemarket → **刷新该市场 / Refresh this marketplace**。
-2. 回到 **个人 / Personal**，打开插件详情，出现 **更新 / Update** 时点击更新。
+1. Gear button on the marketplace page → **Marketplace Sources** → find zcodemarket → **Refresh this marketplace**.
+2. Back under **Personal**, open the plugin detail and click **Update** when it appears.
 
-## 收录插件
+## Plugin import & filtering (maintainers)
 
-### 方式 A：插件放进本仓库
+The community plugins in this market were imported from GitHub repos tagged "Z Code" via a reproducible pipeline:
 
-目录结构：
+```bash
+# 1. Search for candidate repos (default queries live in scripts/sources.json, all "Z Code"-tagged)
+python3 scripts/import_plugins.py search
+
+# 2. Re-verify the manifests of every selected repo and every external entry in the market
+python3 scripts/import_plugins.py verify
+
+# 3. Draft a marketplace.json entry for a new repo (prints only, never writes)
+python3 scripts/import_plugins.py add <owner>/<repo> --category developer-tools
+```
+
+Filtering rule: the repo root must contain `.zcode-plugin/plugin.json` (or the compatible `.claude-plugin/plugin.json`). Repos whose root contains a `marketplace.json` are not imported as plugins — they are listed as third-party marketplace sources instead. Rejected repos and the reasons are recorded in [scripts/sources.json](scripts/sources.json) for review.
+
+## Submitting a plugin
+
+### Option A: keep the plugin in this repo
+
+Directory layout:
 
 ```text
 plugins/<your-plugin>/
-  .zcode-plugin/plugin.json        # 插件清单，name 必须与市场条目一致
-  skills/<your-plugin>/SKILL.md    # 技能插件
-  # 或
-  commands/<your-plugin>.md        # 命令插件
+  .zcode-plugin/plugin.json        # manifest; name must match the marketplace entry
+  skills/<your-plugin>/SKILL.md    # skill plugin
+  # or
+  commands/<your-plugin>.md        # command plugin
 ```
 
-提交步骤：
+Steps:
 
-1. Fork 本仓库，在 `plugins/` 下新增插件目录。
-2. 在根目录 `marketplace.json` 的 `plugins` 数组中追加条目：`source` 用相对路径 `./plugins/<your-plugin>`，`version` 与 `description` 必须与插件清单一致。
-3. 提交 PR。CI 会自动运行 `scripts/validate.py` 校验清单结构，通过后合并。
+1. Fork this repo and add the plugin directory under `plugins/`.
+2. Append an entry to the `plugins` array in the root `marketplace.json`: use a relative `source` (`./plugins/<your-plugin>`), keep `version`/`description` identical to the plugin manifest, and set a `category` (official taxonomy: `developer-tools` / `productivity` / `utilities` / `finance`).
+3. Open a PR. CI runs `scripts/validate.py` automatically; merge once it passes.
 
-不想手写清单条目？安装本市场的 **Plugin Scaffold** 插件后，在 ZCode 中运行 `/new-plugin <名称> <描述>`，即可自动生成骨架并登记清单。
+Want the entry written for you? Install this market's **Plugin Scaffold** plugin and run `/new-plugin <name> <description>` in ZCode — it scaffolds the plugin and registers the entry.
 
-### 方式 B：插件放在你自己的 GitHub 仓库
+### Option B: keep the plugin in your own GitHub repo
 
-市场条目的 `source` 支持指向外部仓库：
+The entry's `source` can point at an external repository:
 
 ```json
 {
   "name": "your-plugin",
   "source": { "source": "github", "repo": "owner/your-plugin-repo" },
   "version": "0.1.0",
-  "description": "插件说明"
+  "description": "Plugin description",
+  "category": "developer-tools"
 }
 ```
 
-要求：
+Requirements:
 
-- 目标仓库根目录包含 `.zcode-plugin/plugin.json`（兼容 `.claude-plugin/plugin.json`）。
-- 市场条目必须写明 `version` 和 `description`（远端清单无法自动同步到列表展示）。
-- 同样通过 PR 提交条目，CI 校验通过后合并。
+- The target repo root contains `.zcode-plugin/plugin.json` (`.claude-plugin/plugin.json` also works).
+- The entry must declare `version` and `description` (remote manifests cannot be synced into the listing automatically).
+- Submit the entry via PR; merge once CI passes.
 
-## 本地校验
+## Local validation & build
 
 ```bash
-python3 scripts/validate.py
+python3 scripts/validate.py     # validate manifest & plugins (shared by local and CI)
+python3 scripts/build_site.py   # regenerate the site/ browse pages (run after editing marketplace.json)
 ```
 
-校验内容：市场清单 JSON 结构、插件名规范（`^[a-z0-9][a-z0-9._-]{0,127}$`）、本地插件源目录与清单文件存在性、清单与市场条目的版本/描述一致性、组件路径不越界、SKILL.md frontmatter（`name` 与目录一致、含 `description`）。
-
-## 目录结构
+## Directory structure
 
 ```text
 zcodemarket/
-  marketplace.json                 # 市场清单，ZCode 添加市场的入口文件
-  plugins/                         # 内置插件
-  scripts/validate.py              # 清单校验脚本（本地与 CI 共用）
-  .github/workflows/validate.yml   # PR/push 自动校验
+  marketplace.json                 # marketplace manifest, the entry point for ZCode
+  marketplace-sources.json         # recommended third-party marketplace sources
+  plugins/                         # built-in plugins
+  scripts/
+    validate.py                    # manifest validation (local and CI)
+    import_plugins.py              # community plugin search / verify / import pipeline
+    sources.json                   # pipeline data: queries, selections, rejections with reasons
+    build_site.py                  # browse-site generator
+  site/                            # generated browse site (GitHub Pages)
+  .github/workflows/
+    validate.yml                   # PR/push validation
+    pages.yml                      # browse-site deployment
 ```
 
 ## License
