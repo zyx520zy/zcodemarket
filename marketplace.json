@@ -346,6 +346,29 @@
         "beautify",
         "monet"
       ]
+    },
+    {
+      "name": "demo-plugin",
+      "source": "./plugins/demo-plugin",
+      "version": "0.1.0",
+      "displayName": "Demo Plugin",
+      "displayName_i18n": {
+        "en": "Demo Plugin",
+        "zh-CN": "演示插件"
+      },
+      "description": "A demo plugin for demonstration",
+      "description_i18n": {
+        "en": "A demo plugin for demonstration",
+        "zh-CN": "一个用于演示的插件"
+      },
+      "author": {
+        "name": "zcodemarket"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "demo",
+        "example"
+      ]
     }
   ]
 }
