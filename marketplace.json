@@ -1,0 +1,33 @@
+{
+  "name": "zcodemarket",
+  "plugins": [
+    {
+      "name": "commit-writer",
+      "source": "./plugins/commit-writer",
+      "version": "0.1.0",
+      "description": "Generate a conventional commit message from staged changes",
+      "description_i18n": {
+        "zh-CN": "根据暂存区的改动生成 Conventional Commits 风格的提交信息"
+      },
+      "displayName": "Commit Writer",
+      "displayName_i18n": {
+        "zh-CN": "提交信息助手"
+      },
+      "category": "developer-tools"
+    },
+    {
+      "name": "plugin-scaffold",
+      "source": "./plugins/plugin-scaffold",
+      "version": "0.1.0",
+      "description": "Scaffold a new ZCode plugin ready to submit to this marketplace",
+      "description_i18n": {
+        "zh-CN": "生成符合本市场收录规范的新插件骨架，并自动登记到市场清单"
+      },
+      "displayName": "Plugin Scaffold",
+      "displayName_i18n": {
+        "zh-CN": "插件脚手架"
+      },
+      "category": "template"
+    }
+  ]
+}

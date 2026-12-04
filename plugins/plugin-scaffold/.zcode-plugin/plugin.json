@@ -1,0 +1,9 @@
+{
+  "name": "plugin-scaffold",
+  "version": "0.1.0",
+  "description": "Scaffold a new ZCode plugin ready to submit to this marketplace",
+  "author": {
+    "name": "zcodemarket"
+  },
+  "commands": "./commands"
+}

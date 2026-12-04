@@ -1,0 +1,9 @@
+{
+  "name": "commit-writer",
+  "version": "0.1.0",
+  "description": "Generate a conventional commit message from staged changes",
+  "author": {
+    "name": "zcodemarket"
+  },
+  "skills": "./skills"
+}
