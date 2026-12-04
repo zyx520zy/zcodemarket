@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "code": "MIGRATION_PLAN_INVALID",
+  "journalEvents": 0,
+  "quarantinePreservesBytes": true,
+  "quarantine": "plan.md"
+}

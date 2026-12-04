@@ -1,0 +1,5 @@
+# 测试与调试产物
+*.log
+.tmp-state/
+debug-prompts.log
+.DS_Store

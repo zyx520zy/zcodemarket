@@ -51,7 +51,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.23 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify | Wallpaper backgrounds (Wallpaper Engine scenes included) + Material Design 3 dynamic color | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 
-> Community entries point at the author's repository (`source: github`) — ZCode pulls straight from there at install time. Versions track the upstream manifest and are re-checked by `python3 scripts/import_plugins.py verify`.
+> Community plugins are vendored into this repo's `plugins/` directory (the "Source" column points at their upstream repo). Every install pulls files from this marketplace repo itself — **no access to upstream GitHub needed** — so installs work even on networks where github.com is unstable. Versions track the upstream manifest and are re-checked by `python3 scripts/import_plugins.py verify`.
 
 ## Third-party marketplace sources
 
@@ -99,7 +99,7 @@ python3 scripts/import_plugins.py verify
 python3 scripts/import_plugins.py add <owner>/<repo> --category developer-tools
 ```
 
-Filtering rule: the repo root must contain `.zcode-plugin/plugin.json` (or the compatible `.claude-plugin/plugin.json`). Repos whose root contains a `marketplace.json` are not imported as plugins — they are listed as third-party marketplace sources instead. Rejected repos and the reasons are recorded in [scripts/sources.json](scripts/sources.json) for review.
+Inclusion form: plugins that pass the filter are vendored into this repo's `plugins/` directory (installs and updates come from this marketplace repo, not the upstream network). Filtering rule: the repo root must contain `.zcode-plugin/plugin.json` (or the compatible `.claude-plugin/plugin.json`). Repos whose root contains a `marketplace.json` are not imported as plugins — they are listed as third-party marketplace sources instead. Rejected repos and the reasons are recorded in [scripts/sources.json](scripts/sources.json) for review.
 
 ## Submitting a plugin
 
@@ -156,7 +156,7 @@ python3 scripts/build_site.py   # regenerate the site/ browse pages (run after e
 zcodemarket/
   marketplace.json                 # marketplace manifest, the entry point for ZCode
   marketplace-sources.json         # recommended third-party marketplace sources
-  plugins/                         # built-in plugins
+  plugins/                         # published plugins (built-in + vendored community plugins; installs need no upstream network)
   scripts/
     validate.py                    # manifest validation (local and CI)
     import_plugins.py              # community plugin search / verify / import pipeline

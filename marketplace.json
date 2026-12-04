@@ -60,10 +60,7 @@
     },
     {
       "name": "glm-hammer",
-      "source": {
-        "source": "github",
-        "repo": "tmdgusya/glm-hammer"
-      },
+      "source": "./plugins/glm-hammer",
       "version": "0.6.0",
       "displayName": "GLM Hammer",
       "displayName_i18n": {
@@ -89,10 +86,7 @@
     },
     {
       "name": "pstack-zcode",
-      "source": {
-        "source": "github",
-        "repo": "ChHsiching/pstack-zcode"
-      },
+      "source": "./plugins/pstack-zcode",
       "version": "0.15.50",
       "displayName": "pstack for ZCode",
       "displayName_i18n": {
@@ -118,10 +112,7 @@
     },
     {
       "name": "embedded-workbench",
-      "source": {
-        "source": "github",
-        "repo": "AmethystLuna/embedded-workbench"
-      },
+      "source": "./plugins/embedded-workbench",
       "version": "0.9.11",
       "displayName": "Embedded Workbench",
       "displayName_i18n": {
@@ -148,10 +139,7 @@
     },
     {
       "name": "speccode",
-      "source": {
-        "source": "github",
-        "repo": "vip-pan/speccode"
-      },
+      "source": "./plugins/speccode",
       "version": "0.9.1",
       "displayName": "Speccode",
       "displayName_i18n": {
@@ -176,10 +164,7 @@
     },
     {
       "name": "meow-memorycarry-zcode",
-      "source": {
-        "source": "github",
-        "repo": "Logocceai/meow-memorycarry-zcode"
-      },
+      "source": "./plugins/meow-memorycarry-zcode",
       "version": "0.1.5",
       "displayName": "Meow Memory Carry",
       "displayName_i18n": {
@@ -205,10 +190,7 @@
     },
     {
       "name": "auto-continue",
-      "source": {
-        "source": "github",
-        "repo": "chr431/zcode-plugin-auto-continue"
-      },
+      "source": "./plugins/auto-continue",
       "version": "1.1.0",
       "displayName": "Auto Continue",
       "displayName_i18n": {
@@ -234,10 +216,7 @@
     },
     {
       "name": "zcode-auto-resume",
-      "source": {
-        "source": "github",
-        "repo": "cv-superding/zcode-auto-resume"
-      },
+      "source": "./plugins/zcode-auto-resume",
       "version": "0.1.0",
       "displayName": "Auto Resume",
       "displayName_i18n": {
@@ -261,10 +240,7 @@
     },
     {
       "name": "dragon-agents",
-      "source": {
-        "source": "github",
-        "repo": "VirInvictus/dragon-agents"
-      },
+      "source": "./plugins/dragon-agents",
       "version": "1.7.5",
       "displayName": "Dragon Agents",
       "displayName_i18n": {
@@ -290,10 +266,7 @@
     },
     {
       "name": "zcode-tokenspeed",
-      "source": {
-        "source": "github",
-        "repo": "c80361619/zcode-toolkit"
-      },
+      "source": "./plugins/zcode-tokenspeed",
       "version": "0.6.23",
       "displayName": "TokenSpeed Toolkit",
       "displayName_i18n": {
@@ -320,10 +293,7 @@
     },
     {
       "name": "zcode-beautify",
-      "source": {
-        "source": "github",
-        "repo": "sorrowKnight123/zcode-beautify-for-wallpaper-engine"
-      },
+      "source": "./plugins/zcode-beautify",
       "version": "0.2.1",
       "displayName": "ZCode Beautify",
       "displayName_i18n": {

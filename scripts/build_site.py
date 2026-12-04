@@ -153,7 +153,9 @@ def render_card(plugin: dict, lang: str, texts: dict) -> str:
     cat_label = CATEGORY_LABELS.get(cat_key, {"zh-CN": cat_key, "en": cat_key})
     category = html.escape(cat_label.get(lang) or cat_key)
     keywords = " ".join(f"<code>{html.escape(str(k))}</code>" for k in plugin.get("keywords") or [])
-    source_label = texts["local"] if isinstance(plugin.get("source"), str) else texts["external"]
+    # Every published plugin is vendored in this repo; label by author so
+    # community imports stay distinguishable from the market's own plugins.
+    source_label = texts["local"] if (plugin.get("author") or {}).get("name") == "zcodemarket" else texts["external"]
     repo_href = f"https://github.com/{plugin_repo(plugin)}" or REPO_URL
     return f"""        <li>
           <div class="card-top">

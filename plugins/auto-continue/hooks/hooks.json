@@ -1,0 +1,55 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/hook.cjs", "session-start"],
+            "timeoutMs": 8000,
+            "statusMessage": "auto-continue: 检查开启状态"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/hook.cjs", "user-prompt-submit"],
+            "timeoutMs": 8000,
+            "statusMessage": "auto-continue: 清理残留抑制标记"
+          }
+        ]
+      },
+      {
+        "matcher": "^\\s*/acon(?:\\s|$)",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/hook.cjs", "slash-direct"],
+            "timeoutMs": 8000,
+            "statusMessage": "auto-continue: 直连执行 /acon"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/hook.cjs", "stop"],
+            "timeoutMs": 8000,
+            "statusMessage": "auto-continue: 判断是否自动继续"
+          }
+        ]
+      }
+    ]
+  }
+}

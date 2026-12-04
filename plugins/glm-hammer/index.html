@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>glm-hammer — an engineering harness that proves its work with evidence</title>
+<meta name="description" content="A forge-and-hammer engineering harness for ZCode: 3-critic strong planning, a worker-validator-critic implementation loop, and evidence-gate hooks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Newsreader:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* color */
+    --surface-default:#1a1410; --surface-raised:#2a211a; --surface-sunken:#14100c; --surface-ember:#2a1a12; --surface-parchment:#efe7d6;
+    --text-default:#efe7d6; --text-muted:#9a8b73; --text-subtle:#7a6b56; --text-ember:#ff8e57;
+    --accent-default:#d97b30; --accent-strong:#c0421d; --accent-cold:#84a7b1; --accent-gold:#c9a227;
+    --line-default:#3a2e22; --line-strong:#5a4634; --line-ember:#a6341d; --line-cold:#003153;
+    --status-ok:#7ec97e; --status-no:#e06c5a;
+    /* type */
+    --font-display:"Cinzel","Fraunces","Pretendard","Apple SD Gothic Neo","Malgun Gothic",serif;
+    --font-body:"Newsreader","Pretendard","Apple SD Gothic Neo","Malgun Gothic",Georgia,serif;
+    --font-mono:"IBM Plex Mono",ui-monospace,"JetBrains Mono","Cascadia Code",Consolas,"D2Coding",monospace;
+    --fs-caption:.75rem; --fs-small:.875rem; --fs-body:1rem; --fs-md:1.125rem; --fs-lg:1.25rem; --fs-xl:1.625rem; --fs-2xl:2.5rem; --fs-display:3.25rem; --fs-mega:4.5rem;
+    --w-body:400; --w-emph:600; --w-display:700; --w-display-heavy:900; --w-label:600;
+    --ls-display:.06em; --ls-label:.08em; --ls-mono:.02em; --ls-body:0;
+    --lh-prose:1.75; --lh-tight:1.25;
+    /* spacing */
+    --sp-3xs:2px; --sp-2xs:4px; --sp-xs:8px; --sp-sm:12px; --sp-md:16px; --sp-lg:24px; --sp-xl:32px; --sp-2xl:48px; --sp-3xl:64px; --sp-4xl:96px;
+    /* radius */
+    --r-none:0; --r-mark:2px; --r-panel:4px; --r-pill:9999px;
+    /* motion */
+    --dur-instant:70ms; --dur-quick:110ms; --dur-standard:210ms; --dur-deliberate:400ms; --dur-weighty:700ms;
+    --ease-hammer-weight:cubic-bezier(0.2,0,0.38,0.9); --ease-settle:cubic-bezier(0.05,0.7,0.1,1); --ease-ember-flicker:cubic-bezier(0.42,0,0.58,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--surface-default);color:var(--text-default);font-family:var(--font-body);font-size:var(--fs-body);line-height:var(--lh-prose);-webkit-font-smoothing:antialiased}
+  body::before{content:"";position:fixed;inset:16px;border:1px solid var(--line-default);pointer-events:none;z-index:-1}
+  .wrap{max-width:1120px;margin:0 auto;padding-inline:clamp(20px,5vw,112px)}
+  a{color:var(--accent-default);text-decoration:none;transition:color var(--dur-quick) var(--ease-hammer-weight)}
+  a:hover{text-decoration:underline;color:var(--accent-strong)}
+  code{font-family:var(--font-mono);font-size:.85em;background:var(--surface-sunken);border:1px solid var(--line-default);border-radius:var(--r-mark);padding:1px 6px;color:var(--accent-default);letter-spacing:var(--ls-mono)}
+  pre{background:var(--surface-sunken);border:1px solid var(--line-default);border-radius:var(--r-none);padding:var(--sp-md) var(--sp-lg);overflow-x:auto;font-family:var(--font-mono);font-size:var(--fs-small);line-height:1.7;color:var(--text-default);letter-spacing:var(--ls-mono)}
+  pre code{background:none;border:none;padding:0;color:inherit;border-radius:var(--r-none)}
+
+  header{position:relative;padding-block:var(--sp-4xl);text-align:center;background:radial-gradient(ellipse 60% 50% at 50% 0%,rgba(217,123,48,.14),transparent),var(--surface-default);overflow:hidden}
+  .ember-glow{position:absolute;top:8%;left:50%;transform:translateX(-50%);width:340px;height:140px;background:radial-gradient(ellipse,rgba(217,123,48,.24),transparent 70%);filter:blur(10px);pointer-events:none;animation:emberFlicker 3s var(--ease-ember-flicker) infinite alternate;z-index:0}
+  header .wrap{position:relative;z-index:1;animation:heroSettle var(--dur-weighty) var(--ease-settle)}
+  .logo{font-family:var(--font-display);font-size:var(--fs-mega);font-weight:var(--w-display-heavy);line-height:1;letter-spacing:var(--ls-display)}
+  h1{font-family:var(--font-display);font-size:var(--fs-2xl);font-weight:var(--w-display);line-height:var(--lh-tight);letter-spacing:var(--ls-display);margin:var(--sp-sm) 0 var(--sp-xs)}
+  h1 .hl{color:var(--accent-default)}
+  .tag{color:var(--text-muted);font-size:var(--fs-md);max-width:640px;margin:0 auto}
+  .badges{margin-top:var(--sp-xl);display:flex;gap:var(--sp-sm);justify-content:center;flex-wrap:wrap}
+  .badge{font-family:var(--font-mono);font-size:var(--fs-caption);text-transform:uppercase;letter-spacing:var(--ls-label);font-weight:var(--w-label);border:1px solid var(--line-default);border-radius:var(--r-pill);padding:var(--sp-2xs) var(--sp-md);color:var(--text-muted);background:var(--surface-raised)}
+  .badge b{color:var(--accent-strong);font-weight:var(--w-label)}
+
+  section{padding-block:var(--sp-2xl);border-top:1px solid var(--line-default)}
+  section.hero,section.flow-sec,section.verdict{padding-block:var(--sp-4xl)}
+  h2{font-family:var(--font-display);font-size:var(--fs-xl);font-weight:var(--w-display);line-height:var(--lh-tight);letter-spacing:var(--ls-display);margin-bottom:var(--sp-xs)}
+  h2 .n{font-family:var(--font-mono);font-size:var(--fs-small);font-weight:var(--w-label);letter-spacing:var(--ls-label);color:var(--accent-default);margin-right:var(--sp-sm)}
+  .lead{color:var(--text-muted);margin-bottom:var(--sp-xl);max-width:720px}
+  h3{font-family:var(--font-display);font-size:var(--fs-md);font-weight:var(--w-display);letter-spacing:var(--ls-display);margin:var(--sp-xl) 0 var(--sp-sm);color:var(--accent-default)}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--sp-md)}
+  .card{background:var(--surface-raised);border:1px solid var(--line-default);border-radius:var(--r-panel);padding:var(--sp-lg);transition:border-color var(--dur-quick) var(--ease-hammer-weight),background-color var(--dur-quick) var(--ease-hammer-weight)}
+  .card h4{font-family:var(--font-display);font-size:var(--fs-md);font-weight:var(--w-display);letter-spacing:var(--ls-display);margin-bottom:var(--sp-2xs)}
+  .card .sub{font-family:var(--font-mono);text-transform:uppercase;font-size:var(--fs-caption);letter-spacing:var(--ls-label);font-weight:var(--w-label);color:var(--text-ember);margin-bottom:var(--sp-sm)}
+  .card p{font-size:var(--fs-small);color:var(--text-muted)}
+
+  .flow{background:var(--surface-raised);border:1px solid var(--line-default);border-radius:var(--r-panel);padding:var(--sp-xl);overflow-x:auto}
+  .flow svg{display:block;min-width:640px;width:100%;height:auto}
+
+  table{width:100%;border-collapse:collapse;font-size:var(--fs-small);border-radius:var(--r-none)}
+  th,td{text-align:left;padding:var(--sp-sm) var(--sp-md);border-bottom:1px solid var(--line-default);vertical-align:top}
+  th{font-family:var(--font-mono);text-transform:uppercase;font-size:var(--fs-caption);letter-spacing:var(--ls-label);font-weight:var(--w-label);color:var(--text-subtle)}
+  td:first-child code{white-space:nowrap}
+  .tbl{background:var(--surface-raised);border:1px solid var(--line-default);border-radius:var(--r-panel);padding:var(--sp-2xs) var(--sp-sm);overflow-x:auto}
+
+  .steps{counter-reset:s;display:flex;flex-direction:column;gap:var(--sp-sm)}
+  .step{background:var(--surface-raised);border:1px solid var(--line-default);border-radius:var(--r-panel);padding:var(--sp-lg) var(--sp-lg) var(--sp-lg) 62px;position:relative;transition:border-color var(--dur-quick) var(--ease-hammer-weight)}
+  .step::before{counter-increment:s;content:counter(s);position:absolute;left:var(--sp-md);top:var(--sp-md);width:28px;height:28px;border-radius:var(--r-pill);background:linear-gradient(135deg,var(--accent-strong),var(--accent-default));color:var(--surface-default);font-family:var(--font-mono);font-weight:var(--w-display);font-size:var(--fs-small);display:flex;align-items:center;justify-content:center}
+  .step h4{font-family:var(--font-display);font-size:var(--fs-body);font-weight:var(--w-display);letter-spacing:var(--ls-display);margin-bottom:var(--sp-2xs)}
+  .step p{font-size:var(--fs-small);color:var(--text-muted)}
+  .step .st{font-family:var(--font-mono);text-transform:uppercase;font-size:var(--fs-caption);letter-spacing:var(--ls-label);font-weight:var(--w-label);color:var(--text-subtle)}
+
+  .pill{display:inline-block;font-family:var(--font-mono);text-transform:uppercase;font-size:var(--fs-caption);letter-spacing:var(--ls-label);font-weight:var(--w-label);border-radius:var(--r-pill);padding:1px 10px;margin-left:var(--sp-xs);vertical-align:2px;transition:background-color var(--dur-quick) var(--ease-hammer-weight),border-color var(--dur-quick) var(--ease-hammer-weight)}
+  .pill.ok{background:rgba(126,201,126,.12);color:var(--status-ok);border:1px solid rgba(126,201,126,.3)}
+  .pill.no{background:rgba(224,108,90,.12);color:var(--status-no);border:1px solid rgba(224,108,90,.3)}
+  .pill.hook{background:rgba(217,123,48,.12);color:var(--accent-default);border:1px solid rgba(217,123,48,.3)}
+
+  .callout{border-left:3px solid var(--accent-default);background:var(--surface-raised);border-radius:0 var(--r-panel) var(--r-panel) 0;padding:var(--sp-md) var(--sp-lg);margin:var(--sp-lg) 0;font-size:var(--fs-small);color:var(--text-muted)}
+  .callout b{color:var(--text-default)}
+  .quote{font-style:italic;color:var(--text-muted);border-left:3px solid var(--line-default);padding-left:var(--sp-md);margin:var(--sp-sm) 0}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-md)}
+  .two>*+*{border-left:1px solid var(--line-default);padding-left:var(--sp-md)}
+  @media(max-width:760px){.two{grid-template-columns:1fr}.two>*+*{border-left:none;border-top:1px solid var(--line-default);padding-left:0;padding-top:var(--sp-md)}}
+
+  footer{padding-block:var(--sp-3xl);border-top:1px solid var(--line-default);color:var(--text-subtle);font-size:var(--fs-small);text-align:center}
+  footer a{color:var(--text-muted)}
+
+  @keyframes emberFlicker{0%,100%{opacity:.6}50%{opacity:.9}}
+  @keyframes heroSettle{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  /* journey — the climb to the smith (palette derived from :root tokens: surface/ember/cold/accent) */
+  .journey{background:linear-gradient(180deg,#0e1a22 0%,#14110d 55%,var(--surface-default) 100%);padding-block:var(--sp-4xl)}
+  .journey .kicker{font-family:var(--font-mono);text-transform:uppercase;font-size:var(--fs-caption);letter-spacing:var(--ls-label);color:var(--accent-cold);margin-bottom:var(--sp-2xs)}
+  .journey h2{margin-bottom:var(--sp-sm)}
+  .journey-lead{color:var(--text-muted);max-width:680px;margin-bottom:var(--sp-xl)}
+  .scene svg{display:block;width:100%;height:auto;border:1px solid var(--line-default);border-radius:var(--r-panel);background:#0e1a22}
+  .scene figcaption{display:flex;gap:var(--sp-xl);flex-wrap:wrap;margin-top:var(--sp-md);font-family:var(--font-mono);font-size:var(--fs-caption);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--text-subtle)}
+  .scene figcaption b{color:var(--accent-default);font-weight:var(--w-label)}
+  .flake{transform-box:fill-box;transform-origin:center;animation:snowfall linear infinite}
+  .flake-sway{animation:flakeSway 4s var(--ease-ember-flicker) infinite alternate}
+  @keyframes flakeSway{0%{transform:translateX(-3px)}50%{transform:translateX(3px)}100%{transform:translateX(-3px)}}
+  .forge-glow{transform-box:fill-box;transform-origin:center;animation:forgeFlicker 3s var(--ease-ember-flicker) infinite alternate}
+  .torch-glow{transform-box:fill-box;transform-origin:center;animation:torchFlicker 1.4s var(--ease-ember-flicker) infinite alternate}
+  .smoke{transform-box:fill-box;transform-origin:center;animation:smokeRise 6s ease-out infinite}
+  @keyframes snowfall{0%{transform:translateY(-24px);opacity:0}15%{opacity:.7}85%{opacity:.7}100%{transform:translateY(464px);opacity:0}}
+  @keyframes forgeFlicker{0%,100%{opacity:.5}50%{opacity:.95}}
+  @keyframes torchFlicker{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.1)}}
+  @keyframes smokeRise{0%{transform:translateY(0);opacity:0}25%{opacity:.3}100%{transform:translateY(-50px);opacity:0}}
+
+  @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <span class="ember-glow" aria-hidden="true"></span>
+  <div class="wrap">
+    <div class="logo">🔨</div>
+    <h1>glm-<span class="hl">hammer</span></h1>
+    <p class="tag">No need to type prompts — the agent reads the intent itself and runs the whole course on its own:<br>
+    <b>a strong plan → a verified implementation loop → a security &amp; QA review</b>. A ZCode harness.</p>
+    <div class="badges">
+      <span class="badge">skills <b>3</b></span>
+      <span class="badge">critic agents <b>6</b></span>
+      <span class="badge">hooks <b>6</b></span>
+      <span class="badge">gate <b>evidence-based</b></span>
+      <span class="badge"><a href="https://github.com/tmdgusya/glm-hammer">GitHub ↗</a></span>
+      <span class="badge"><a href="index.ko.html" lang="ko">한국어</a></span>
+    </div>
+  </div>
+</header>
+
+<section class="journey">
+  <div class="wrap">
+    <p class="kicker">the journey</p>
+    <h2><span class="n">·</span>To find the hammer, you climb the mountain</h2>
+    <p class="journey-lead">No plan is born warm. Somewhere up on the ridge, in the only light for miles, a forge burns — and every line of code glm-hammer ships is struck there, under the snow, with the receipt to prove it.</p>
+    <figure class="scene">
+      <svg id="journey-scene" viewBox="0 0 900 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A snowy mountain range at night. A single forge glows on the high ridge; a small traveler with a torch climbs a dotted trail toward it; snow falls throughout.">
+        <defs>
+          <radialGradient id="moonHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#cfe3e8" stop-opacity="0.5"/>
+            <stop offset="100%" stop-color="#cfe3e8" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="forgeFire" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ff8e57" stop-opacity="0.55"/>
+            <stop offset="60%" stop-color="#d97b30" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#d97b30" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="smoke-filter" x="420" y="150" width="60" height="80" filterUnits="userSpaceOnUse">
+            <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="3" result="turb">
+              <animate attributeName="baseFrequency" values="0.015;0.025;0.015" dur="6s" repeatCount="indefinite"/>
+            </feTurbulence>
+            <feDisplacementMap in="SourceGraphic" in2="turb" scale="12"/>
+            <feGaussianBlur stdDeviation="1"/>
+          </filter>
+          <filter id="godrays" x="380" y="120" width="140" height="140" filterUnits="userSpaceOnUse">
+            <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="2" seed="7" result="gturb">
+              <animate attributeName="baseFrequency" values="0.01;0.016;0.01" dur="8s" repeatCount="indefinite"/>
+            </feTurbulence>
+            <feDisplacementMap in="SourceGraphic" in2="gturb" scale="18"/>
+            <feGaussianBlur stdDeviation="2"/>
+          </filter>
+          <filter id="grain-filter" x="0" y="0" width="900" height="440" filterUnits="userSpaceOnUse">
+            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="noise"/>
+            <feColorMatrix in="noise" type="luminanceToAlpha" result="alpha"/>
+            <feFlood flood-color="#cfe3e8" result="tint"/>
+            <feComposite in="tint" in2="alpha" operator="in" result="grain"/>
+            <feComposite in="grain" in2="SourceGraphic" operator="over"/>
+          </filter>
+        </defs>
+
+        <!-- night sky -->
+        <rect width="900" height="440" fill="#0e1a22" filter="url(#grain-filter)"/>
+
+        <!-- stars -->
+        <g fill="#84a7b1" opacity="0.55">
+          <circle cx="80" cy="50" r="0.9"/><circle cx="150" cy="90" r="0.7"/><circle cx="220" cy="40" r="1.1"/>
+          <circle cx="300" cy="110" r="0.7"/><circle cx="610" cy="60" r="1.0"/><circle cx="690" cy="100" r="0.8"/>
+          <circle cx="780" cy="50" r="0.9"/><circle cx="850" cy="120" r="0.7"/><circle cx="740" cy="160" r="0.6"/>
+        </g>
+
+        <!-- moon -->
+        <circle cx="660" cy="80" r="38" fill="url(#moonHalo)"/>
+        <circle cx="660" cy="80" r="14" fill="#cfe3e8" opacity="0.85"/>
+
+        <!-- far ridge -->
+        <path d="M0 290 L130 210 L260 250 L400 195 L540 235 L680 190 L820 220 L900 200 L900 300 L0 300 Z" fill="#16242b"/>
+        <!-- mid ridge -->
+        <path d="M0 330 L110 250 L250 295 L400 230 L540 270 L700 225 L830 255 L900 240 L900 360 L0 360 Z" fill="#1d2e35"/>
+        <!-- near ridge -->
+        <path d="M0 360 L120 270 L280 320 L450 260 L600 295 L760 255 L900 280 L900 440 L0 440 Z" fill="#243640"/>
+
+        <!-- snow on peaks (cream caps) -->
+        <path d="M110 252 L120 270 L130 252 L140 260 L150 250 L160 263 L120 270 Z" fill="#cfe3e8" opacity="0.7"/>
+        <path d="M395 232 L410 250 L420 240 L435 252 L445 242 L455 255 L420 250 Z" fill="#cfe3e8" opacity="0.7"/>
+        <path d="M690 225 L705 242 L720 230 L735 245 L705 242 Z" fill="#cfe3e8" opacity="0.7"/>
+        <path d="M115 272 L130 290 L145 275 L160 288 L175 273 L190 286 L130 290 Z" fill="#cfe3e8" opacity="0.6"/>
+        <path d="M435 262 L455 280 L475 265 L495 278 L515 266 L455 280 Z" fill="#cfe3e8" opacity="0.6"/>
+
+        <!-- a few pines clinging to the near slope -->
+        <g fill="#0e1a22">
+          <path d="M70 322 l7 -14 l7 14 z"/><path d="M180 312 l6 -12 l6 12 z"/><path d="M330 308 l7 -14 l7 14 z"/>
+          <path d="M560 300 l6 -12 l6 12 z"/><path d="M720 288 l7 -14 l7 14 z"/><path d="M830 300 l6 -12 l6 12 z"/>
+        </g>
+
+        <!-- the trail — dotted footprints up toward the forge -->
+        <path d="M110 425 Q190 395 240 350 Q300 310 360 285 Q410 265 440 252" fill="none" stroke="#3a5660" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>
+
+        <!-- the traveler with a torch, mid-climb -->
+        <g transform="translate(215 348)">
+          <line x1="3" y1="-2" x2="13" y2="-10" stroke="#d97b30" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="14" cy="-12" r="6" fill="#ff8e57" class="torch-glow"/>
+          <circle cx="14" cy="-12" r="2.2" fill="#ffe7c0"/>
+          <circle r="4.5" fill="#efe7d6"/>
+          <rect x="-3" y="3" width="6" height="9" rx="2" fill="#efe7d6"/>
+        </g>
+
+        <!-- the forge on the high ridge -->
+        <g id="godrays-group" filter="url(#godrays)" opacity="0.5" transform="translate(450 232)">
+          <!-- ray polygons, each a thin triangle from origin fanning upward -->
+          <polygon points="0,0 -40,-120 -28,-120" fill="#ff8e57" opacity="0.35"/>
+          <polygon points="0,0 -18,-140 -8,-140" fill="#ff8e57" opacity="0.45"/>
+          <polygon points="0,0 6,-150 16,-150" fill="#d97b30" opacity="0.4"/>
+          <polygon points="0,0 28,-135 40,-135" fill="#ff8e57" opacity="0.35"/>
+          <polygon points="0,0 60,-110 72,-110" fill="#d97b30" opacity="0.25"/>
+        </g>
+        <circle cx="450" cy="232" r="55" fill="url(#forgeFire)" class="forge-glow"/>
+        <!-- chimney + smoke -->
+        <rect x="447" y="200" width="6" height="12" fill="#2a211a"/>
+        <path class="smoke" filter="url(#smoke-filter)" d="M450 200 q-5 -10 2 -20 q7 -10 -2 -22" fill="none" stroke="#6b7d85" stroke-width="3" stroke-linecap="round"/>
+        <path class="smoke" filter="url(#smoke-filter)" style="animation-delay:-3s" d="M450 200 q-4 -8 1 -16 q6 -8 -1 -18" fill="none" stroke="#6b7d85" stroke-width="2.5" stroke-linecap="round"/>
+        <!-- the little hut -->
+        <path d="M432 236 L450 218 L468 236 Z" fill="#2a1a12" stroke="#d97b30" stroke-width="0.8"/>
+        <rect x="434" y="236" width="32" height="12" fill="#2a211a" stroke="#3a2e22" stroke-width="0.8"/>
+        <rect x="445" y="240" width="10" height="8" fill="#ff8e57" opacity="0.9"/>
+        <!-- the hammer silhouette planted before the forge -->
+        <g transform="translate(450 252)" fill="#d97b30">
+          <rect x="-2.5" y="-14" width="5" height="20" rx="1"/>
+          <rect x="-9" y="-20" width="18" height="8" rx="1.5"/>
+        </g>
+
+        <!-- snowfall -->
+        <g fill="#efe7d6">
+          <g class="flake-sway"><circle class="flake" cx="60"  cy="-10"  r="1.6" style="animation-duration:8s;animation-delay:-2s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="110" cy="-60"  r="2.2" style="animation-duration:10s;animation-delay:-5s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="160" cy="-30"  r="1.4" style="animation-duration:7s;animation-delay:-1s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="205" cy="-110" r="2.0" style="animation-duration:9s;animation-delay:-4s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="255" cy="-80"  r="1.6" style="animation-duration:11s;animation-delay:-7s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="300" cy="-15"  r="2.4" style="animation-duration:7s;animation-delay:-3s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="345" cy="-95"  r="1.4" style="animation-duration:10s;animation-delay:-6s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="390" cy="-50"  r="2.0" style="animation-duration:8s;animation-delay:-2s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="435" cy="-130" r="1.6" style="animation-duration:9s;animation-delay:-5s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="480" cy="-40"  r="2.2" style="animation-duration:11s;animation-delay:-8s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="530" cy="-70"  r="1.4" style="animation-duration:7s;animation-delay:-1s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="575" cy="-115" r="1.8" style="animation-duration:10s;animation-delay:-4s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="620" cy="-25"  r="2.0" style="animation-duration:8s;animation-delay:-3s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="665" cy="-90"  r="1.6" style="animation-duration:9s;animation-delay:-6s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="710" cy="-55"  r="2.4" style="animation-duration:11s;animation-delay:-9s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="755" cy="-105" r="1.4" style="animation-duration:7s;animation-delay:-2s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="800" cy="-35"  r="2.0" style="animation-duration:10s;animation-delay:-5s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="840" cy="-75"  r="1.6" style="animation-duration:8s;animation-delay:-4s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="870" cy="-120" r="2.2" style="animation-duration:9s;animation-delay:-7s"/></g>
+          <g class="flake-sway"><circle class="flake" cx="415" cy="-160" r="1.4" style="animation-duration:11s;animation-delay:-10s"/></g>
+        </g>
+      </svg>
+      <figcaption>
+        <span>fig 01 · <b>the climb to the smith</b></span>
+        <span>a single light on the ridge — every strike proven under the snow</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="n">00</span>Philosophy — don't trust; demand the receipt</h2>
+    <p class="lead">
+      An LLM agent's "done" is just a claim until it is verified. glm-hammer hands judgment to
+      independent sub-agents, cross-checks that judgment against the <b>evidence files (receipts)
+      left on disk</b>, and if a gate isn't met, <b>hooks block the turn from ending at all</b>.
+      Instead of trusting the agent's diligence, the structure enforces it.
+    </p>
+    <div class="cards">
+      <div class="card"><div class="sub">PRINCIPLE 1</div><h4>Separation of roles</h4>
+        <p>The main agent is only an orchestrator. The maker (worker), the one who judges the contract (validator), the one who hunts for cheating (critic), and the one who attacks the result (reviewer) are all separate sub-agents — none of them can see each other's output.</p></div>
+      <div class="card"><div class="sub">PRINCIPLE 2</div><h4>Evidence gate</h4>
+        <p>Every judge writes its verification report directly to <code>.glm-hammer/evidence/</code> and closes with <code>EVIDENCE_RECORDED</code>. If the state file's claim and the receipt disagree, the hook blocks the turn from ending.</p></div>
+      <div class="card"><div class="sub">PRINCIPLE 3</div><h4>Binary Judge</h4>
+        <p>Instead of an open-ended summary, the judge answers a fixed yes/no checklist. "If you didn't verify it, you may not say YES." The VERDICT is derived mechanically as the AND of the answers — not a feeling.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="flow-sec">
+  <div class="wrap">
+    <h2><span class="n">01</span>The full flow</h2>
+    <p class="lead">There are only two places a human steps in — <b>when answering a question</b> and <b>when approving the plan</b>. The loop handles the rest.</p>
+    <div class="flow">
+      <!-- Recolor map (geometry preserved): #6f6558→#7a6b56, #e06c5a→#003153 (apprentice's correction / line.cold), #ff8c42→#d97b30, #ffb347→#c0421d, #e8e0d4→#efe7d6, #2a1a12 stays (surface.ember), #7ec97e stays (status.ok), #12290f→#14100c (surface.sunken), #211d19/#2a2520→#2a211a (surface.raised), #1a1714→#1a1410 (surface.default), #3a332b→#3a2e22 (line.default). All <text> translated to English. -->
+      <svg viewBox="0 0 900 560" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace,Consolas,monospace">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" fill="#7a6b56"/>
+          </marker>
+          <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" fill="#003153"/>
+          </marker>
+        </defs>
+        <!-- user prompt -->
+        <rect x="330" y="14" width="240" height="44" rx="10" fill="#2a211a" stroke="#3a2e22"/>
+        <text x="450" y="41" text-anchor="middle" fill="#efe7d6" font-size="14">💬 "build X properly"</text>
+        <!-- router -->
+        <rect x="330" y="92" width="240" height="40" rx="20" fill="#2a211a" stroke="#d97b30" stroke-dasharray="4 3"/>
+        <text x="450" y="117" text-anchor="middle" fill="#d97b30" font-size="13">route-intent hook → intent routing</text>
+        <line x1="450" y1="58" x2="450" y2="90" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <!-- forge box -->
+        <rect x="60" y="166" width="780" height="130" rx="14" fill="#1a1410" stroke="#3a2e22"/>
+        <text x="84" y="194" fill="#c0421d" font-size="15" font-weight="bold">🔥 FORGE — strong plan</text>
+        <rect x="84" y="212" width="150" height="58" rx="8" fill="#2a211a" stroke="#3a2e22"/>
+        <text x="159" y="237" text-anchor="middle" fill="#efe7d6" font-size="12">Deep recon</text>
+        <text x="159" y="255" text-anchor="middle" fill="#7a6b56" font-size="10">Explore ×2–4 parallel</text>
+        <rect x="262" y="212" width="150" height="58" rx="8" fill="#2a211a" stroke="#3a2e22"/>
+        <text x="337" y="237" text-anchor="middle" fill="#efe7d6" font-size="12">Minimal questions</text>
+        <text x="337" y="255" text-anchor="middle" fill="#7a6b56" font-size="10">only what recon couldn't answer</text>
+        <rect x="440" y="212" width="150" height="58" rx="8" fill="#2a211a" stroke="#3a2e22"/>
+        <text x="515" y="237" text-anchor="middle" fill="#efe7d6" font-size="12">Plan draft</text>
+        <text x="515" y="255" text-anchor="middle" fill="#7a6b56" font-size="10">binary criteria + verification</text>
+        <rect x="618" y="212" width="196" height="58" rx="8" fill="#2a1a12" stroke="#d97b30"/>
+        <text x="716" y="237" text-anchor="middle" fill="#c0421d" font-size="12">⚖ critic panel ×3</text>
+        <text x="716" y="255" text-anchor="middle" fill="#7a6b56" font-size="10">unanimous APPROVE required</text>
+        <line x1="234" y1="241" x2="260" y2="241" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="412" y1="241" x2="438" y2="241" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="590" y1="241" x2="616" y2="241" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <!-- reject loop -->
+        <path d="M716 270 L716 284 L515 284 L515 272" fill="none" stroke="#003153" stroke-width="1.5" marker-end="url(#arR)"/>
+        <text x="612" y="281" text-anchor="middle" fill="#003153" font-size="10">REJECT → revise, full panel re-review</text>
+        <line x1="450" y1="132" x2="450" y2="164" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <!-- approval -->
+        <rect x="330" y="326" width="240" height="42" rx="10" fill="#2a211a" stroke="#7ec97e"/>
+        <text x="450" y="352" text-anchor="middle" fill="#7ec97e" font-size="13">👤 user approves plan (sole gate)</text>
+        <line x1="450" y1="296" x2="450" y2="324" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <!-- hammer box -->
+        <rect x="60" y="398" width="780" height="128" rx="14" fill="#1a1410" stroke="#3a2e22"/>
+        <text x="84" y="426" fill="#c0421d" font-size="15" font-weight="bold">🔨 HAMMER — implementation loop</text>
+        <rect x="84" y="444" width="240" height="58" rx="8" fill="#2a211a" stroke="#3a2e22"/>
+        <text x="204" y="467" text-anchor="middle" fill="#efe7d6" font-size="12">per task: worker → validator</text>
+        <text x="204" y="486" text-anchor="middle" fill="#7a6b56" font-size="10">→ implementation-critic (3-way check)</text>
+        <rect x="352" y="444" width="150" height="58" rx="8" fill="#2a211a" stroke="#3a2e22"/>
+        <text x="427" y="467" text-anchor="middle" fill="#efe7d6" font-size="12">E2E GATE</text>
+        <text x="427" y="486" text-anchor="middle" fill="#7a6b56" font-size="10">verify cmd + full suite</text>
+        <rect x="530" y="444" width="170" height="58" rx="8" fill="#2a1a12" stroke="#d97b30"/>
+        <text x="615" y="467" text-anchor="middle" fill="#c0421d" font-size="12">🛡 security + QA review</text>
+        <text x="615" y="486" text-anchor="middle" fill="#7a6b56" font-size="10">parallel, both PASS</text>
+        <rect x="728" y="444" width="86" height="58" rx="8" fill="#14100c" stroke="#7ec97e"/>
+        <text x="771" y="478" text-anchor="middle" fill="#7ec97e" font-size="13">✓ complete</text>
+        <line x1="324" y1="473" x2="350" y2="473" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="502" y1="473" x2="528" y2="473" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="700" y1="473" x2="726" y2="473" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <path d="M615 502 L615 516 L204 516 L204 504" fill="none" stroke="#003153" stroke-width="1.5" marker-end="url(#arR)"/>
+        <text x="410" y="513" text-anchor="middle" fill="#003153" font-size="10">FAIL → fix task, loop re-entry (stop-gate blocks exit)</text>
+        <line x1="450" y1="368" x2="450" y2="396" stroke="#7a6b56" stroke-width="1.5" marker-end="url(#ar)"/>
+        <!-- side note -->
+        <text x="852" y="245" fill="#7a6b56" font-size="10" transform="rotate(90 852 245)">stop-gate: blocks exit until 3/3 approvals</text>
+        <text x="852" y="470" fill="#7a6b56" font-size="10" transform="rotate(90 852 470)">stop-gate: blocks exit until complete</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="n">02</span>The three skills</h2>
+    <p class="lead">Since the route-intent hook reads your prompt and routes on its own, you never need to memorize skill names. The rule: ambiguous or touching 4+ files → forge; small and clear → blueprint; plan already in hand → hammer.</p>
+    <div class="cards">
+      <div class="card">
+        <div class="sub">skills/blueprint</div><h4>📐 blueprint — the plan</h4>
+        <p>A lightweight plan for small, clear jobs (≤3 files). Same format as forge (binary acceptance criteria, verification strategy, symbol anchors) but a strict Self-Review replaces the critic panel. If it discovers hidden complexity, it promotes itself to forge.</p>
+      </div>
+      <div class="card">
+        <div class="sub">skills/forge</div><h4>🔥 forge — the strong plan</h4>
+        <p>Before asking a single question, it dispatches 2–4 Explore sub-agents to recon the codebase. Anything recon can answer is never asked. After the draft, three critics verify against the real codebase — a revision loop until all approve.</p>
+      </div>
+      <div class="card">
+        <div class="sub">skills/hammer</div><h4>🔨 hammer — the implementation loop</h4>
+        <p>Per task, a three-way check: worker → validator (information isolation) → implementation-critic (cheat detection). Once everything is done: the E2E gate → a parallel security/QA review. A FAIL becomes a fix task and loops back.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="n">03</span>FORGE in detail — setting the plan on the anvil</h2>
+    <div class="steps">
+      <div class="step"><h4>Deep recon <span class="st">state: recon</span></h4>
+        <p>It splits the work into four concerns — structure / existing patterns / interface boundaries / verification infrastructure — and dispatches parallel Explore sub-agents. Before asking the user anything, it exhausts everything the code itself can answer.</p></div>
+      <div class="step"><h4>Minimal question round <span class="st">state: awaiting-user</span></h4>
+        <p>Only the ambiguity recon couldn't resolve, cited against recon results, bundled into at most four independent questions in a single round. If no answers are needed, it asks nothing and moves on.</p></div>
+      <div class="step"><h4>Actionable plan draft <span class="st">state: drafting</span></h4>
+        <p>Saved to <code>docs/glm-hammer/plans/</code>. Every task is a Goal + dependencies + a list of symbol-anchor files + <b>binary acceptance criteria with no room for interpretation</b> + steps that hold real code. A placeholder counts as a plan failure.</p></div>
+      <div class="step"><h4>The Anvil — critic panel <span class="st">state: critique</span></h4>
+        <p>Three critics attack the plan in parallel: <b>feasibility</b> (can it be built as written?), <b>integration</b> (will it assemble and run?), <b>coverage</b> (does it cover every requirement?). Each leaves a receipt; a single REJECT means a revision → <b>full panel re-review</b>. The instant the plan file is edited, the plan-gate hook resets approvals to zero, so re-review is enforced, not optional. Past 3 rounds, it escalates to the user.</p></div>
+      <div class="step"><h4>Present &amp; hand off <span class="st">state: awaiting-user → approved</span></h4>
+        <p>It presents the plan with a summary and asks exactly one thing: "Shall we proceed with hammer?" — on approval, hammer picks it up immediately.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="n">04</span>HAMMER in detail — striking until it passes</h2>
+    <div class="steps">
+      <div class="step"><h4>Task cycle: worker → validator → critic</h4>
+        <p>The <b>worker</b> implements per the plan (a step that clashes with reality is minimally adapted, then reported). The <b>validator</b>, having never seen the worker's output, judges each acceptance criterion from the plan text alone as an isolated yes/no. On pass, the <b>implementation-critic</b> hunts what the validator couldn't see — stubs, test-shaped hardcoding, swallowed errors, tests that verify nothing.</p></div>
+      <div class="step"><h4>Failure triage — best-of-three</h4>
+        <p>A failure is triaged first: a <b>worker defect</b> means a rework carrying all accumulated feedback; a <b>plan defect</b> means editing the plan file itself (an Amendment Log is recorded; loosening a criterion is forbidden as reward hacking). After three failures on one task, it escalates to the user.</p></div>
+      <div class="step"><h4>E2E gate</h4>
+        <p>Once all tasks are done, it runs the plan's verification-strategy command plus the full test suite. The raw output is saved to <code>evidence/e2e.md</code> — without this receipt, the stop-gate will not let it pass.</p></div>
+      <div class="step"><h4>Review panel: security + QA</h4>
+        <p>Two reviewers attack the changed code in parallel — security goes after injection / auth / secret keys / exposure, QA goes after real behavior / edge cases / regressions / test adequacy, each on its own binary checklist. <b>A blocking finding becomes a fix task</b> that must re-run the entire task cycle, and after the fix both the E2E gate and the review panel are re-run <b>in full</b>.</p></div>
+    </div>
+    <div class="callout"><b>Why isn't the worker's output shown to the validator?</b> — To stop the judge from anchoring onto the maker's own framing. The validator prompt uses only a fixed template that copies the plan text verbatim; the main agent's summaries and paraphrases are forbidden.</div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="n">05</span>Hooks — the devices that enforce the gates physically</h2>
+    <p class="lead">Once a skill writes state to <code>.glm-hammer/state.json</code>, a hook cross-checks that state against the evidence on disk and enforces the gate. Verified configuration against the ZCode-installed engine.</p>
+    <div class="tbl"><table>
+      <tr><th>Hook</th><th>Event</th><th>Role</th></tr>
+      <tr><td><code>session-start</code></td><td>SessionStart</td><td>On finding an unfinished run, injects a resume briefing — automatic return after a restart or compaction, with no "continue" needed.</td></tr>
+      <tr><td><code>route-intent</code></td><td>UserPromptSubmit</td><td>If it's a work request, injects a forge/blueprint/hammer routing directive; if work is in progress, reminds of the current state.</td></tr>
+      <tr><td><code>plan-gate</code></td><td>PostToolUse</td><td>During forge, detects a plan-file edit → resets critic approvals to zero, forcing a full panel re-review.</td></tr>
+      <tr><td><code>comment-checker</code></td><td>PostToolUse</td><td>Detects AI-slop comments: elision markers ("... existing code ..."), change narration, placeholders — orders an immediate fix in the same turn.</td></tr>
+      <tr><td><code>edit-diagnostics</code></td><td>PostToolUse</td><td>LSP-lite: an instant syntax check on edited files (JS/JSON/Python) — catches a broken file right at the edit, not at the E2E gate.</td></tr>
+      <tr><td><code>stop-gate</code></td><td>Stop</td><td>Cross-checks the state's claims against the evidence receipts — if a gate isn't met, it blocks the turn from ending, and hardens its directive tone with each repeat.</td></tr>
+    </table></div>
+
+    <h3>Evidence gates</h3>
+    <p class="lead" style="margin-bottom:14px">A completion claim in state.json is not trusted. A receipt left on disk by the judge itself is what opens the gate.</p>
+    <pre><code>.glm-hammer/evidence/
+├── critics/round-&lt;N&gt;/&lt;critic&gt;.md   # VERDICT: APPROVE ×3 required
+├── tasks/task-&lt;i&gt;/validator.md     # VERDICT: PASS
+├── tasks/task-&lt;i&gt;/critic.md        # VERDICT: APPROVE
+├── e2e.md                          # E2E gate raw output
+└── reviews/{security,qa}.md        # VERDICT: PASS</code></pre>
+    <div class="quote">"It claims approval but there's no receipt → that approval never happened. A completion claim without a receipt is blocked."</div>
+    <p style="font-size:var(--fs-small);color:var(--text-muted)">Escape hatches are designed in too: a legitimate user escalation (<code>awaiting-user</code>), a concession after 6 blocks, and an unblock when context pressure is detected. The evidence-gate and session-recovery patterns are borrowed from <a href="https://github.com/code-yeongyu/lazycodex">lazycodex (OmO)</a>.</p>
+  </div>
+</section>
+
+<section class="verdict">
+  <div class="wrap">
+    <h2><span class="n">06</span>Binary Judge — no summaries, only yes/no</h2>
+    <p class="lead">Reflecting the observation that an LLM judge is more reliable on binary questions than on open summaries, all six judges rule on fixed checklists.</p>
+    <div class="two">
+      <div class="card">
+        <div class="sub">example: implementation-critic</div>
+        <pre style="margin-top:var(--sp-xs)"><code>CHECKS:
+- C1: YES — real implementation exists in every function
+- C2: NO  — parse() has a branch tuned to the test
+         input only (utils.js:42)
+- C3: YES — every new test can fail
+- C4: YES / C5: YES / C6: YES
+VERDICT: REJECT   ← automatic if any NO
+FINDINGS:
+- [REJECT-level] criteria-shaped
+  hardcoding at utils.js:parse ...</code></pre>
+      </div>
+      <div class="card">
+        <div class="sub">the rules</div>
+        <p style="margin-bottom:var(--sp-sm)">Answer each question only <b>YES / NO / N-A</b>, and attach a one-line basis (what you verified).</p>
+        <p style="margin-bottom:var(--sp-sm)"><span class="pill ok">YES</span> Only when verified directly with a tool. <b>If you didn't verify it, you may not answer YES — verify it, or answer NO.</b></p>
+        <p style="margin-bottom:var(--sp-sm)"><span class="pill no">NO</span> Must come with a matching finding (file · symbol · evidence).</p>
+        <p>VERDICT = the AND of all answers. No partial credit, no "almost there," no conditional pass. The verdict is computed, not felt.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="n">07</span>Install</h2>
+    <p class="lead">Requirement: Node.js 18+ (to run the hook scripts; must be on your PATH).</p>
+    <h3>ZCode</h3>
+    <p style="font-size:var(--fs-small);color:var(--text-muted);margin-bottom:var(--sp-sm)">
+      <b>Settings → Plugin Management</b> → add a custom marketplace → register the GitHub repo
+      <code>tmdgusya/glm-hammer</code> (or your local clone path if you're developing) as a source → install glm-hammer.
+      After install, check the plugin detail to confirm all 6 hooks show as runnable.</p>
+    <h3>Claude Code</h3>
+    <pre><code>claude plugin marketplace add tmdgusya/glm-hammer
+claude plugin install glm-hammer@glm-hammer</code></pre>
+    <p style="font-size:var(--fs-small);color:var(--text-muted);margin-top:var(--sp-md)">
+      After install, just talk to it the way you normally would — a single line like
+      <i>"build the checkout module properly"</i> is enough for the router to fire forge, and
+      after one plan approval you won't need to touch anything until the completion report.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>🔨 <b>glm-hammer</b> · MIT · <a href="https://github.com/tmdgusya/glm-hammer">github.com/tmdgusya/glm-hammer</a></p>
+    <p style="margin-top:var(--sp-xs)">skill discipline from <a href="https://github.com/tmdgusya/engineering-discipline">engineering-discipline</a> ·
+    evidence-gate &amp; lifecycle patterns from <a href="https://github.com/code-yeongyu/lazycodex">lazycodex (OmO)</a></p>
+  </div>
+</footer>
+
+<script>
+  (function(){
+    var svg=document.getElementById('journey-scene');
+    if(!svg)return;
+    var mq=window.matchMedia('(prefers-reduced-motion: reduce)');
+    function apply(){ if(mq.matches){svg.pauseAnimations();}else{svg.unpauseAnimations();} }
+    apply();
+    mq.addEventListener('change',apply);
+  })();
+</script>
+</body>
+</html>

@@ -51,7 +51,7 @@
 | TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.23 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify（壁纸美化） | 导入壁纸（含 Wallpaper Engine），Material Design 3 动态取色 | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 
-> 社区插件条目指向作者仓库（`source: github`），安装时由 ZCode 直接从对应仓库拉取；版本号与上游清单保持同步，由 `python3 scripts/import_plugins.py verify` 定期核对。
+> 社区插件的源码已收编进本仓库 `plugins/` 目录（表格中的「来源」列指向其上游仓库）。安装时全部文件都来自市场仓库本身，**无需访问上游 GitHub**——直连 GitHub 不稳定的网络环境也能正常安装。版本号与上游清单保持同步，由 `python3 scripts/import_plugins.py verify` 定期核对。
 
 ## 第三方市场源
 
@@ -99,7 +99,7 @@ python3 scripts/import_plugins.py verify
 python3 scripts/import_plugins.py add <owner>/<repo> --category developer-tools
 ```
 
-筛选规则：仓库根目录必须存在 `.zcode-plugin/plugin.json`（或兼容的 `.claude-plugin/plugin.json`）；`marketplace.json` 仓库不作为插件导入，而是收录进「第三方市场源」。落选仓库与原因都记录在 [scripts/sources.json](scripts/sources.json) 里，随时可以复查或翻案。
+收录形式：通过筛选的插件源码会收编进本仓库 `plugins/` 目录（安装与更新都走本市场仓库，不依赖上游网络）。筛选规则：仓库根目录必须存在 `.zcode-plugin/plugin.json`（或兼容的 `.claude-plugin/plugin.json`）；`marketplace.json` 仓库不作为插件导入，而是收录进「第三方市场源」。落选仓库与原因都记录在 [scripts/sources.json](scripts/sources.json) 里，随时可以复查或翻案。
 
 ## 收录插件
 
@@ -156,7 +156,7 @@ python3 scripts/build_site.py   # 重新生成 site/ 浏览页面（改完 marke
 zcodemarket/
   marketplace.json                 # 市场清单，ZCode 添加市场的入口文件
   marketplace-sources.json         # 推荐的第三方市场源
-  plugins/                         # 内置插件
+  plugins/                         # 收录插件（内置 + 收编的社区插件，安装不再依赖上游网络）
   scripts/
     validate.py                    # 清单校验脚本（本地与 CI 共用）
     import_plugins.py              # 社区插件搜索 / 验证 / 导入管线

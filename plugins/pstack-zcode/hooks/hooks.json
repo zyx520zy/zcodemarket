@@ -1,0 +1,21 @@
+{
+  "description": "Injects the condensed poteto-mode summary at session start, only when the user has enabled it in plugin settings.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": [
+              "${ZCODE_PLUGIN_ROOT}/hooks/session-start.mjs"
+            ],
+            "timeoutMs": 5000,
+            "statusMessage": "pstack-zcode"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "pstack-zcode",
+  "version": "0.15.50",
+  "description": "The whole pstack collection for ZCode, adapted from Lauren @poteto's workflow: all 54 skills plus an optional poteto-mode summary hook, off by default. One install carries everything. npx skills add stays available for a skills-only install.",
+  "author": {
+    "name": "ChHsiching",
+    "url": "https://github.com/ChHsiching/pstack-zcode"
+  },
+  "keywords": [
+    "pstack",
+    "poteto-mode",
+    "workflow",
+    "skills"
+  ],
+  "skills": "./skills",
+  "hooks": "./hooks/hooks.json",
+  "userConfig": {
+    "summaryAtStart": {
+      "title": "Poteto-mode summary",
+      "description": "When on, every new session starts with the condensed poteto-mode summary, about 300 tokens. Off by default.",
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

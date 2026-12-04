@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "auto-continue",
+  "description": "Auto-continue plugin for ZCode: automatically asks the agent to continue whenever the conversation ends, with a configurable active duration, custom continuation message, and per-turn opt-out.",
+  "owner": { "name": "Eric" },
+  "plugins": [
+    {
+      "name": "auto-continue",
+      "description": "自动继续插件:开启后当对话结束(包括正常结束与出错停止)时自动让 agent 继续;支持设置生效时长与自定义继续消息文本;agent 可调用工具让本轮结束后不触发;/auto-continue 命令直连执行,不消耗模型调用。",
+      "description_i18n": {
+        "en": "Auto-continue: when enabled, automatically asks the agent to continue whenever the conversation ends (normal completion or error). Supports a configurable active duration, a custom continuation message, and per-turn opt-out via a tool. The /auto-continue command executes directly without a model call.",
+        "zh-CN": "自动继续插件:开启后当对话结束(包括正常结束与出错停止)时自动让 agent 继续;支持设置生效时长与自定义继续消息文本;agent 可调用工具让本轮结束后不触发;/auto-continue 命令直连执行,不消耗模型调用。"
+      },
+      "version": "1.1.0",
+      "author": { "name": "Eric" },
+      "keywords": ["auto-continue", "hooks", "automation", "stop-hook", "zcode"],
+      "source": "./"
+    }
+  ]
+}

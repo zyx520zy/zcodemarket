@@ -1,0 +1,27 @@
+# Cursor-residue allowlist: "<path> :: <token> :: <one-line justification>".
+# The path is a glob (* crosses /); the token is one from the lint's registry or *.
+# An entry with no matching occurrence is stale and fails the lint.
+
+
+# README's differences table names the Cursor mechanisms pstack-zcode swaps, by design
+README.md :: * :: differences table names the Cursor mechanisms pstack-zcode swaps for ZCode equivalents
+
+# Upstream artwork alt text keeps the names the image actually shows
+docs/guide/10-recipes-and-pitfalls.md :: /loop :: alt text names the /loop card shown in the upstream recipes.jpg artwork
+
+# ADRs name the upstream mechanism a decision weighs, as decision context
+docs/adr/0009-* :: Custom Mode :: the ADR records which upstream always-on mode the opt-in decision weighs against (ADR-0002 forbids additions there, Q8 forbids defaulting to it)
+
+# Adapted surfaces with no ZCode equivalent for the named mechanism
+GLOSSARY.md :: .mdc :: vocabulary entry lists `.mdc` rule on its avoid list
+GLOSSARY.md :: agent-transcripts :: vocabulary entry lists agent-transcripts on its avoid list
+docs/guide/07-overnight.md :: /loop :: names the upstream /loop 1h arming phrase the long-run recipes map to the workflow self-loop (ADR 0006); autopilot-full.md keeps arming it
+skills/make-bot-ui/SKILL.md :: update_state :: drives Cursor Automations webhook routines; ZCode has no hosted webhook endpoint (ADR 0007), skill kept dormant
+skills/make-bot-ui/SKILL.md :: cursor.sh :: drives Cursor Automations webhook routines; ZCode has no hosted webhook endpoint (ADR 0007), skill kept dormant
+skills/poteto-mode/scripts/watch-pr/* :: Bugbot :: counts review passes by Cursor's Bugbot GitHub bot; lives on the GitHub side, works wherever Bugbot is installed, inert elsewhere
+skills/poteto-mode/playbooks/autopilot-full.md :: /loop :: Cursor's /loop heartbeat has no ZCode built-in; the adapted dynamic workflow re-loops in script (ADR 0006) while the plan text keeps the upstream arming phrase
+
+# Upstream's Claude Code harness adapter doc quotes the Cursor names it maps; source material, never user-facing on ZCode
+docs/harness/claude-code.md :: * :: upstream's Claude Code install doc maps every Cursor mechanism to its Claude Code name; shipped verbatim per ADR-0002, not adapted surface
+# Upstream statechart TS pipeline uses /loop as a loop-command variable name, not the Cursor /loop feature
+skills/statechart/scripts/pipeline.ts :: /loop :: upstream statechart compiler's loop variable name, not the Cursor /loop heartbeat mechanism

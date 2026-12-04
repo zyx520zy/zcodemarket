@@ -130,8 +130,11 @@ def validate_local_plugin(entry_name: str, src_dir: Path):
                 if sk.exists():
                     found = True
                     fm_name, has_desc = check_frontmatter(sk)
+                    # Upstream authors commonly namespace the frontmatter
+                    # name differently from the folder (e.g. pstack-*), so
+                    # a mismatch is a warning, not a rejection.
                     if fm_name is not None and fm_name != sub.name:
-                        err(f"{rel(sk)}: frontmatter name {fm_name!r} != directory name {sub.name!r}")
+                        warn(f"{rel(sk)}: frontmatter name {fm_name!r} != directory name {sub.name!r}")
                     if not has_desc:
                         err(f"{rel(sk)}: frontmatter is missing a description")
             if not found:
@@ -143,7 +146,12 @@ def validate_local_plugin(entry_name: str, src_dir: Path):
     hooks = manifest.get("hooks")
     if isinstance(hooks, str):
         hooks_path = (src_dir / hooks).resolve()
-        if hooks_path == src_root or not inside(src_root, hooks_path) or not hooks_path.is_file():
+        # hooks may be a single file (hooks.json) or a directory of hook
+        # files, mirroring the ZCode plugin spec.
+        hooks_ok = hooks_path.is_file() or (
+            hooks_path.is_dir() and any(hooks_path.iterdir())
+        )
+        if hooks_path == src_root or not inside(src_root, hooks_path) or not hooks_ok:
             err(f"{mlabel}: hooks path {hooks!r} not found inside the plugin root")
 
     return manifest

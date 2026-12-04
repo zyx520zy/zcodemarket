@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "engineIdentity": {
+    "name": "zcode-cli",
+    "version": "0.15.2",
+    "artifactSha256": "0f2ab95e39876fd639a15eb207fd42ca692d145f44ae5093714071a07de9c16e"
+  },
+  "os": {
+    "platform": "linux",
+    "release": "7.0.0-27-generic",
+    "arch": "x64",
+    "nodeVersion": "v22.17.0"
+  },
+  "fsKind": "local",
+  "localSingleHost": true,
+  "journalSchemaVersion": 1,
+  "testScriptSha256": "4bb1eba40f9f39995f578e0cb83ecdadd4dafb2ee4c42701baeead083d013c93",
+  "capabilitiesSha256": "b5c9a69fb328ba5657e5b6a5650fa7769456a55ac0b51f3016473dfbd17f8bab",
+  "result": {
+    "path": "tests/fixtures/runtime/journal-stress-result.json",
+    "sha256": "6ab444187b8aff76f91d45e0dedf4bed870b379acc16af2a0891815190781936"
+  },
+  "journalEvidence": {
+    "liveJournalSha256": "bc055c17e38096bb04dda3d15a08d653e59aed837a450072fd4cbbbbf8d0306b",
+    "rotatedArchiveSha256": "1c3a3dd12c438bbe33dfdf1105388846e0bb10bf1d6f5f61e4f5beb4a2d10e62"
+  },
+  "reviewerId": "local-operator",
+  "status": "APPROVE"
+}

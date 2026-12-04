@@ -1,0 +1,11 @@
+{
+  "name": "speccode",
+  "owner": { "name": "speccode" },
+  "plugins": [
+    {
+      "name": "speccode",
+      "source": "./",
+      "description": "Multi-host workflow orchestration plugin: multi-requirement parallel development, spec document hosting, standardized PR/MR flow and SDD methodology — Claude Code as the primary host, with adapters for Codex / Kimi Code / ZCode / OpenCode / Pi (per-host install status in references/host-mapping/)"
+    }
+  ]
+}

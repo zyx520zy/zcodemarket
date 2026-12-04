@@ -1,0 +1,10 @@
+{
+  "name": "speccode",
+  "version": "0.9.1",
+  "description": "Multi-requirement parallel development + spec document hosting + standardized PR/MR flow + SDD methodology (explore / document / plan / subagent execution / review) as a workflow orchestration plugin",
+  "author": { "name": "speccode" },
+  "license": "MIT",
+  "homepage": "https://github.com/vip-pan/speccode",
+  "repository": "https://github.com/vip-pan/speccode",
+  "keywords": ["workflow", "git", "worktree", "pr", "sdd", "tdd", "hooks"]
+}
