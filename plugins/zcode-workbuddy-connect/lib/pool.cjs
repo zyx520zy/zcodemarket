@@ -16,9 +16,18 @@ const S = require('./store.cjs')
 
 function poolAccounts(region) {
   const enabled = S.readAccounts(region).filter(a => (a.enabled !== false) && a.accessToken)
-  const order = (S.readState().pool || {}).orderAccountIds || []
+  const state = S.readState()
+  const active = String(state.activeAccounts?.[region] || '')
+  const order = (state.pool || {}).orderAccountIds || []
   return enabled.sort((a, b) => {
-    const ia = order.indexOf(String(a.accountId)), ib = order.indexOf(String(b.accountId))
+    const ida = String(a.accountId), idb = String(b.accountId)
+    // The explicitly selected account always leads the rotation list, so a
+    // one-click switch takes effect on the very next proxy request.
+    if (active) {
+      if (ida === active && idb !== active) return -1
+      if (idb === active && ida !== active) return 1
+    }
+    const ia = order.indexOf(ida), ib = order.indexOf(idb)
     return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib)
   })
 }
@@ -81,6 +90,7 @@ function select(region, opts = {}) {
 function poolSummary(region) {
   const rt = readRuntime()
   const now = Date.now()
+  const active = String(S.readState().activeAccounts?.[region] || '')
   return poolAccounts(region).map(a => {
     const id = String(a.accountId)
     const cooling = (rt.cooldownUntil[id] || 0) > now
@@ -89,6 +99,7 @@ function poolSummary(region) {
       nickname: a.nickname || '',
       uid: a.uid || '',
       enabled: a.enabled !== false,
+      active: id === active,
       hasToken: Boolean(a.accessToken),
       exhausted: Boolean(rt.exhausted[id]),
       cooldownRemainingMs: cooling ? rt.cooldownUntil[id] - now : 0,

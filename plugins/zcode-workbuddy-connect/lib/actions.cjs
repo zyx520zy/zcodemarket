@@ -8,6 +8,7 @@ const { spawn } = require('child_process')
 const U = require('./upstream.cjs')
 const S = require('./store.cjs')
 const P = require('./pool.cjs')
+const O = require('./oauth.cjs')
 
 function keyHash(value) {
   return crypto.createHash('sha256').update(String(value || '')).digest('hex').slice(0, 12)
@@ -86,7 +87,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.2', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.0', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -104,7 +105,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.2',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.0',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -133,6 +134,51 @@ async function dispatch(action, args = {}) {
       }
       S.saveCredential(region, patch)
       return ok({ region, saved: true, path: S.authPath(region) })
+    }
+
+    case 'login_start': {
+      const started = await O.oauthStart(region, { base: args.base || '' })
+      if (started.error) throw new Error(started.error)
+      return ok(started)
+    }
+
+    case 'login_poll': {
+      if (!args.loginId) throw new Error('loginId required')
+      const result = await O.oauthPoll(args.loginId, region)
+      if (result.done && result.account) {
+        const a = result.account
+        const accountId = String(a.uid || a.uin || '')
+        // Automatic mode: a QR sign-in becomes both the region credential and
+        // the first pool member, so switching is a one-click operation later.
+        S.saveCredential(region, {
+          accessToken: a.accessToken, refreshToken: a.refreshToken || '',
+          uid: a.uid || '', uin: a.uin || '', enterpriseId: a.enterpriseId || '',
+          accountId, nickname: a.nickname || '', domain: a.domain || '',
+          expiresAt: a.expiresAt || 0,
+        })
+        S.upsertAccount(region, {
+          accountId, accessToken: a.accessToken, refreshToken: a.refreshToken || '',
+          uid: a.uid || '', uin: a.uin || '', enterpriseId: a.enterpriseId || '',
+          nickname: a.nickname || '', domain: a.domain || '', enabled: true,
+          expiresAt: a.expiresAt || 0,
+        })
+        const active = String(state.activeAccounts?.[region] || '') || accountId
+        S.writeState({
+          pool: { ...(state.pool || {}), enabled: true, memberAccountIds: [...new Set([...((state.pool || {}).memberAccountIds || []), accountId])] },
+          activeAccounts: { ...(state.activeAccounts || {}), [region]: active },
+        })
+        return ok({
+          done: true, region, added: true, accountId,
+          accountName: a.nickname || a.uid || '',
+          message: `已添加「${a.nickname || a.uid}」，并设为当前账号`,
+        })
+      }
+      return ok(result)
+    }
+
+    case 'login_cancel': {
+      if (!args.loginId) throw new Error('loginId required')
+      return ok(O.oauthCancel(args.loginId))
     }
 
     case 'logout': {
@@ -196,7 +242,7 @@ async function dispatch(action, args = {}) {
       return ok({ region, ...result })
     }
 
-    case 'pool_list': return ok({ region, accounts: S.poolOrder(region), preferences: state.pool || {} })
+    case 'pool_list': return ok({ region, accounts: S.poolOrder(region), preferences: state.pool || {}, activeAccountId: state.activeAccounts?.[region] || '' })
 
     case 'pool_add': {
       const accountId = String(args.accountId || '').trim()
@@ -236,6 +282,16 @@ async function dispatch(action, args = {}) {
       if (args.orderAccountIds) pool.orderAccountIds = String(args.orderAccountIds).split(',').map(s => s.trim()).filter(Boolean)
       S.writeState({ pool })
       return ok({ region, pool })
+    }
+
+    case 'pool_activate': {
+      const id = String(args.accountId || '').trim()
+      if (!id) throw new Error('accountId required')
+      const accounts = S.readAccounts(region)
+      if (!accounts.some(a => String(a.accountId) === id)) throw new Error(`pool account not found: ${id}`)
+      S.writeState({ activeAccounts: { ...(state.activeAccounts || {}), [region]: id } })
+      P.clearRuntime(id)
+      return ok({ region, activeAccountId: id, switched: true })
     }
 
     case 'pool_checkin': {
@@ -368,6 +424,7 @@ async function dispatch(action, args = {}) {
 
     case 'pool_overview': return ok({
       cn: P.poolSummary('cn'), global: P.poolSummary('global'),
+      activeAccountId: state.activeAccounts?.[region] || '',
       runtime: P.readRuntime(), pool: state.pool || {},
     })
 

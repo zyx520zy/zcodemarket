@@ -8,7 +8,7 @@ const fs = require('fs')
 const path = require('path')
 const { dispatch } = require('../lib/actions.cjs')
 
-const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.2.2' }
+const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.3.0' }
 const PANEL_URI = 'ui://zcode-workbuddy-connect/panel.html'
 const PANEL_MIME = 'text/html;profile=mcp-app'
 const PANEL_FILE = path.join(__dirname, '..', 'ui', 'panel.html')
@@ -34,7 +34,16 @@ function tool(name, description, properties, required = [], ui = true) {
 const TOOLS = [
   tool('workbuddy_status', '查看 WorkBuddy 国内版/国际版的登录状态与剩余积分；开始前先调用它。', regionProps()),
   tool('workbuddy_doctor', '诊断 WorkBuddy 凭证来源与配置（不输出令牌），排查为何未登录。', {}),
-  tool('workbuddy_login', '保存 WorkBuddy accessToken 到插件私有存储；令牌只落盘到 ~/.zcode/zcode-workbuddy-connect/auth.<region>.json。', {
+  tool('workbuddy_login_start', '开始扫码登录：返回一个授权链接；国内版在 WorkBuddy 客户端扫码，国际版在网页完成登录。请用 ui/open-link 或可点击链接让用户打开它。', {
+    ...regionProps(), base: { type: 'string', description: '可选：国际版指定 workbuddy.ai / codebuddy.ai 品牌域；国内版忽略' },
+  }, ['region']),
+  tool('workbuddy_login_poll', '轮询一次扫码登录结果；登录后自动把账号加入账号池并设为当前账号。', {
+    ...regionProps(), loginId: { type: 'string' },
+  }, ['region', 'loginId']),
+  tool('workbuddy_login_cancel', '取消一次扫码登录会话。', {
+    ...regionProps(), loginId: { type: 'string' },
+  }, ['region', 'loginId']),
+  tool('workbuddy_login', '保存 WorkBuddy accessToken 到插件私有存储；令牌只落盘到插件私有数据目录（ZCODE_PLUGIN_DATA）的 auth.<region>.json。', {
     ...regionProps(),
     accessToken: { type: 'string', description: 'WorkBuddy/CodeBuddy 访问令牌' },
     uid: { type: 'string' }, enterpriseId: { type: 'string' }, nickname: { type: 'string' },
@@ -77,6 +86,9 @@ const TOOLS = [
   tool('workbuddy_pool_test', '逐个调用积分接口测试账号池中每个账号是否可用，返回剩余积分并清除其冷却状态。', regionProps()),
   tool('workbuddy_pool_overview', '查看账号池总览（含冷却/耗尽状态），不输出令牌。', {}),
   tool('workbuddy_pool_reset_runtime', '清除账号池的限流/耗尽记录，让所有账号重新可用。', {}),
+  tool('workbuddy_pool_activate', '一键切换当前使用的账号（免费模型代理下一次请求即生效）。', {
+    ...regionProps(), accountId: { type: 'string', description: '账号池中要启用为当前账号的 accountId' },
+  }, ['region', 'accountId']),
   tool('workbuddy_free_models_refresh', '扫描所有账号的免费模型（倍率=0），更新 ZCode 模型下拉框中的免费模型列表。添加新账号后调用它即可自动导入新账号的免费模型。', {}),
   tool('workbuddy_proxy_status', '查看本地免费模型代理的运行状态、API Key 和可用模型。', {}),
   tool('workbuddy_proxy_start', '启动本地免费模型代理（若未运行）。', { port: { type: 'number' } }),

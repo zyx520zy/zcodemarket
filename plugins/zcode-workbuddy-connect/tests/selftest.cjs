@@ -8,9 +8,14 @@
  *   node tests/selftest.cjs
  */
 const assert = require('assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
 const S = require('../lib/store.cjs')
 const U = require('../lib/upstream.cjs')
 const R = require('../lib/region.cjs')
+const O = require('../lib/oauth.cjs')
+const P = require('../lib/pool.cjs')
 
 let failed = 0
 function check(name, fn) {
@@ -108,5 +113,82 @@ check('credits: a response wrapper without data still parses', () => {
   assert.strictEqual(parsed.total, 681.8)
 })
 
-console.log(failed ? `\nselftest: ${failed} failed` : '\nselftest: all passed')
-process.exitCode = failed ? 1 : 0
+// OAuth / QR sign-in: fake upstream, no network and no token output.
+async function asyncCheck(name, fn) {
+  try { await fn(); console.log('ok  -', name) } catch (e) { failed++; console.log('FAIL-', name, '\n     ', e.message) }
+}
+
+const oauthFetch = async (url, opts) => {
+  let body = {}
+  if (/\/auth\/state\?/.test(url)) {
+    body = { code: 0, data: { state: 'test-state', authUrl: 'https://www.codebuddy.cn/login?state=test-state' } }
+  } else if (/\/auth\/token\?/.test(url)) {
+    body = { code: 0, data: { accessToken: 'issued-token', expiresIn: 3600, domain: 'www.codebuddy.cn' } }
+  } else if (/\/v2\/plugin\/account$/.test(url)) {
+    body = { code: 0, data: { uid: 'u-123', nickname: '测试账号', domain: 'www.codebuddy.cn' } }
+  } else {
+    throw new Error('unexpected URL: ' + url)
+  }
+  return { status: 200, ok: true, async text() { return JSON.stringify(body) } }
+}
+
+;(async () => {
+  await asyncCheck('oauth: start returns loginId and verificationUri without a token', async () => {
+    O.resetSessions()
+    const started = await O.oauthStart('cn', { fetchImpl: oauthFetch })
+    assert.ok(started.loginId && started.verificationUri)
+    assert.strictEqual(started.expiresIn, 600)
+    assert.ok(!('accessToken' in started))
+  })
+
+  await asyncCheck('oauth: poll issues token and collects account identity', async () => {
+    O.resetSessions()
+    const started = await O.oauthStart('cn', { fetchImpl: oauthFetch })
+    const result = await O.oauthPoll(started.loginId, 'cn', { fetchImpl: oauthFetch })
+    assert.strictEqual(result.done, true)
+    assert.strictEqual(result.account.uid, 'u-123')
+    assert.strictEqual(result.account.accessToken, 'issued-token')
+    assert.strictEqual(result.account.domain, 'www.codebuddy.cn')
+  })
+
+  await asyncCheck('oauth: cross-region poll is rejected before network I/O', async () => {
+    O.resetSessions()
+    const started = await O.oauthStart('cn', { fetchImpl: oauthFetch })
+    const result = await O.oauthPoll(started.loginId, 'global', { fetchImpl: () => { throw new Error('should not fetch') } })
+    assert.strictEqual(result.done, true)
+    assert.match(result.error, /另一个区域/)
+    // session still alive for the correct region
+    const okResult = await O.oauthPoll(started.loginId, 'cn', { fetchImpl: oauthFetch })
+    assert.strictEqual(okResult.account.uid, 'u-123')
+  })
+
+  await asyncCheck('oauth: unknown session fails without network I/O', async () => {
+    const result = await O.oauthPoll('wbo_unknown', 'cn', { fetchImpl: () => { throw new Error('should not fetch') } })
+    assert.strictEqual(result.done, true)
+    assert.match(result.error, /会话不存在/)
+  })
+
+  await asyncCheck('pool: active account is first in rotation and marked in summary', () => {
+    const prevDir = process.env.ZCODE_PLUGIN_DATA
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-pool-'))
+    process.env.ZCODE_PLUGIN_DATA = tmp
+    try {
+      S.saveAccounts('cn', [
+        { accountId: 'a1', accessToken: 't1', nickname: 'one', enabled: true },
+        { accountId: 'a2', accessToken: 't2', nickname: 'two', enabled: true },
+      ])
+      S.writeState({ activeAccounts: { cn: 'a2', global: '' } })
+      assert.strictEqual(P.poolAccounts('cn')[0].accountId, 'a2')
+      const summary = P.poolSummary('cn')
+      assert.strictEqual(summary.find(a => a.accountId === 'a2').active, true)
+      assert.strictEqual(summary.find(a => a.accountId === 'a1').active, false)
+    } finally {
+      if (prevDir === undefined) delete process.env.ZCODE_PLUGIN_DATA
+      else process.env.ZCODE_PLUGIN_DATA = prevDir
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  console.log(failed ? `\nselftest: ${failed} failed` : '\nselftest: all passed')
+  process.exitCode = failed ? 1 : 0
+})()

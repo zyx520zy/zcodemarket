@@ -252,6 +252,7 @@ function readState() {
     showCredits: true, autoRefreshMultipliers: true, multiplierRefreshHours: 6,
     imageToolEnabled: false, videoToolEnabled: false,
     pool: { enabled: false, memberAccountIds: [], orderAccountIds: [], autoCheckin: false },
+    activeAccounts: { cn: '', global: '' },
     catalog: {}, lastRefresh: {},
   })
 }

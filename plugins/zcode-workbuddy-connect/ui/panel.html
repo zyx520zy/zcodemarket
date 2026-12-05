@@ -39,6 +39,18 @@
   #msg { min-height:18px; font-size:12px; color:var(--muted); }
   .inline { display:flex; gap:6px; align-items:center; }
   code { font-size:11px; word-break:break-all; }
+  .primary-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:9px; border:1px solid var(--line); border-radius:8px; background:rgba(22,93,255,.05); }
+  .primary-row strong { font-size:13px; }
+  .primary-row .hint { flex:1 1 240px; }
+  .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.42); display:grid; place-items:center; z-index:50; padding:16px; }
+  .modal-backdrop[hidden] { display:none; }
+  .modal { width:min(420px,100%); max-height:90vh; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  .modal h2 { font-size:14px; margin-bottom:6px; }
+  .modal .timer { font-variant-numeric:tabular-nums; color:var(--accent); font-weight:600; }
+  .modal .status-ok { color:var(--ok); }
+  .modal .status-err { color:var(--err); }
+  .account-active { border-left:3px solid var(--accent); }
+  .divider { height:1px; background:var(--line); margin:10px 0; }
 </style>
 </head>
 <body>
@@ -57,11 +69,17 @@
     <div class="card">
       <h2>登录状态</h2>
       <div id="accounts"><div class="hint">加载中…</div></div>
+      <div class="primary-row" style="margin-top:10px">
+        <strong>扫码添加账号</strong>
+        <span class="hint">国内版/CN：在 WorkBuddy 客户端扫码；国际版：在网页完成登录。登录成功后自动加入账号池并设为当前账号。</span>
+        <select id="qrRegion" style="width:110px"><option value="cn">国内版</option><option value="global">国际版</option></select>
+        <button id="qrBtn" class="primary">扫码登录</button>
+      </div>
       <div class="grid" style="margin-top:8px">
         <div class="inline"><select id="loginRegion"><option value="cn">国内版</option><option value="global">国际版</option></select><input id="loginToken" type="password" placeholder="accessToken"></div>
-        <div class="inline"><input id="loginUid" placeholder="uid（可选）"><button id="loginBtn" class="primary">保存令牌</button></div>
+        <div class="inline"><input id="loginUid" placeholder="uid（可选）"><button id="loginBtn">保存令牌</button></div>
       </div>
-      <div class="hint" style="margin-top:6px">令牌只写入插件私有目录 <code>~/.zcode/zcode-workbuddy-connect/</code>，桌面端登录文件只读不写。</div>
+      <div class="hint" style="margin-top:6px">令牌只写入插件私有目录（ZCode 插件数据目录），桌面端登录文件只读不写。扫码登录无需手动复制令牌。</div>
     </div>
     <div class="card">
       <h2>积分与签到</h2>
@@ -123,6 +141,20 @@
       <div class="hint" style="margin-top:6px">账号池令牌以明文保存在本机 vault 中，仅用于代你调用 WorkBuddy 接口。添加账号后请到“免费模型 → 扫描并导入免费模型”让新账号的免费模型出现在下拉框。</div>
     </div>
   </section>
+
+  <div id="qrModal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+      <h2 id="qrTitle">扫码登录</h2>
+      <div id="qrBody" class="hint">正在准备登录…</div>
+      <div class="divider"></div>
+      <div class="inline" id="qrActions">
+        <button id="qrCopy">复制链接</button>
+        <button id="qrReopen">重新打开页面</button>
+        <button id="qrCancel">取消</button>
+      </div>
+      <div id="qrStatus" class="hint" style="margin-top:8px"></div>
+    </div>
+  </div>
 
   <section data-view="settings" hidden>
     <div class="card">
@@ -215,7 +247,7 @@ const app = {
   getHostContext() { return hostCtx },
   async connect() {
     const init = request('ui/initialize', {
-      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.2.2' },
+      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.3.0' },
       appCapabilities: {},
       protocolVersion: '2026-01-26',
     })
@@ -245,6 +277,96 @@ async function call(name, args = {}) {
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+/* ---------------- 扫码登录（参考 DSH oauth 流程） ---------------- */
+let qrState = null
+
+function openExternal(url) {
+  // MCP Apps 标准入口；面板 iframe 里 window.open 可能被拦截，故两者都尝试。
+  try { post('ui/open-link', { url }, true) } catch { /* host may not implement it */ }
+  try {
+    const w = window.open(url, '_blank', 'noopener,noreferrer')
+    if (!w) return false
+  } catch { return false }
+  return true
+}
+
+function renderQrWaiting() {
+  const s = qrState
+  if (!s) return
+  const left = Math.max(0, Math.ceil((s.expiresAt - Date.now()) / 1000))
+  $('qrBody').innerHTML = `
+    <div>${s.region === 'cn' ? '打开登录页后，用 WorkBuddy 客户端扫码并确认。' : '在浏览器完成 WorkBuddy 网页登录并确认。'}</div>
+    <div style="margin:8px 0"><a id="qrLink" href="${escapeHtml(s.verificationUri)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.verificationUri)}</a></div>
+    <div class="hint">如果页面没有自动打开，请点上面的链接或“重新打开页面”。</div>
+    <div class="timer" style="margin-top:8px">正在等待登录完成… ${left} 秒</div>`
+  if (left <= 0) finishQr(false, '二维码已过期，请重新扫码登录')
+}
+
+async function startQr() {
+  const region = $('qrRegion').value
+  $('qrModal').hidden = false
+  $('qrBody').innerHTML = '正在准备登录…'
+  $('qrStatus').textContent = ''
+  $('qrActions').hidden = false
+  try {
+    const d = await call('workbuddy_login_start', { region })
+    if (d.error) throw new Error(d.error)
+    qrState = {
+      loginId: d.loginId, region, verificationUri: d.verificationUri,
+      expiresAt: Date.now() + (Number(d.expiresIn) || 600) * 1000,
+      tick: null, poll: null, polling: false, done: false,
+    }
+    openExternal(d.verificationUri)
+    renderQrWaiting()
+    qrState.tick = setInterval(renderQrWaiting, 1000)
+    qrState.poll = setInterval(pollQr, 2000)
+    msg('登录页面已打开，等待扫码/确认…')
+  } catch (e) {
+    finishQr(false, '开始登录失败：' + e.message)
+  }
+}
+
+async function pollQr() {
+  const s = qrState
+  if (!s || s.done || s.polling) return
+  s.polling = true
+  try {
+    const d = await call('workbuddy_login_poll', { region: s.region, loginId: s.loginId })
+    if (d.done) {
+      if (d.added) finishQr(true, d.message || '已添加账号')
+      else finishQr(false, d.error || '登录失败')
+    }
+  } catch (e) {
+    finishQr(false, '登录失败：' + e.message)
+  } finally { s.polling = false }
+}
+
+function finishQr(success, text) {
+  const s = qrState
+  if (s) {
+    s.done = true
+    if (s.tick) clearInterval(s.tick)
+    if (s.poll) clearInterval(s.poll)
+    if (!success && s.loginId) call('workbuddy_login_cancel', { region: s.region, loginId: s.loginId }).catch(() => {})
+  }
+  $('qrStatus').textContent = text || ''
+  $('qrStatus').className = 'hint ' + (success ? 'status-ok' : 'status-err')
+  $('qrBody').innerHTML = `<div class="${success ? 'status-ok' : 'status-err'}">${escapeHtml(text || '')}</div>`
+  $('qrActions').hidden = true
+  msg(text || '')
+  if (success) {
+    Promise.all([loadStatus(), loadPool(), loadCredits(), loadProxy()]).catch(() => {})
+    setTimeout(() => { $('qrModal').hidden = true; qrState = null }, 900)
+  }
+}
+
+function cancelQr() {
+  if (qrState && qrState.loginId) call('workbuddy_login_cancel', { region: qrState.region, loginId: qrState.loginId }).catch(() => {})
+  finishQr(false, '已取消登录')
+  $('qrModal').hidden = true
+  qrState = null
 }
 
 function renderAccounts(status) {
@@ -287,9 +409,16 @@ function renderPool(d) {
     const rt = (d && d.runtime && d.runtime.exhausted && d.runtime.exhausted[String(a.accountId)])
     const cool = (d && d.runtime && d.runtime.cooldownUntil && d.runtime.cooldownUntil[String(a.accountId)]) || 0
     const state = rt ? '<span class="badge off">已耗尽</span>' : cool > Date.now() ? '<span class="badge warn">限流中</span>' : '<span class="badge">可用</span>'
-    return `<div class="item"><div><strong>${escapeHtml(a.nickname || a.accountId)}</strong> ${state}<br><small>${escapeHtml(a.accountId)}${a.uid ? ' · uid ' + escapeHtml(a.uid) : ''}</small></div>
-      <div class="inline"><button data-toggle="${escapeHtml(a.accountId)}" data-enabled="${a.enabled !== false}">${a.enabled !== false ? '停用' : '启用'}</button><button data-remove="${escapeHtml(a.accountId)}">移除</button></div></div>`
+    const active = a.active || (d && d.activeAccountId === a.accountId)
+    return `<div class="item ${active ? 'account-active' : ''}"><div><strong>${escapeHtml(a.nickname || a.accountId)}</strong> ${active ? '<span class="badge">当前</span>' : ''} ${state}<br><small>${escapeHtml(a.accountId)}${a.uid ? ' · uid ' + escapeHtml(a.uid) : ''}</small></div>
+      <div class="inline"><button data-activate="${escapeHtml(a.accountId)}" ${active || a.enabled === false ? 'disabled' : ''}>使用</button><button data-toggle="${escapeHtml(a.accountId)}" data-enabled="${a.enabled !== false}">${a.enabled !== false ? '停用' : '启用'}</button><button data-remove="${escapeHtml(a.accountId)}">移除</button></div></div>`
   }).join('') || '<div class="hint">账号池为空</div>'
+  $('poolList').querySelectorAll('[data-activate]').forEach(b => b.onclick = async () => {
+    try {
+      await call('workbuddy_pool_activate', { region: $('poolRegion').value, accountId: b.dataset.activate })
+      await loadPool(); msg('已切换当前账号，下一次模型请求即生效')
+    } catch (e) { msg('切换失败：' + e.message) }
+  })
   $('poolList').querySelectorAll('[data-remove]').forEach(b => b.onclick = async () => {
     try { await call('workbuddy_pool_remove', { region: $('poolRegion').value, accountId: b.dataset.remove }); await loadPool(); msg('已移除账号') }
     catch (e) { msg('移除失败：' + e.message) }
@@ -313,9 +442,9 @@ async function loadStatus() { renderAccounts(await call('workbuddy_status')) }
 async function loadCredits() { renderCredits(await call('workbuddy_credits', { region: $('creditRegion').value })) }
 async function loadModels() { renderModels(await call('workbuddy_models', { region: $('modelRegion').value })) }
 async function loadPool() {
-  const d = await call('workbuddy_pool_overview')
+  const d = await call('workbuddy_pool_overview', { region: $('poolRegion').value })
   const region = $('poolRegion').value
-  renderPool({ accounts: (d && d[region]) || [], runtime: d && d.runtime, pool: d && d.pool })
+  renderPool({ accounts: (d && d[region]) || [], runtime: d && d.runtime, pool: d && d.pool, activeAccountId: d && d.activeAccountId })
 }
 async function loadProxy() { renderProxy(await call('workbuddy_proxy_status')) }
 
@@ -330,6 +459,16 @@ $('loginBtn').onclick = async () => {
     $('loginToken').value = ''; await loadStatus(); msg('令牌已保存到插件私有目录')
   } catch (e) { msg('保存失败：' + e.message) }
 }
+
+$('qrBtn').onclick = startQr
+$('qrCopy').onclick = async () => {
+  const url = qrState && qrState.verificationUri
+  if (!url) return
+  try { await navigator.clipboard.writeText(url); msg('登录链接已复制') }
+  catch { msg('复制失败，请手动选择链接') }
+}
+$('qrReopen').onclick = () => { if (qrState) openExternal(qrState.verificationUri) }
+$('qrCancel').onclick = cancelQr
 $('creditRefresh').onclick = async () => { try { await loadCredits(); msg('积分已刷新') } catch (e) { msg(e.message) } }
 $('checkinStatus').onclick = async () => { try { const d = await call('workbuddy_checkin_status', { region: $('creditRegion').value }); msg('签到状态：' + JSON.stringify(d && (d.status || d))) } catch (e) { msg(e.message) } }
 $('checkinBtn').onclick = async () => { try { const d = await call('workbuddy_checkin', { region: $('creditRegion').value }); msg('签到完成：' + JSON.stringify(d && (d.result || d))); await loadCredits() } catch (e) { msg(e.message) } }

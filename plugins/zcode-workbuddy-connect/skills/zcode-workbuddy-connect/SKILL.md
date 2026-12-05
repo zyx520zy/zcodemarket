@@ -1,6 +1,6 @@
 ---
 name: zcode-workbuddy-connect
-description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内版/国际版），查询积分、模型倍率、签到、账号池，或通过 WorkBuddy 发起一次对话；也可把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用。当用户提到 WorkBuddy、CodeBuddy、wb-lite、免费模型注入、积分、签到、模型倍率或 workbuddy_connect 工具时触发。
+description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内版/国际版），查询积分、模型倍率、签到、账号池，扫码登录/网页登录添加账号、一键切换当前账号，或通过 WorkBuddy 发起一次对话；也可把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用。当用户提到 WorkBuddy、CodeBuddy、wb-lite、免费模型注入、积分、签到、模型倍率、扫码登录、切换账号或 workbuddy_connect 工具时触发。
 ---
 
 # WorkBuddy 连接技能
@@ -12,6 +12,7 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 - 用户询问 WorkBuddy / CodeBuddy 登录状态、剩余积分、模型倍率、签到。
 - 用户要求用 WorkBuddy 额度回答问题或翻译（`/workbuddy`）。
 - 用户要求配置账号池、批量签到或排查连接问题。
+- 用户想扫码登录/网页登录添加账号，或一键切换当前使用的账号。
 - 用户想打开「WorkBuddy 控制中心」可视化面板。
 
 ## 可用 MCP 工具（服务器 `mcp__plugin_zcode-workbuddy-connect_workbuddy`）
@@ -20,7 +21,8 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 | --- | --- |
 | `workbuddy_status` | 查登录状态与剩余积分；**任何操作前先调用**。 |
 | `workbuddy_doctor` | 诊断凭证来源（不输出令牌）。 |
-| `workbuddy_login` / `workbuddy_logout` | 保存/清除插件私有凭证。 |
+| `workbuddy_login_start` / `login_poll` / `login_cancel` | 扫码/网页登录：先 `login_start` 拿到授权链接让用户打开，再每 2 秒 `login_poll` 一次；成功后自动入池并设为当前账号，不回显令牌。国内版扫码、国际版网页登录。 |
+| `workbuddy_login` / `workbuddy_logout` | 手动保存/清除插件私有凭证（扫码登录不可用时才用）。 |
 | `workbuddy_models` | 拉取模型目录、倍率与活动。 |
 | `workbuddy_credits` / `workbuddy_checkin` / `workbuddy_checkin_status` | 积分与签到。 |
 | `workbuddy_busy` | 查询模型繁忙程度。 |
@@ -28,6 +30,7 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 | `workbuddy_pool_list` / `pool_add` / `pool_remove` / `pool_set` / `pool_checkin` | 账号池管理（保存令牌到本机 vault，告知风险）。 |
 | `workbuddy_pool_import` / `pool_from_desktop` | 批量导入账号（粘贴令牌或导入桌面端所有账号）。 |
 | `workbuddy_pool_enable` / `pool_test` / `pool_overview` / `pool_reset_runtime` | 启停账号、逐个测试积分、总览、清空限流记录。 |
+| `workbuddy_pool_activate` | 一键切换当前账号：传入 accountId，免费模型代理下一次请求即生效。 |
 | `workbuddy_free_models_refresh` | 扫描所有账号的免费模型并更新 ZCode 下拉框（加新账号后必调）。 |
 | `workbuddy_proxy_status` / `proxy_start` | 查看/启动本地免费模型代理。 |
 | `workbuddy_config_get` / `config_set` | 查看/修改插件配置。 |
@@ -38,10 +41,23 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 
 在会话中通过 UI 表面 `workbuddy-control-center`（资源 `ui://zcode-workbuddy-connect/panel.html`）打开可视化面板。面板以 MCP App 形式运行，可直接调用上述工具，展示双区登录状态、积分、模型目录、账号池与诊断信息。工具结果同时返回模型与面板。
 
+## 扫码登录（添加账号最简单的方式）
+
+1. `workbuddy_login_start({ region })` → 返回 `loginId` 与 `verificationUri`（**不含令牌**）。把 `verificationUri` 作为可点击链接或用 `ui/open-link` 让用户打开；国内版在 WorkBuddy 客户端扫码，国际版在网页完成登录。二维码由官方登录页展示，本插件不生成二维码图片。
+2. 每 2 秒 `workbuddy_login_poll({ region, loginId })` 一次：`done:false` 表示等待用户确认；`done:true` 且带 `account` 表示成功——插件已自动保存凭证、加入账号池、启用池并设为当前账号，工具结果只返回账号名/ID。
+3. 用户取消或过期时 `workbuddy_login_cancel({ region, loginId })`；会话只在 MCP 进程内存里，10 分钟有效，重启即失效。跨区域 poll 在网络请求前就被拒绝。
+4. 由于登录回调需要用户交互，扫码流程优先在面板里完成（面板已内置 2 秒轮询、复制链接、重新打开、取消）；命令行/模型调用时按上面三步手动轮询即可。
+
+## 一键切换当前账号
+
+`workbuddy_pool_activate({ region, accountId })` 把指定账号设为该区域的当前账号。账号池排序会把当前账号排到第一位，因此免费模型代理的下一次请求就使用它；面板账号池每行「使用」按钮即调用此工具，当前账号高亮。切换后如下拉框没有新账号的免费模型，再调一次 `workbuddy_free_models_refresh`。
+
+扫码登录流程移植自 DSH `dsh-connect-workbuddy` v5.38.1（`src/oauth.ts`，MIT，Copyright (c) 2026 LaoDing）。
+
 ## 凭证来源与隐私
 
 1. 环境变量 `WORKBUDDY_CN_ACCESS_TOKEN` / `WORKBUDDY_GLOBAL_ACCESS_TOKEN`（或用户配置）。
-2. 插件私有存储 `~/.zcode/zcode-workbuddy-connect/auth.<region>.json`（权限 0600）。
+2. 插件私有存储 `<dataDir>/auth.<region>.json`（权限 0600；`dataDir` 优先取 `ZCODE_PLUGIN_DATA`，否则自动定位 `~/.zcode/cli/plugins/data/zcode-workbuddy-connect@<市场>/`，详见下方数据目录说明）。
 3. 桌面端登录目录只读发现：Windows `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/`，macOS `~/Library/Application Support/...`，Linux XDG 目录；文件 `workbuddy-desktop.info` / `workbuddy-desktop-ai.info`。
 
 **绝不**把令牌写进日志、回答、命令行参数或对话上下文；`workbuddy_doctor` 与 `workbuddy_status` 已做脱敏。
@@ -61,7 +77,7 @@ MCP/插件 API 本身不能注册 provider，但 ZCode 支持「自定义 OpenAI
 1. 注入（改配置前自动备份）：`node scripts/inject-provider.cjs --port 8787 --region cn`
    - 写入生效配置根 `D:\Zcode-market\.zcode\v2\provider_config.json` 与 `config.json`，并镜像到 `~/.zcode/v2/`。
    - 凭据来自桌面端登录文件，访问令牌在内存里用 WorkBuddy 应用的 at-rest key 解密，不落盘明文。
-   - 生成 `~/.zcode/zcode-workbuddy-connect/proxy.json`（含 API Key）并打印 Key。
+   - 生成 `<dataDir>/proxy.json`（含 API Key）并打印 Key；`dataDir` 与面板/代理共用，避免生成两套 key。
 2. 启动桥接代理：`node scripts/proxy.cjs --port 8787`（保持运行；可后台常驻）。
 3. 等约 1 秒热加载或在 ZCode 里刷新，模型下拉框出现 `WorkBuddy 免费模型` 下的国内模型：`hy4flash-free`、`quick-answer`、`wb-lite`。只有本机存在**真实的国际凭证**时才会额外注入 `wbglobal:deepseek-v4.1-flash`、`wbglobal:hy4flash-free`、`wbglobal:quick-answer`；只有国内登录时不列国际模型（CN token 会被国际网关拒绝）。
 4. 撤销：`node scripts/inject-provider.cjs --remove`。

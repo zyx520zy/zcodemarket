@@ -11,7 +11,8 @@
 | 剩余积分与加量包 | ✅ 个人/企业两种账单接口；按 `CycleCapacityRemain`/`*Precise` 解析月度与赠送包，已过期或耗尽的赠送包自动剔除 | `workbuddy_credits` / 面板 |
 | 每日签到、签到状态 | ✅ CN/Global 签到接口 | `workbuddy_checkin` / `workbuddy_checkin_status` |
 | 模型繁忙程度 | ✅ `/v2/chat/busy` | `workbuddy_busy` |
-| 账号池、批量签到 | ✅ 本地 vault + 顺序 + 批量签到 | `workbuddy_pool_*` / 面板「账号池」 |
+| 账号池、批量签到 | ✅ 本地 vault + 顺序 + 批量签到 + **一键切换当前账号** | `workbuddy_pool_*` / 面板「账号池」 |
+| 扫码登录 / 网页登录（DSH `OAuthSignIn`） | ✅ MCP 原生 `login_start` / `login_poll`；国内版扫码、国际版网页登录，成功后自动入池并设为当前账号 | `workbuddy_login_start` / `workbuddy_login_poll` / `workbuddy_login_cancel` / 面板「扫码登录」 |
 | 用自己额度对话（codebuddy_ask） | ✅ 非流式 `/v2/chat/completions` | `workbuddy_chat` / `/workbuddy chat <问题>` |
 | CLI `status` / `doctor` / `logout` | ✅ `scripts/workbuddy.cjs`，输出格式兼容原插件 | 命令行 |
 | 设置页/侧边栏卡片 | ✅ MCP App「WorkBuddy 控制中心」面板（账号、积分、模型、池、诊断、配置） | 会话 UI 表面 `workbuddy-control-center` |
@@ -46,16 +47,29 @@ node scripts/inject-provider.cjs --remove
 - 生效配置根由 `~/.zcode/v2/setting.json` 的 `dataBaseDir` 决定（本机为 `D:\Zcode-market\.zcode\v2`），脚本会同时镜像到 `~/.zcode/v2/`，并打印生成的 API Key。
 - 代理重启后需重新运行 `node scripts/proxy.cjs --port 8787`；上游限流（429）时会轮换账号，属正常行为。
 
-### 在面板里自由添加账号 → 自动导入免费模型（推荐）
+### 最简单：扫码登录 / 网页登录（推荐）
+
+打开「WorkBuddy 控制中心」面板，在「账号」区选择区域后点「扫码登录」：
+
+- 国内版（CN）：打开官方授权页/WorkBuddy 客户端，按页面提示扫码确认。
+- 国际版（global）：打开官方网页，在页面完成登录确认。
+- 插件每 2 秒轮询一次授权结果，登录成功后**自动保存凭证、加入账号池、启用池并设为当前账号**。
+- 二维码有效期 10 分钟；可复制链接、重新打开页面或取消。二维码本身由官方登录页展示，本插件不生成也不保存二维码图片。
+- 令牌只保存在插件本地 vault，工具结果只返回账号名/ID，不回显令牌。
+
+对应工具：`workbuddy_login_start`、`workbuddy_login_poll`、`workbuddy_login_cancel`。扫码登录流程移植自 DSH `dsh-connect-workbuddy` v5.38.1（`src/oauth.ts`，MIT，Copyright (c) 2026 LaoDing）。
+
+### 在面板里自由添加账号 → 自动导入免费模型
 
 打开「WorkBuddy 控制中心」面板（UI 表面 `workbuddy-control-center`）：
 
-1. 「账号池」标签：单个添加、批量粘贴令牌（`uid:token`，支持 WorkBuddy 账号 JSON），或「导入桌面端账号」把本机 `workbuddy-desktop.info` 里的所有账号一次导入（令牌在内存解密）。
-2. 「测试全部」逐个验证账号并查看剩余积分；被限流/耗尽的账号自动冷却或标记，代理会**自动轮用下一个可用账号**，成功后清除冷却。可「重置限流记录」恢复。
-3. 「免费模型」标签 →「🔄 扫描并导入免费模型」：遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型去重（国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
-4. 之后在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的模型即可，请求经本地代理自动选用可用账号、限流自动切换，无需再手动管理。
+1. 「账号池」标签：扫码登录会自动入池；也可单个添加、批量粘贴令牌（`uid:token`，支持 WorkBuddy 账号 JSON），或「导入桌面端账号」把本机 `workbuddy-desktop.info` 里的所有账号一次导入（令牌在内存解密）。
+2. 每个账号一行都有「使用」按钮，点一下即把该账号设为当前账号；免费模型代理下一次请求就使用它。当前账号在列表里高亮显示。
+3. 「测试全部」逐个验证账号并查看剩余积分；被限流/耗尽的账号自动冷却或标记，代理会**自动轮用下一个可用账号**，成功后清除冷却。可「重置限流记录」恢复。
+4. 「免费模型」标签 →「🔄 扫描并导入免费模型」：遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型去重（国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
+5. 之后在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的模型即可，请求经本地代理自动选用可用账号、限流自动切换，无需再手动管理。
 
-对应工具：`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`。
+对应工具：`workbuddy_login_start` / `login_poll` / `login_cancel`、`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_activate`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`。
 
 ## 安装
 
@@ -73,7 +87,7 @@ python3 scripts/validate.py
 优先级：
 
 1. `userConfig.cn_access_token` / `global_access_token`（经环境变量 `WORKBUDDY_*_ACCESS_TOKEN` 注入 MCP 进程）。
-2. `~/.zcode/zcode-workbuddy-connect/auth.<region>.json`（`workbuddy_login` 保存，权限 0600）。
+2. `<dataDir>/auth.<region>.json`（`workbuddy_login` 保存，权限 0600；`dataDir` 见「数据目录」节）。
 3. 桌面端只读发现：
    - Windows：`%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\`、`%APPDATA%\CodeBuddyExtension\Data\Public\auth\`
    - macOS：`~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/`
@@ -118,8 +132,9 @@ plugins/zcode-workbuddy-connect/
 ├── lib/store.cjs                 # 凭证/账号池/配置本地存储
 ├── lib/pool.cjs                  # 账号池轮用/冷却/耗尽状态管理
 ├── lib/actions.cjs               # 统一动作分发（MCP/CLI/hook 共用）
+├── lib/oauth.cjs                 # 扫码/网页登录（移植自 DSH，MIT 归属见文件头）
 ├── scripts/workbuddy.cjs         # CLI status/doctor/logout/credits/models/checkin/help
-├── tests/selftest.cjs            # 区域过滤、账单头、积分解析回归测试
+├── tests/selftest.cjs            # 区域过滤、账单头、积分解析、扫码登录与账号切换回归测试
 ├── scripts/proxy.cjs             # 本地 OpenAI 兼容桥接代理（免费模型注入）
 ├── scripts/inject-provider.cjs   # 自动注入/撤销 ZCode 自定义 provider 配置（含备份）
 ├── skills/zcode-workbuddy-connect/SKILL.md
@@ -129,4 +144,4 @@ plugins/zcode-workbuddy-connect/
 
 ## 许可
 
-MIT。Upstream 服务归 Tencent / CodeBuddy / WorkBuddy 所有；本插件是第三方客户端，非官方产品。
+MIT。扫码/网页登录逻辑移植自 [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy)（`src/oauth.ts`，MIT，Copyright (c) 2026 LaoDing），见 `lib/oauth.cjs` 文件头。Upstream 服务归 Tencent / CodeBuddy / WorkBuddy 所有；本插件是第三方客户端，非官方产品。
