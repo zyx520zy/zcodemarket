@@ -217,7 +217,11 @@ function normalizeReport (value) {
 
 async function snapshotSafe (opts) {
   const cfg = loadConfig()
-  const value = await overviewAccounts(cfg.accounts, { force: !!opts.force, cfg })
+  // Only saved accounts belong in the badge: parseAccounts always synthesizes
+  // a `default` entry, and an unsaved one would otherwise resurface its stale
+  // cache after the default credentials are removed or renamed.
+  const accounts = cfg.accounts.filter((a) => a.saved)
+  const value = await overviewAccounts(accounts, { force: !!opts.force, cfg })
   return toBadgePayload(normalizeReport(value))
 }
 

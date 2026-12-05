@@ -590,7 +590,7 @@
     {
       "name": "zcode-aliyun-balance",
       "source": "./plugins/zcode-aliyun-balance",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "displayName": "Aliyun Balance",
       "displayName_i18n": {
         "en": "Aliyun Balance",
@@ -655,7 +655,9 @@
         "en": "Connect ZCode to your own CodeBuddy / WorkBuddy credits: QR/web sign-in to add accounts, one-click active-account switching, region-aware CN + global accounts, model catalog, precise credits, daily check-in, account pool and diagnostics. Zero-dependency stdio MCP server with an interactive control-center panel.",
         "zh-CN": "把 ZCode 连接到你自己的 CodeBuddy / WorkBuddy 额度：按凭证域区分国内/国际区、模型目录与倍率、剩余积分（按 CycleCapacityRemain 精确解析）、每日签到、账号池与诊断。"
       },
-      "author": { "name": "zcodemarket" },
+      "author": {
+        "name": "zcodemarket"
+      },
       "category": "productivity",
       "keywords": [
         "workbuddy",
