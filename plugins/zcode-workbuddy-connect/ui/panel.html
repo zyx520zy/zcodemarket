@@ -215,7 +215,7 @@ const app = {
   getHostContext() { return hostCtx },
   async connect() {
     const init = request('ui/initialize', {
-      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.1.0' },
+      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.2.0' },
       appCapabilities: {},
       protocolVersion: '2026-01-26',
     })
@@ -251,9 +251,12 @@ function renderAccounts(status) {
   if (!status || !status.regions) { $('accounts').innerHTML = '<div class="hint">无数据</div>'; return }
   $('accounts').innerHTML = Object.entries(status.regions).map(([region, r]) => `
     <div class="item"><div><strong>${region === 'cn' ? '国内版 CodeBuddy' : '国际版 WorkBuddy'}</strong><br>
-    <small>${r.signedIn ? (r.accountName || r.source) : '未登录 · ' + (r.source || '未发现桌面凭证')}</small></div>
+    <small>${r.signedIn ? (r.accountName || r.source) : '未登录 · ' + (r.source || '未发现桌面凭证')}${r.domain ? ' · ' + escapeHtml(r.domain) : ''}</small></div>
     <div class="inline"><span class="badge ${r.signedIn ? '' : 'off'}">${r.signedIn ? '已登录' : '未登录'}</span>
     <button data-logout="${region}" ${r.signedIn ? '' : 'disabled'}>退出</button></div></div>`).join('')
+  if (status.hints && status.hints.length) {
+    $('accounts').innerHTML += `<div class="hint" style="margin-top:8px">${status.hints.map(escapeHtml).join('<br>')}</div>`
+  }
   $('accounts').querySelectorAll('[data-logout]').forEach(b => b.onclick = async () => {
     try { await call('workbuddy_logout', { region: b.dataset.logout }); await loadStatus(); msg('已清除本地凭证') }
     catch (e) { msg('退出失败：' + e.message) }

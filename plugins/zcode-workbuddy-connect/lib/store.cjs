@@ -11,6 +11,7 @@ const path = require('path')
 const os = require('os')
 const crypto = require('crypto')
 const { execFileSync } = require('child_process')
+const { regionOfDomain } = require('./region.cjs')
 
 const AUTH_FILES = ['workbuddy-desktop.info', 'workbuddy-desktop-ai.info']
 
@@ -178,6 +179,12 @@ function normalizeCred(raw, region) {
     // Desktop tokens arrive as {$wbEncrypted:1,envelope}. Decrypt them.
     const accessToken = decryptValue(rawToken)
     if (!accessToken) continue
+    const domain = String(c.domain ?? merged.domain ?? '')
+    // A desktop file holds the CURRENT sign-in, which may belong to the other
+    // region. Accepting it here made `global` reuse the CN token and report a
+    // false "signed-in", then 401 on every billing call. An empty domain cannot
+    // be classified and is left to the caller (env / hand-saved tokens).
+    if (region && domain && regionOfDomain(domain) !== region) continue
     return {
       accessToken,
       refreshToken: decryptValue(c.refreshToken ?? c.refresh_token ?? ''),
@@ -185,7 +192,7 @@ function normalizeCred(raw, region) {
       refreshExpiresAt: c.refreshExpiresAt ?? c.refresh_expires_at ?? 0,
       uid: decryptValue(c.uid ?? c.userId ?? c.user_id ?? ''),
       enterpriseId: c.enterpriseId ?? c.enterprise_id ?? '',
-      domain: c.domain ?? '',
+      domain,
       accountId: c.accountId ?? c.uid ?? '',
       nickname: decryptValue(c.nickname ?? ''),
       rawSourceKeys: Object.keys(c).slice(0, 20),
@@ -277,6 +284,7 @@ module.exports = {
   AUTH_FILES, dataDir, authPath, vaultDir, accountsPath, statePath,
   readJson, writeJson, removeFile, discoveryDirs,
   readDesktopAuth, normalizeCred, resolveCredential, saveCredential, clearCredential,
+  regionOfDomain,
   readState, writeState, readAccounts, saveAccounts, upsertAccount, removeAccount, poolOrder,
   fingerprint, decryptValue,
 }

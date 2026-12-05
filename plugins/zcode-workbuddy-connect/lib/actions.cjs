@@ -28,7 +28,7 @@ function safeCred(r) {
     ...r,
     credential: {
       uid: c.uid || '', accountId: c.accountId || '', enterpriseId: c.enterpriseId || '',
-      expiresAt: c.expiresAt || 0, hasToken: Boolean(c.accessToken),
+      domain: c.domain || '', expiresAt: c.expiresAt || 0, hasToken: Boolean(c.accessToken),
     },
   }
 }
@@ -45,18 +45,29 @@ async function dispatch(action, args = {}) {
         const found = S.resolveCredential(r)
         let credits = null, creditsError = ''
         if (found.credential) {
-          try { credits = await U.fetchCredits(found.credential, r); credits = { total: credits.total, packages: credits.packages.length, expiringSoon: credits.expiringSoon } }
+          try { credits = await U.fetchCredits(found.credential, r, { cnBase }); credits = { total: credits.total, packages: credits.packages.length, expiringSoon: credits.expiringSoon } }
           catch (e) { creditsError = e.message || String(e) }
         }
         regions[r] = {
           signedIn: Boolean(found.credential),
           source: found.source,
+          domain: found.credential?.domain || '',
           accountName: found.credential?.nickname || found.credential?.uid || '',
           remainingCredits: credits?.total,
           creditsError,
         }
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.1.0', dataDir: S.dataDir(), regions, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      const hints = []
+      // Desktop sign-in is one region at a time; a CN credential must never be
+      // reported as a global sign-in (its token is rejected by the global
+      // billing gateway with an HTML 401).
+      if (!regions.global.signedIn && regions.cn.signedIn) {
+        hints.push('国际版未发现独立凭证：桌面端当前登录的是国内版；国际版需要单独登录 WorkBuddy/CodeBuddy 国际版，或用 workbuddy_login --region global 保存令牌。')
+      }
+      if (!regions.cn.signedIn && regions.global.signedIn) {
+        hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
+      }
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.0', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -67,17 +78,31 @@ async function dispatch(action, args = {}) {
       }
       const hints = []
       if (!discovered.cn.credential && !discovered.global.credential) hints.push('未发现 WorkBuddy 登录凭证：请先在 CodeBuddy/WorkBuddy 桌面端登录，或用 workbuddy_login 保存令牌。')
+      if (!discovered.global.credential && discovered.cn.credential) {
+        hints.push(`国际版未发现独立凭证：桌面端当前登录的是国内版（${discovered.cn.credential.domain || '域未知'}）；国际版需单独登录或用 workbuddy_login 保存 global 令牌。`)
+      }
+      if (!discovered.cn.credential && discovered.global.credential) {
+        hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
+      }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.1.0',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.0',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
-        billingBases: U.BASES, hints,
+        billingBases: {
+          cn: U.billingBase(discovered.cn.credential, 'cn', cnBase),
+          global: U.billingBase(discovered.global.credential, 'global', cnBase),
+        },
+        hints,
       })
     }
 
     case 'login': {
       const token = String(args.accessToken || '').trim()
       if (!token) throw new Error('accessToken required')
+      const domain = String(args.domain || (region === 'global' ? 'workbuddy.ai' : 'workbuddy.cn')).trim()
+      if (S.regionOfDomain(domain) !== region) {
+        throw new Error(`令牌域 ${domain} 属于 ${S.regionOfDomain(domain)} 区，不能保存为 ${region} 区凭证`)
+      }
       const patch = {
         accessToken: token,
         refreshToken: String(args.refreshToken || ''),
@@ -85,6 +110,7 @@ async function dispatch(action, args = {}) {
         enterpriseId: String(args.enterpriseId || ''),
         accountId: String(args.accountId || args.uid || ''),
         nickname: String(args.nickname || ''),
+        domain,
       }
       S.saveCredential(region, patch)
       return ok({ region, saved: true, path: S.authPath(region) })
@@ -113,7 +139,7 @@ async function dispatch(action, args = {}) {
     case 'credits': {
       const found = credentialFor(region, args)
       if (!found.credential) throw new Error(`${region}: not signed in`)
-      const credits = await U.fetchCredits(found.credential, region)
+      const credits = await U.fetchCredits(found.credential, region, { cnBase })
       S.writeState({ lastRefresh: { ...state.lastRefresh, [`credits.${region}`]: Date.now() } })
       return ok(credits)
     }
@@ -133,7 +159,8 @@ async function dispatch(action, args = {}) {
     case 'busy': {
       const found = credentialFor(region, args)
       if (!found.credential) throw new Error(`${region}: not signed in`)
-      return ok({ region, model: args.model || 'wb-lite', busy: await U.fetchBusy(found.credential, region, args.model || 'wb-lite') })
+      const models = Array.isArray(args.models) && args.models.length ? args.models : (args.model || 'wb-lite')
+      return ok({ region, busy: await U.fetchBusy(found.credential, region, models) })
     }
 
     case 'chat': {
@@ -157,10 +184,14 @@ async function dispatch(action, args = {}) {
       if (!accountId) throw new Error('accountId required')
       const accessToken = String(args.accessToken || '').trim()
       if (!accessToken) throw new Error('accessToken required')
+      const domain = String(args.domain || (region === 'global' ? 'workbuddy.ai' : 'workbuddy.cn')).trim()
+      if (S.regionOfDomain(domain) !== region) {
+        throw new Error(`令牌域 ${domain} 属于 ${S.regionOfDomain(domain)} 区，不能加入 ${region} 区账号池`)
+      }
       S.upsertAccount(region, {
         accountId, accessToken, refreshToken: args.refreshToken || '',
         uid: args.uid || accountId, enterpriseId: args.enterpriseId || '',
-        nickname: args.nickname || '', enabled: true,
+        nickname: args.nickname || '', domain, enabled: true,
       })
       const pool = { ...(state.pool || {}), enabled: true }
       const ids = pool.memberAccountIds || []
@@ -306,7 +337,7 @@ async function dispatch(action, args = {}) {
         const id = String(a.accountId)
         try {
           const cred = S.normalizeCred(a, region) || a
-          const credits = await U.fetchCredits(cred, region)
+          const credits = await U.fetchCredits(cred, region, { cnBase })
           results.push({ accountId: id, nickname: a.nickname || '', ok: true, remaining: credits.total, packages: credits.packages.length })
           P.clearRuntime(id)
         } catch (e) {

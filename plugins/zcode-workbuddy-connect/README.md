@@ -1,6 +1,6 @@
 # WorkBuddy Connector for ZCode
 
-> 模仿 [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy)（v5.38.0）的功能设计，为 ZCode 实现的零依赖插件。使用你自己的 CodeBuddy / WorkBuddy 账号与额度。
+> 模仿 [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy)（v5.38.1）的功能设计，为 ZCode 实现的零依赖插件。使用你自己的 CodeBuddy / WorkBuddy 账号与额度。
 
 ## 功能对照
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 国内/国际双区登录与凭证发现 | ✅ 环境变量 → 插件私有存储 → 桌面端凭证只读发现 | `workbuddy_status` / `workbuddy_doctor` / `workbuddy_login` |
 | 模型目录、倍率、活动、新模型 | ✅ 拉取 `/v3/config` 并缓存；面板展示倍率/图片/视频能力 | `workbuddy_models` / 面板「模型」 |
-| 剩余积分与加量包 | ✅ 个人/企业两种账单接口，面板展示积分与到期加量包 | `workbuddy_credits` / 面板 |
+| 剩余积分与加量包 | ✅ 个人/企业两种账单接口；按 `CycleCapacityRemain`/`*Precise` 解析月度与赠送包，已过期或耗尽的赠送包自动剔除 | `workbuddy_credits` / 面板 |
 | 每日签到、签到状态 | ✅ CN/Global 签到接口 | `workbuddy_checkin` / `workbuddy_checkin_status` |
 | 模型繁忙程度 | ✅ `/v2/chat/busy` | `workbuddy_busy` |
 | 账号池、批量签到 | ✅ 本地 vault + 顺序 + 批量签到 | `workbuddy_pool_*` / 面板「账号池」 |
@@ -79,6 +79,9 @@ python3 scripts/validate.py
    - macOS：`~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/`
    - Linux：`$XDG_CONFIG_HOME`/`$XDG_DATA_HOME`/`~/.config` 下的 `CodeBuddyExtension/Data/Public/auth/`
    - 文件：`workbuddy-desktop.info`（CN）、`workbuddy-desktop-ai.info`（Global）；兼容 `~/.workbuddy-auth.json` 与 `WORKBUDDY_AUTH_FILE`。
+   - **归属按凭证里的 `domain` 判定，不按文件名**：`workbuddy.cn` / `codebuddy.cn` / `copilot.tencent.com` 属于国内，`workbuddy.ai` / `codebuddy.ai` 属于国际。域名不认识的凭证只能按 CN 处理。
+
+> 桌面端同一时刻只保存**一个区**的登录。国际版需要单独登录 WorkBuddy/CodeBuddy 国际版，或用 `workbuddy_login --region global --domain workbuddy.ai` 保存令牌。**不要把国内 token 填到 global 区**：国际账单网关会返回 HTML 401，而目录接口可能仍然 200，看起来像"已登录"。
 
 插件**不会**修改桌面端凭证文件。账号池令牌保存在 `~/.zcode/zcode-workbuddy-connect/workbuddy-vault/<region>/accounts.json`，仅在本机使用。
 
@@ -96,10 +99,12 @@ plugins/zcode-workbuddy-connect/
 ├── mcp/server.cjs                # stdio MCP：workbuddy_* 工具 + UI 资源
 ├── ui/panel.html                 # MCP App 控制中心（账号池 + 免费模型自动导入）
 ├── lib/upstream.cjs              # WorkBuddy CN/Global HTTP 契约（零依赖）
+├── lib/region.cjs                # 域名 → 区域、国际网关选择
 ├── lib/store.cjs                 # 凭证/账号池/配置本地存储
 ├── lib/pool.cjs                  # 账号池轮用/冷却/耗尽状态管理
 ├── lib/actions.cjs               # 统一动作分发（MCP/CLI/hook 共用）
-├── scripts/workbuddy.cjs         # CLI status/doctor/logout/credits/models/checkin
+├── scripts/workbuddy.cjs         # CLI status/doctor/logout/credits/models/checkin/help
+├── tests/selftest.cjs            # 区域过滤、账单头、积分解析回归测试
 ├── scripts/proxy.cjs             # 本地 OpenAI 兼容桥接代理（免费模型注入）
 ├── scripts/inject-provider.cjs   # 自动注入/撤销 ZCode 自定义 provider 配置（含备份）
 ├── skills/zcode-workbuddy-connect/SKILL.md

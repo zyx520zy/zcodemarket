@@ -54,7 +54,9 @@ function regionForModel(model) {
 
 function officialHeaders(credential, region) {
   const domain = credential.domain || (region === 'global' ? 'www.workbuddy.ai' : 'www.codebuddy.cn')
-  const origin = region === 'global' ? 'https://www.workbuddy.ai' : 'https://copilot.tencent.com'
+  // Origin/Referer must match the host this request actually goes to; the
+  // international gateway has two brand hosts and tokens are not portable.
+  const origin = strip(U.baseOf(region, S.readState().cnBase || '', credential.domain || '').api)
   const h = {
     'Accept': 'application/json, text/plain, */*',
     'X-Requested-With': 'XMLHttpRequest',
@@ -227,7 +229,7 @@ async function handleChat(req, res) {
   let lastErr = { http: 502, type: 'server', code: 'server', message: 'no credential succeeded' }
   for (const cand of candidates) {
     const effRegion = cand.effectiveRegion
-    const base = strip(U.baseOf(effRegion, S.readState().cnBase || '').api)
+    const base = strip(U.baseOf(effRegion, S.readState().cnBase || '', cand.credential?.domain || '').api)
     const url = `${base}/v2/chat/completions`
     let upstream
     try {

@@ -8,7 +8,7 @@ const fs = require('fs')
 const path = require('path')
 const { dispatch } = require('../lib/actions.cjs')
 
-const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.1.0' }
+const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.2.0' }
 const PANEL_URI = 'ui://zcode-workbuddy-connect/panel.html'
 const PANEL_MIME = 'text/html;profile=mcp-app'
 const PANEL_FILE = path.join(__dirname, '..', 'ui', 'panel.html')
@@ -38,6 +38,7 @@ const TOOLS = [
     ...regionProps(),
     accessToken: { type: 'string', description: 'WorkBuddy/CodeBuddy 访问令牌' },
     uid: { type: 'string' }, enterpriseId: { type: 'string' }, nickname: { type: 'string' },
+    domain: { type: 'string', description: '令牌所属域（如 workbuddy.cn / workbuddy.ai / codebuddy.ai）；省略时按 region 取默认域' },
   }, ['region', 'accessToken']),
   tool('workbuddy_logout', '清除本插件保存的 WorkBuddy 凭证（不影响桌面端登录）。', regionProps(), ['region']),
   tool('workbuddy_models', '从 WorkBuddy 拉取最新模型目录、倍率与活动；结果缓存到本地。', {
@@ -46,7 +47,10 @@ const TOOLS = [
   tool('workbuddy_credits', '查询 WorkBuddy 账号剩余积分、加量包与即将过期包。', regionProps()),
   tool('workbuddy_checkin_status', '查询今日签到状态。', regionProps()),
   tool('workbuddy_checkin', '执行 WorkBuddy 每日签到领取积分。', regionProps()),
-  tool('workbuddy_busy', '查询当前模型繁忙程度。', { ...regionProps(), model: { type: 'string' } }),
+  tool('workbuddy_busy', '查询模型繁忙程度（国内区；上游一次最多 50 个）。', {
+    ...regionProps(), model: { type: 'string' },
+    models: { type: 'array', items: { type: 'string' }, description: '批量查询的模型 id；省略时用 model 或 wb-lite' },
+  }),
   tool('workbuddy_chat', '使用你自己的 WorkBuddy 额度发起一次对话（非流式），返回回答文本与用量。', {
     ...regionProps(), prompt: { type: 'string' }, model: { type: 'string' },
     maxTokens: { type: 'number' }, effort: { type: 'string' },
@@ -55,6 +59,7 @@ const TOOLS = [
   tool('workbuddy_pool_add', '把账号加入池（保存其凭证到本地 vault）。此操作会存储明文令牌，请告知用户风险。', {
     ...regionProps(), accountId: { type: 'string' }, accessToken: { type: 'string' },
     uid: { type: 'string' }, enterpriseId: { type: 'string' }, nickname: { type: 'string' },
+    domain: { type: 'string', description: '令牌所属域；省略时按 region 取默认域（国内 workbuddy.cn / 国际 workbuddy.ai）' },
   }, ['region', 'accountId', 'accessToken']),
   tool('workbuddy_pool_remove', '从账号池移除账号。', { ...regionProps(), accountId: { type: 'string' } }, ['region', 'accountId']),
   tool('workbuddy_pool_set', '设置账号池开关与顺序。', {

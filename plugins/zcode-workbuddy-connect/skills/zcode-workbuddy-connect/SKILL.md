@@ -49,8 +49,10 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 ## 常见问题
 
 - **未登录**：先让用户在 CodeBuddy/WorkBuddy 桌面端登录，或用 `workbuddy_login` 保存令牌；随后用 `workbuddy_doctor` 验证来源。
+- **国际版显示未登录**：桌面端同一时刻只保存一个区的登录，归属按凭证 `domain` 判定（`workbuddy.cn`/`codebuddy.cn`/`copilot.tencent.com` 为国内，`workbuddy.ai`/`codebuddy.ai` 为国际）。国际版需要单独登录国际客户端，或用 `workbuddy_login --region global --domain workbuddy.ai` 保存令牌；不要把国内 token 存到 global 区（账单网关会返回 HTML 401，目录接口却可能 200，看起来像已登录）。
+- **积分显示 0 / 与客户端对不上**：先跑 `node <插件根>/scripts/workbuddy.cjs credits cn --json`。余额来自 `CycleCapacityRemain`（`*Precise` 保小数），已过期或耗尽的赠送包会被剔除；若 `packages` 为空再检查账号与区域。
 - **额度耗尽**：上游返回积分不足时停止调用，提示用户购买加量包或切换账号池中的其他账号。
-- **403/401**：凭证过期或被限制；这是非官方接口，零保证，请用户重新登录或手动.refresh。
+- **403/401**：先看错误是 JSON 业务码还是 HTML 网关页。HTML 401 多半是区域或身份头不匹配（见上一条）；JSON 401/403 才是凭证过期或被限制，请用户重新登录。
 ## 把 WorkBuddy 免费模型注入 ZCode 模型下拉框（已实现）
 
 MCP/插件 API 本身不能注册 provider，但 ZCode 支持「自定义 OpenAI 兼容 provider」。本插件自带一个本地桥接代理 + 注入脚本，把 WorkBuddy 免费模型暴露为下拉框里可直接选择的模型：
