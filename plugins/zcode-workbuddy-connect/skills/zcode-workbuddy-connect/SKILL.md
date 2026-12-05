@@ -80,11 +80,12 @@ MCP/插件 API 本身不能注册 provider，但 ZCode 支持「自定义 OpenAI
    - 生成 `<dataDir>/proxy.json`（含 API Key）并打印 Key；`dataDir` 与面板/代理共用，避免生成两套 key。
 2. 启动桥接代理：`node scripts/proxy.cjs --port 8787`（保持运行；可后台常驻）。
 3. 等约 1 秒热加载或在 ZCode 里刷新，模型下拉框出现 `WorkBuddy 免费模型` 下的国内模型：`hy4flash-free`、`quick-answer`、`wb-lite`。只有本机存在**真实的国际凭证**时才会额外注入 `wbglobal:deepseek-v4.1-flash`、`wbglobal:hy4flash-free`、`wbglobal:quick-answer`；只有国内登录时不列国际模型（CN token 会被国际网关拒绝）。
-4. 撤销：`node scripts/inject-provider.cjs --remove`。
+4. **自动启动（v0.3.2 默认开启）**：`SessionStart` 检测到已注入 provider 时自动拉起代理（`ensure_proxy`），打开 ZCode 即可选用免费模型，无需进配置页；代理随会话启停，下次打开自动重建。key 与端口上旧代理不符时自动替换，避免 `invalid API key`。可在控制中心「设置 → 开机自动启动免费模型代理」关闭；关闭后按第 2 步手动启动。对应内部动作 `ensure_proxy` 一般无需手动调用。
+5. 撤销：`node scripts/inject-provider.cjs --remove`。
 
 免费判据：上游 `/v3/config` 的 `creditMultiplier === 0` 严格相等；代理强制 `stream:true`（上游拒绝非流式，业务码 11101），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。
 
-注意：这是通过官方自定义 provider 入口实现，未修改 ZCode 二进制；ZCode 重启后需重新启动代理。桌面凭据可能限流/轮换账号，429 属正常上游行为。
+注意：这是通过官方自定义 provider 入口实现，未修改 ZCode 二进制；v0.3.2 起 SessionStart 会在重启后自动重建代理（除非关闭了 `autoStartProxy`）。桌面凭据可能限流/轮换账号，429 属正常上游行为。
 
 ## 在面板里自由添加账号并自动导入免费模型（推荐）
 

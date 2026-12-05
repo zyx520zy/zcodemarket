@@ -27,6 +27,24 @@ function proxyHealth(port, timeoutMs = 800) {
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/**
+ * Spawn the local OpenAI-compatible bridge as a detached, hidden process and
+ * log to the plugin data dir. Shared by `proxy_start` and the SessionStart
+ * auto-start path so both use identical key/port wiring.
+ */
+function launchBridge(port, cfg) {
+  const script = path.join(__dirname, '..', 'scripts', 'proxy.cjs')
+  const log = path.join(S.dataDir(), 'proxy.log')
+  const errlog = path.join(S.dataDir(), 'proxy.err.log')
+  const out = fs.openSync(log, 'a'), err = fs.openSync(errlog, 'a')
+  const child = spawn(process.execPath, [script, '--port', String(port)], {
+    cwd: path.join(__dirname, '..'), detached: true, stdio: ['ignore', out, err],
+    env: { ...process.env, PROXY_API_KEY: cfg.apiKey || process.env.PROXY_API_KEY || '' }, windowsHide: true,
+  })
+  child.unref()
+  return { pid: child.pid, log, errlog }
+}
+
 function regionOf(args = {}) { return args.region === 'global' ? 'global' : 'cn' }
 function ok(extra = {}) { return { ok: true, ...extra } }
 
@@ -87,7 +105,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.1', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.2', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -105,7 +123,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.1',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.2',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -517,22 +535,53 @@ async function dispatch(action, args = {}) {
       } else if (existing) {
         throw new Error(`端口 ${port} 已被其他服务占用（service=${existing.service || 'unknown'}），请换端口或先停掉它`)
       }
-      const script = path.join(__dirname, '..', 'scripts', 'proxy.cjs')
-      const log = path.join(S.dataDir(), 'proxy.log')
-      const errlog = path.join(S.dataDir(), 'proxy.err.log')
-      const out = fs.openSync(log, 'a'), err = fs.openSync(errlog, 'a')
-      const child = spawn(process.execPath, [script, '--port', String(port)], {
-        cwd: path.join(__dirname, '..'), detached: true, stdio: ['ignore', out, err],
-        env: { ...process.env, PROXY_API_KEY: cfg.apiKey || process.env.PROXY_API_KEY || '' }, windowsHide: true,
-      })
-      child.unref()
+      const { pid, log, errlog } = launchBridge(port, cfg)
       // Give it a moment so the caller learns whether the key matches.
       await sleep(600)
       const health = await proxyHealth(port)
       return ok({
-        started: true, pid: child.pid, port, log, errlog,
+        started: true, pid, port, log, errlog,
         keyMatches: !expectedHash || !health || !health.apiKeyHash || health.apiKeyHash === expectedHash,
       })
+    }
+
+    /**
+     * SessionStart auto-start. Starts the bridge only when the free-model
+     * provider has actually been injected (proxy.json exists with an apiKey)
+     * and autoStartProxy is enabled. Never throws — a cold start must not
+     * break the session. Returns a short, secret-free status string.
+     */
+    case 'ensure_proxy': {
+      try {
+        if (state.autoStartProxy === false) return ok({ started: false, reason: 'disabled' })
+        const cfg = S.readJson(path.join(S.dataDir(), 'proxy.json'), {}) || {}
+        if (!cfg.apiKey) return ok({ started: false, reason: 'not-injected' })
+        const port = Number(process.env.PROXY_PORT || cfg.port || 8787)
+        const expectedHash = keyHash(cfg.apiKey)
+        const existing = await proxyHealth(port)
+        if (existing && existing.service === 'workbuddy-openai-bridge') {
+          if (existing.apiKeyHash && existing.apiKeyHash !== expectedHash) {
+            // Stale bridge from a previous launch/config: replace it so ZCode
+            // does not hit invalid_api_key on the first free-model request.
+            try { process.kill(existing.pid) } catch {}
+            await sleep(400)
+          } else {
+            return ok({ started: false, alreadyRunning: true, pid: existing.pid, port })
+          }
+        } else if (existing) {
+          return ok({ started: false, reason: 'port-in-use', port })
+        }
+        const { pid } = launchBridge(port, cfg)
+        await sleep(500)
+        const health = await proxyHealth(port)
+        return ok({
+          started: true, pid, port,
+          running: Boolean(health && health.ok),
+          keyMatches: !health || !health.apiKeyHash || health.apiKeyHash === expectedHash,
+        })
+      } catch (e) {
+        return ok({ started: false, reason: 'error', error: String(e && e.message || e).slice(0, 200) })
+      }
     }
 
     case 'config_get': {
@@ -542,7 +591,7 @@ async function dispatch(action, args = {}) {
 
     case 'config_set': {
       const patch = {}
-      for (const key of ['cnBase', 'showCredits', 'autoRefreshMultipliers', 'multiplierRefreshHours', 'imageToolEnabled', 'videoToolEnabled']) {
+      for (const key of ['cnBase', 'showCredits', 'autoRefreshMultipliers', 'multiplierRefreshHours', 'imageToolEnabled', 'videoToolEnabled', 'autoStartProxy']) {
         if (args[key] !== undefined) patch[key] = args[key]
       }
       S.writeState(patch)

@@ -189,6 +189,21 @@ const oauthFetch = async (url, opts) => {
     }
   })
 
+  check('state: autoStartProxy defaults to enabled for launch-time bridge start', () => {
+    const prevDir = process.env.ZCODE_PLUGIN_DATA
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-autostart-'))
+    process.env.ZCODE_PLUGIN_DATA = tmp
+    try {
+      assert.strictEqual(S.readState().autoStartProxy, true)
+      S.writeState({ autoStartProxy: false })
+      assert.strictEqual(S.readState().autoStartProxy, false)
+    } finally {
+      if (prevDir === undefined) delete process.env.ZCODE_PLUGIN_DATA
+      else process.env.ZCODE_PLUGIN_DATA = prevDir
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
   console.log(failed ? `\nselftest: ${failed} failed` : '\nselftest: all passed')
   process.exitCode = failed ? 1 : 0
 })()

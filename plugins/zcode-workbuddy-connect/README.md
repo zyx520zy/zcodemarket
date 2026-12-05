@@ -45,7 +45,8 @@ node scripts/inject-provider.cjs --remove
 - 带 `wbglobal:` 前缀走国际区，其余走国内区。**注入时会检查本机是否真有国际凭证**：只有国内登录时不注入 `wbglobal:*`（CN token 被国际网关拒绝，列出来只会点了报错）；登录国际版后重跑注入即可加回。凭据来自桌面端登录文件，令牌在内存里用 WorkBuddy 应用的 at-rest key 解密，不落盘明文。
 - 代理强制 `stream:true`（上游拒绝非流式），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。
 - 生效配置根由 `~/.zcode/v2/setting.json` 的 `dataBaseDir` 决定（本机为 `D:\Zcode-market\.zcode\v2`），脚本会同时镜像到 `~/.zcode/v2/`，并打印生成的 API Key。
-- 代理重启后需重新运行 `node scripts/proxy.cjs --port 8787`；上游限流（429）时会轮换账号，属正常行为。
+- **自动启动（v0.3.2 起默认开启）**：注入 provider 后，`SessionStart` 钩子会自动拉起本地代理——打开 ZCode 即可在下拉框选用免费模型，无需再进配置页手动启动或点「启动代理」。代理随 ZCode 会话运行、退出时结束，下次打开自动重建。可在「控制中心 → 设置 → 开机自动启动免费模型代理」关闭（关闭后恢复手动 `node scripts/proxy.cjs --port 8787`）。若注入的 key 与端口上旧代理不一致，会自动替换，避免 `invalid API key`。
+- 上游限流（429）时代理会轮换账号，属正常行为。
 
 ### 最简单：扫码登录 / 网页登录（推荐）
 

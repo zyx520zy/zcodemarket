@@ -251,6 +251,9 @@ function readState() {
     cnBase: '', enabled: { cn: true, global: true },
     showCredits: true, autoRefreshMultipliers: true, multiplierRefreshHours: 6,
     imageToolEnabled: false, videoToolEnabled: false,
+    // Start the local free-model bridge automatically when ZCode opens a
+    // session, so the injected provider works without visiting the panel.
+    autoStartProxy: true,
     pool: { enabled: false, memberAccountIds: [], orderAccountIds: [], autoCheckin: false },
     activeAccounts: { cn: '', global: '' },
     catalog: {}, lastRefresh: {},
