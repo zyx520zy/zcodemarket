@@ -2,10 +2,29 @@
 /** Shared action dispatcher for the stdio MCP server and the CLI. */
 const path = require('path')
 const fs = require('fs')
+const http = require('http')
+const crypto = require('crypto')
 const { spawn } = require('child_process')
 const U = require('./upstream.cjs')
 const S = require('./store.cjs')
 const P = require('./pool.cjs')
+
+function keyHash(value) {
+  return crypto.createHash('sha256').update(String(value || '')).digest('hex').slice(0, 12)
+}
+function proxyHealth(port, timeoutMs = 800) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/healthz', timeout: timeoutMs }, (res) => {
+      let body = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { body += chunk })
+      res.on('end', () => { try { resolve(JSON.parse(body)) } catch { resolve(null) } })
+    })
+    req.on('timeout', () => { req.destroy(); resolve(null) })
+    req.on('error', () => resolve(null))
+  })
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function regionOf(args = {}) { return args.region === 'global' ? 'global' : 'cn' }
 function ok(extra = {}) { return { ok: true, ...extra } }
@@ -67,7 +86,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.1', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.2', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -85,7 +104,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.1',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.2',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -427,16 +446,36 @@ async function dispatch(action, args = {}) {
     case 'proxy_start': {
       const cfg = S.readJson(path.join(S.dataDir(), 'proxy.json'), {}) || {}
       const port = Number(args.port || process.env.PROXY_PORT || cfg.port || 8787)
+      const expectedHash = keyHash(cfg.apiKey || '')
+      const existing = await proxyHealth(port)
+      if (existing && existing.service === 'workbuddy-openai-bridge') {
+        if (!expectedHash || !existing.apiKeyHash || existing.apiKeyHash === expectedHash) {
+          return ok({ started: false, alreadyRunning: true, pid: existing.pid, port, keyMatches: true })
+        }
+        // A bridge on the port holds a different key than the injected config:
+        // ZCode would get 401 invalid_api_key on the first message. It is our
+        // own local bridge, so restart it instead of leaving the mismatch.
+        try { process.kill(existing.pid) } catch { /* already gone */ }
+        await sleep(500)
+      } else if (existing) {
+        throw new Error(`端口 ${port} 已被其他服务占用（service=${existing.service || 'unknown'}），请换端口或先停掉它`)
+      }
       const script = path.join(__dirname, '..', 'scripts', 'proxy.cjs')
       const log = path.join(S.dataDir(), 'proxy.log')
       const errlog = path.join(S.dataDir(), 'proxy.err.log')
       const out = fs.openSync(log, 'a'), err = fs.openSync(errlog, 'a')
       const child = spawn(process.execPath, [script, '--port', String(port)], {
         cwd: path.join(__dirname, '..'), detached: true, stdio: ['ignore', out, err],
-        env: { ...process.env }, windowsHide: true,
+        env: { ...process.env, PROXY_API_KEY: cfg.apiKey || process.env.PROXY_API_KEY || '' }, windowsHide: true,
       })
       child.unref()
-      return ok({ started: true, pid: child.pid, port, log, errlog })
+      // Give it a moment so the caller learns whether the key matches.
+      await sleep(600)
+      const health = await proxyHealth(port)
+      return ok({
+        started: true, pid: child.pid, port, log, errlog,
+        keyMatches: !expectedHash || !health || !health.apiKeyHash || health.apiKeyHash === expectedHash,
+      })
     }
 
     case 'config_get': {

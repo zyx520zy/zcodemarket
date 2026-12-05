@@ -35,6 +35,7 @@ const HOST = process.env.PROXY_HOST || proxyConfig.host || '127.0.0.1'
 const PORT = Number(process.env.PROXY_PORT || arg('port', proxyConfig.port) || 8787)
 const DEFAULT_REGION = process.env.PROXY_REGION || arg('region', proxyConfig.region) || 'cn'
 const API_KEY = process.env.PROXY_API_KEY || proxyConfig.apiKey || ''
+const API_KEY_HASH = crypto.createHash('sha256').update(String(API_KEY)).digest('hex').slice(0, 12)
 
 const CLIENT_UA = 'CLI/2.63.2 CodeBuddy/2.63.2'
 const uuid = () => crypto.randomUUID()
@@ -401,22 +402,33 @@ async function relayNonStream(src, res, model, messages) {
 /* ------------------------------- server ------------------------------- */
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}:${PORT}`)
+  // Public, localhost-only probe: lets the injector / proxy_start confirm which
+  // key THIS process is holding before ZCode gets a 401 on the first message.
+  if (url.pathname === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+    return res.end(JSON.stringify({
+      ok: true, service: 'workbuddy-openai-bridge', pid: process.pid,
+      region: DEFAULT_REGION, apiKeyHash: API_KEY_HASH,
+      modelCount: (proxyConfig.freeModels || []).length,
+      pool: { cn: P.poolSummary('cn'), global: P.poolSummary('global') },
+    }))
+  }
   if (!authorized(req)) return sendError(res, 401, 'session_dead', 'invalid_api_key', 'invalid API key')
   try {
-    if (url.pathname === '/healthz' || url.pathname === '/') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-      return res.end(JSON.stringify({
-        ok: true, service: 'workbuddy-openai-bridge', region: DEFAULT_REGION,
-        modelCount: (proxyConfig.freeModels || []).length,
-        pool: { cn: P.poolSummary('cn'), global: P.poolSummary('global') },
-      }))
-    }
     if (url.pathname === '/v1/models' && req.method === 'GET') return await handleModels(req, res)
     if (url.pathname === '/v1/chat/completions' && req.method === 'POST') return await handleChat(req, res)
     sendError(res, 404, 'client', 'not_found', `unknown endpoint ${url.pathname}`)
   } catch (e) {
     sendError(res, 500, 'server', 'server', e.message)
   }
+})
+
+server.on('error', (e) => {
+  if (e && e.code === 'EADDRINUSE') {
+    console.error(`port ${PORT} is already in use — another WorkBuddy bridge may be running; stop it and retry`)
+    process.exit(0)
+  }
+  throw e
 })
 
 server.listen(PORT, HOST, () => {

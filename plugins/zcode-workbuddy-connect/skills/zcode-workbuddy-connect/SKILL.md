@@ -52,6 +52,7 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 - **国际版显示未登录**：桌面端同一时刻只保存一个区的登录，归属按凭证 `domain` 判定（`workbuddy.cn`/`codebuddy.cn`/`copilot.tencent.com` 为国内，`workbuddy.ai`/`codebuddy.ai` 为国际）。国际版需要单独登录国际客户端，或用 `workbuddy_login --region global --domain workbuddy.ai` 保存令牌；不要把国内 token 存到 global 区（账单网关会返回 HTML 401，目录接口却可能 200，看起来像已登录）。
 - **积分显示 0 / 与客户端对不上**：先跑 `node <插件根>/scripts/workbuddy.cjs credits cn --json`。余额来自 `CycleCapacityRemain`（`*Precise` 保小数），已过期或耗尽的赠送包会被剔除；若 `packages` 为空再检查账号与区域。
 - **额度耗尽**：上游返回积分不足时停止调用，提示用户购买加量包或切换账号池中的其他账号。
+- **ZCode 报 `invalid API key`（provider=workbuddy-free）**：注入配置里的 key 和正在运行的本地代理不一致（常见于终端与面板各跑过一套、旧代理还占着 8787）。新版 `workbuddy_proxy_start` 会读 `/healthz` 的 `apiKeyHash`，发现不匹配会自动重启本地代理；也可以手动停掉旧代理后重跑 `inject-provider.cjs` 再启动 `proxy.cjs`。CLI、Hook、面板与代理现在共用 `ZCODE_PLUGIN_DATA`（或 `~/.zcode/cli/plugins/data/zcode-workbuddy-connect@<市场>/`），不会再生成两套 key。
 - **403/401**：先看错误是 JSON 业务码还是 HTML 网关页。HTML 401 多半是区域或身份头不匹配（见上一条）；JSON 401/403 才是凭证过期或被限制，请用户重新登录。
 ## 把 WorkBuddy 免费模型注入 ZCode 模型下拉框（已实现）
 

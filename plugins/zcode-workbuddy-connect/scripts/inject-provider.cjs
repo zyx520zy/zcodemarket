@@ -212,8 +212,22 @@ function writeProxyConfig() {
   console.log(`API key for ZCode and proxy: ${API_KEY}`)
 }
 
+async function checkBridge() {
+  if (REMOVE) return
+  try {
+    const res = await fetch(`http://${HOST}:${PORT}/healthz`, { signal: AbortSignal.timeout(800) })
+    const health = await res.json()
+    if (!health || health.service !== 'workbuddy-openai-bridge') return
+    const expected = crypto.createHash('sha256').update(String(API_KEY)).digest('hex').slice(0, 12)
+    if (health.apiKeyHash && health.apiKeyHash !== expected) {
+      console.log(`WARNING: the running bridge (pid ${health.pid}) holds a different API key; restart it or ZCode will report invalid API key.`)
+      console.log(`         node ${path.join(__dirname, 'proxy.cjs')} --port ${PORT}`)
+    }
+  } catch { /* bridge not running — nothing to compare */ }
+}
+
 /* -------------------------------- main -------------------------------- */
-function main() {
+async function main() {
   console.log(`effective config dir: ${effectiveDir}`)
   console.log(`dataBaseDir source: ${homeSetting}`)
   if (!GLOBAL_AVAILABLE && DROPPED_GLOBAL > 0) {
@@ -227,8 +241,9 @@ function main() {
   if (fs.existsSync(path.dirname(mirror)) && path.resolve(mirror) !== path.resolve(providerConfigPath)) {
     patchProviderConfig(mirror)
   }
+  await checkBridge()
   console.log(REMOVE ? 'WorkBuddy provider removed. Restart ZCode (or wait ~1s for hot reload).'
     : `Injected ${FREE_MODELS.length} free models. Restart ZCode (or wait ~1s for hot reload), then start the bridge: node ${path.join(__dirname, 'proxy.cjs')}`)
 }
 
-main()
+main().catch((err) => { console.error(String((err && err.message) || err)); process.exitCode = 1 })

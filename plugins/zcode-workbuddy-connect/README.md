@@ -83,7 +83,22 @@ python3 scripts/validate.py
 
 > 桌面端同一时刻只保存**一个区**的登录。国际版需要单独登录 WorkBuddy/CodeBuddy 国际版，或用 `workbuddy_login --region global --domain workbuddy.ai` 保存令牌。**不要把国内 token 填到 global 区**：国际账单网关会返回 HTML 401，而目录接口可能仍然 200，看起来像"已登录"。
 
-插件**不会**修改桌面端凭证文件。账号池令牌保存在 `~/.zcode/zcode-workbuddy-connect/workbuddy-vault/<region>/accounts.json`，仅在本机使用。
+插件**不会**修改桌面端凭证文件。账号池令牌保存在 `<dataDir>/workbuddy-vault/<region>/accounts.json`，仅在本机使用（`dataDir` 见下节）。
+
+## 数据目录（CLI、Hook、面板与代理共用）
+
+所有进程都解析到 ZCode 的同一个插件数据目录，避免出现两套 `proxy.json`/API key：
+
+1. `ZCODE_PLUGIN_DATA`（ZCode 的 MCP/面板/钩子进程会注入）；
+2. 否则自动查找 `~/.zcode/cli/plugins/data/zcode-workbuddy-connect@<市场>/`；
+3. 都不存在时才是旧版兼容目录 `~/.zcode/zcode-workbuddy-connect/`。
+
+如果 ZCode 报 `invalid API key`（provider=workbuddy-free），说明注入配置里的 key 与**正在运行**的代理不一致——通常是旧代理还在占着 8787 端口。新版 `workbuddy_proxy_start` 会检测 `/healthz` 里的 key 摘要并自动重启不匹配的本地代理；也可以手动停掉旧代理后重跑：
+
+```bash
+node scripts/inject-provider.cjs --port 8787 --region cn
+node scripts/proxy.cjs --port 8787
+```
 
 ## 风险提示
 

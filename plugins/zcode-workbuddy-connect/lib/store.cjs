@@ -98,6 +98,16 @@ function decryptValue(v) {
 
 function dataDir() {
   if (process.env.ZCODE_PLUGIN_DATA) return String(process.env.ZCODE_PLUGIN_DATA)
+  // ZCode's MCP/panel/hook processes get ZCODE_PLUGIN_DATA; a standalone CLI
+  // run does not. Left alone they read different vaults, proxy keys and state
+  // — the proxy then rejects the key the provider config was injected with
+  // ("invalid API key"). Resolve ZCode's own plugin data directory instead of
+  // inventing a second one.
+  try {
+    const root = path.join(os.homedir(), '.zcode', 'cli', 'plugins', 'data')
+    const hits = fs.readdirSync(root).filter(n => n.startsWith('zcode-workbuddy-connect@')).sort()
+    if (hits.length) return path.join(root, hits[0])
+  } catch { /* plugin data dir absent (fresh install) */ }
   return path.join(os.homedir(), '.zcode', 'zcode-workbuddy-connect')
 }
 function authPath(region) { return path.join(dataDir(), `auth.${region}.json`) }
