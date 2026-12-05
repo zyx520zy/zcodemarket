@@ -8,6 +8,9 @@
 | 钩子显示「失败」红叉 | 脚本非零退出 / 路径不存在 / node 不在 PATH | 查 `~/.zcode/cli/log/zcode-<日期>.jsonl` 的 `hook.run.failed`；用 `process` 类型直调 node；手工喂 stdin 复现 |
 | 配置文件钩子不跑 | 配置钩子默认禁用 | `hooks.enabled: true`；或改用插件钩子（自动启用） |
 | 输出 JSON 被丢弃 | 严格 schema，多一个键就作废 | 只输出文档认可的字段；用「空输出 + exit 0」表达放行 |
+| 斜杠命令漏给模型，模型回了兜底文案 | ZCode 提交的是展开后的 `Run custom command /<name>.…`，`startsWith('/<name>')` 匹配不到 | 按 `Run custom command /<name>.` + 正文标记行解析（见 hooks-contract.md） |
+| 同名命令回的不是本插件的结果 | 另一个插件的同名命令先被发现 | 另起别名命令；靠正文标记而不是命令名认领 |
+| 钩子跑没跑无从判断 | 成功执行不写 ZCode 日志，只有 `hook.run.failed` 留痕 | 每次运行覆写数据目录的 `last-run.json`，`status` 里展示 |
 | 钩子超时被杀 | `timeout`（秒）当成了毫秒 / 冷却时间超过 timeoutMs | `process` 用 `timeoutMs`；冷却上限 < timeoutMs |
 | Windows 下钩子失败 | `command` 类型的 POSIX 语法 | 改用 `process` 参数向量类型 |
 | 续跑 3 次后强制结束 | Zcode 硬上限，防失控 | 设计上接受；用状态跨回合续接 |
@@ -29,6 +32,7 @@
 | 症状 | 原因 | 修复 |
 | --- | --- | --- |
 | 「Model request failed.」红横幅 | 回合失败（网络/上游），**非插件问题** | 客户端重试兜底；仍失败手动发「继续」 |
+| 新会话第一轮遇繁忙直接失败，客户端不重试 | 客户端首轮守卫：`turnNumber = 0` 不重试（日志 `turn.failed` 的 `context.turnNumber` 为 0） | `scripts/patch-retry-table.mjs apply --first-turn`，重启 ZCode |
 | 自动继续把正常回答续了 | 关键词误报 | 长消息只认横幅结尾 + 覆盖率门槛 + 用户讨论检测（参考 zcode-auto-resume 实现） |
 | 状态文件越滚越大 | 会话状态无修剪 | 只留最近 24h / 至多 N 条，写入时过滤 |
 

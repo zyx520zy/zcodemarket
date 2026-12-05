@@ -8,16 +8,17 @@
  *   - 输出截断（未闭合代码块 / 尾部省略号 / 悬空标点）或空响应 → 用对应的恢复文本继续；
  *   - 永久性错误（认证 / 余额 / 模型不存在 / 上下文超限）与正常完成不干预。
  * UserPromptSubmit 事件：
- *   - 拦截 /auto-continue 直连命令（on/off/status/msg/pause），不经过模型、零 token；
+ *   - 拦截 /auto-continue、/auto-resume 直连命令（on/off/status/msg/pause），不经过模型、零 token；
  *   - 其余用户新输入视为人工介入，重置该会话的重试计数。
  *
  * 输入字段同时兼容 ZCode 驼峰（sessionId / responseText / stopHookActive…）
  * 与 Claude Code 风格下划线（session_id / last_assistant_message / stop_hook_active…）。
  *
- * 状态与配置保存在数据目录（$ZCODE_PLUGIN_DATA，缺省 ~/.zcode/auto-continue/）：
+ * 状态与配置保存在数据目录（$ZCODE_PLUGIN_DATA，缺省 ~/.zcode/auto-resume/）：
  *   config.json — 可覆盖任意默认配置（见 DEFAULT_CONFIG）
  *   state.json  — 开关 / 暂停期限 / 自定义继续消息 / 每会话重试计数
  *   auto-continue.log — 运行日志；last-input.json — debug 模式下的原始输入
+ *   last-run.json — 最近一次钩子运行记录（/auto-continue status 据此确认钩子存活）
  *
  * 手动 CLI（与 /auto-continue 命令等价）：
  *   node auto-continue.mjs status
@@ -158,6 +159,24 @@ function saveState(state) {
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
   fs.renameSync(tmp, file);
+}
+
+/** 每次钩子运行都覆写这一条记录：正常放行时日志里什么都没有，靠它回答「钩子到底有没有被拉起」。 */
+function recordRun(info) {
+  try {
+    fs.mkdirSync(dataDir(), { recursive: true });
+    fs.writeFileSync(path.join(dataDir(), 'last-run.json'), JSON.stringify({ at: new Date().toISOString(), ...info }, null, 2));
+  } catch {
+    // 记录失败不影响主流程
+  }
+}
+
+function readLastRun() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir(), 'last-run.json'), 'utf8'));
+  } catch {
+    return null;
+  }
 }
 
 function log(message) {
@@ -366,7 +385,18 @@ function blockPrompt(reply) {
 // /auto-continue 直连命令
 // ---------------------------------------------------------------------------
 
-const COMMAND_PREFIXES = ['/auto-continue', 'AUTOCONTINUE_DIRECT:'];
+/**
+ * ZCode 提交斜杠命令时给出的是展开后的提示词，而不是命令原文：
+ *   Run custom command /<name>.
+ *   Command source: <scope>/<source>.
+ *
+ *   <命令正文，$ARGUMENTS 已替换>
+ * 同名命令可能同时存在于其他插件（先发现的生效），所以展开格式下只认正文里的
+ * AUTOCONTINUE_DIRECT: 标记行；未经展开的原始文本才退回前缀匹配。
+ */
+const EXPANDED_COMMAND_RE = /^\s*Run custom command \/[\w.-]+\.\s+Command source:[^\n]*\n([\s\S]*)$/;
+const DIRECTIVE_LINE_RE = /^[ \t]*AUTOCONTINUE_DIRECT:[ \t]*(.*)$/im;
+const RAW_COMMAND_RE = /^\s*(?:\/(?:auto-continue|auto-resume)(?:\s+|$)|AUTOCONTINUE_DIRECT:)([\s\S]*)$/i;
 
 function parseDurationMs(text) {
   if (text === undefined || text === null || String(text).trim() === '') return null;
@@ -393,13 +423,19 @@ function stateEnabled(state, config) {
   return config.enabled !== false;
 }
 
-function describeStatus(state, config) {
+/** currentRun：钩子进程里查状态时传入本次运行——此时 last-run.json 要等回复完才会写入。 */
+function describeStatus(state, config, currentRun) {
   const lines = [];
   if (state.enabled === false) lines.push('已手动关闭（/auto-continue on 可重新开启）');
   else if ((state.pausedUntil || 0) > Date.now()) {
     lines.push(`已暂停，${new Date(state.pausedUntil).toLocaleString()} 自动恢复（还有 ${formatDuration(state.pausedUntil - Date.now())}）`);
   } else lines.push('运行中');
   lines.push(`自定义继续消息: ${state.customMessage ? `「${state.customMessage}」` : '未设置（使用默认）'}`);
+  const last = currentRun || readLastRun();
+  if (last && last.event) {
+    const result = last.verdict ? `${last.verdict} → ${last.outcome}` : last.outcome;
+    lines.push(`最近钩子运行: ${last.event} @ ${new Date(last.at).toLocaleString()}（会话 ${String(last.sessionId).slice(0, 12)}…，${result}）`);
+  } else lines.push('钩子尚未运行过（数据目录里没有 last-run.json）');
   const sessions = Object.entries(state.sessions || {});
   lines.push(`会话记录 ${sessions.length} 条:`);
   for (const [id, s] of sessions.slice(0, 10)) {
@@ -408,7 +444,7 @@ function describeStatus(state, config) {
   return lines.join('\n');
 }
 
-function runCommand(argsText, state) {
+function runCommand(argsText, state, currentRun) {
   const tokens = String(argsText || '').trim().split(/\s+/).filter(Boolean);
   const [command, ...rest] = tokens;
   const subArgs = rest.join(' ');
@@ -443,7 +479,7 @@ function runCommand(argsText, state) {
     }
     case 'status': {
       const config = loadConfig();
-      return describeStatus(state, config);
+      return describeStatus(state, config, currentRun);
     }
     case 'msg':
     case 'message': {
@@ -467,12 +503,11 @@ function runCommand(argsText, state) {
 }
 
 function isCommandPrompt(prompt) {
-  const trimmed = String(prompt || '').trim();
-  for (const prefix of COMMAND_PREFIXES) {
-    if (trimmed.toLowerCase().startsWith(prefix.toLowerCase())) {
-      return trimmed.slice(prefix.length).trim();
-    }
-  }
+  const text = String(prompt || '');
+  const expanded = EXPANDED_COMMAND_RE.exec(text);
+  if (expanded) return DIRECTIVE_LINE_RE.exec(expanded[1])?.[1].trim() ?? null;
+  const raw = RAW_COMMAND_RE.exec(text);
+  if (raw) return raw[1].trim();
   return null;
 }
 
@@ -500,6 +535,11 @@ function fillTemplate(template, { count, config, errorText }) {
     .replaceAll('{message}', (errorText || '').slice(0, 200));
 }
 
+/**
+ * Stop 主流程。返回 { verdict, outcome } 供运行记录使用：
+ *   verdict  — null / transient / permanent / truncation / empty
+ *   outcome  — pass（正常结束）| skip | give-up | continue
+ */
 async function handleStop(input, config, state) {
   const sessionId = input.sessionId;
   const session = (state.sessions[sessionId] ||= { count: 0, repeats: 0, lastHash: '', updatedAt: 0 });
@@ -520,7 +560,7 @@ async function handleStop(input, config, state) {
       saveState(state);
       log(`[reset] session=${sessionId} 回合正常结束，重试计数清零`);
     }
-    return;
+    return { verdict: null, outcome: 'pass' };
   }
 
   if (verdict === 'permanent') {
@@ -529,13 +569,13 @@ async function handleStop(input, config, state) {
     session.updatedAt = Date.now();
     saveState(state);
     log(`[skip] session=${sessionId} 永久性错误，不自动继续：${lastMessage.slice(0, 120)}`);
-    return;
+    return { verdict, outcome: 'skip' };
   }
 
   // 讨论防护只适用于文本类错误（截断 / 空响应不需要）
   if (verdict === 'transient' && userDiscussingError(input.transcriptPath)) {
     log(`[skip] session=${sessionId} 用户正在讨论错误，回答关键词不是故障，不自动继续`);
-    return;
+    return { verdict, outcome: 'skip' };
   }
 
   // —— 临时性错误 / 截断 / 空响应：决定是否继续 ——
@@ -545,7 +585,7 @@ async function handleStop(input, config, state) {
 
   if (session.count >= config.maxRetries) {
     log(`[give-up] session=${sessionId} 已连续自动继续 ${session.count} 次（上限 ${config.maxRetries}），放弃`);
-    return;
+    return { verdict, outcome: 'give-up' };
   }
 
   // 循环守卫：完全相同的问题内容反复出现
@@ -555,7 +595,7 @@ async function handleStop(input, config, state) {
   session.lastHash = hash;
   if (session.repeats > config.loopGuardRepeats) {
     log(`[loop-guard] session=${sessionId} 相同内容连续出现 ${session.repeats} 次，停止重试`);
-    return;
+    return { verdict, outcome: 'give-up' };
   }
 
   session.count += 1;
@@ -571,6 +611,7 @@ async function handleStop(input, config, state) {
     : verdict === 'empty' ? config.emptyContinueText
     : (state.customMessage || config.continueText);
   stopContinue(fillTemplate(template, { count: session.count, config, errorText }));
+  return { verdict, outcome: 'continue' };
 }
 
 // ---------------------------------------------------------------------------
@@ -647,12 +688,15 @@ async function main() {
     }
   }
 
+  // 运行记录：无论走哪条分支（含异常）都落盘，见 recordRun
+  const run = { at: new Date().toISOString(), event: input.event || 'unknown', sessionId: input.sessionId, outcome: 'ignored' };
   try {
     if (input.event === 'UserPromptSubmit') {
       const commandArgs = isCommandPrompt(input.prompt);
+      run.outcome = commandArgs === null ? 'prompt' : 'command';
       if (commandArgs !== null) {
         log(`[command] /auto-continue ${commandArgs}`);
-        blockPrompt(runCommand(commandArgs, state));
+        blockPrompt(runCommand(commandArgs, state, run));
         return;
       }
       // 普通用户新输入：人工介入，重置重试计数
@@ -670,14 +714,18 @@ async function main() {
 
     if (input.event === 'Stop') {
       if (!stateEnabled(state, config)) {
+        run.outcome = 'disabled';
         log(`[skip] auto-continue 当前处于关闭/暂停状态`);
         return;
       }
-      await handleStop(input, config, state);
+      Object.assign(run, await handleStop(input, config, state));
     }
   } catch (error) {
+    run.outcome = 'error';
     log(`[error] 处理 ${input.event || '未知事件'} 失败：${error && error.stack || error}`);
     // 任何异常都放行，绝不阻塞会话
+  } finally {
+    recordRun(run);
   }
 }
 

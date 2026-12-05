@@ -1,4 +1,6 @@
-# 钩子契约（实测版，ZCode 0.16.x）
+# 钩子契约（实测版，ZCode 0.16.x 起）
+
+> 斜杠命令展开格式、stdout 合法键、transcript 单条消息、首轮守卫四项，在 ZCode 4.1.2（Windows，zcode.cjs 构建于 2026-11-30）的运行时源码 `core.hooks` 上核实过。
 
 ## 七个事件
 
@@ -28,11 +30,26 @@
 ```
 
 事件附加字段：
-- Stop：`stop_hook_active`（bool，本次停止是否由钩子续跑引起）、`last_assistant_message`（部分版本为 `responseText` / `responsePreview`，后者可能被截断）
+- Stop：`stop_hook_active` / `stopHookActive`（bool，本次停止是否由钩子续跑引起）、`last_assistant_message`（= `responseText` ?? `responsePreview`）；驼峰的 `responseText`（全文）与 `responsePreview`（截断到 4000 字符）同时携带
 - UserPromptSubmit：`prompt`
 - 工具事件：`tool_name`、`tool_input` 等
 
-`transcript_path` 指向临时 JSONL，钩子返回后即清理——只够本次读，不能当持久存储。
+`transcript_path` 指向临时 JSONL，钩子返回后即清理——只够本次读，不能当持久存储。里面**只有一条消息**：Stop 事件是该条 assistant 消息，UserPromptSubmit 事件是用户提示词（`{"message":{"content":[{"text":"…","type":"text"}],"role":"assistant"}}`），不是完整对话，从中读不到用户的提问。
+
+### 斜杠命令在 UserPromptSubmit 里的形态
+
+用户输入 `/foo arg` 时，`prompt` **不是**原文，而是引擎展开后的文本：
+
+```text
+Run custom command /foo.
+Command source: user/plugin.
+
+<commands/foo.md 正文，$ARGUMENTS 已替换为 arg>
+```
+
+所以 `startsWith('/foo')` 永远匹配不到，命令会直接漏给模型。稳健做法：按 `Run custom command /<name>.` 识别，再在正文里找自己写的标记行（如 `AUTOCONTINUE_DIRECT:`）——同名命令可能来自别的插件，靠标记而不是命令名认领。同名命令只保留先发现的一份，其余记 `custom_command_duplicate_name` 诊断后忽略。
+
+stdout JSON 的合法键只有这 9 个：`continue` `decision`（approve|block）`reason` `stopReason` `systemMessage` `suppressOutput` `additionalContext` `additional_context` `hookSpecificOutput`。
 
 ## stdout 输出（严格 schema，多余键 = 整个输出作废）
 
@@ -53,6 +70,8 @@ Stop 钩子 `decision:block` 连续 **3 次**后，运行被强制结束（防�
 ## 架构盲区：turn.failed
 
 回合因故障死亡（模型请求失败致死，UI 显示「Model request failed.」或「当前系统繁忙…已达最大次数」）走的是 **turn.failed 路径，不触发任何钩子**（正常回合结束才有 Stop 阶段）。这类中断任何钩子插件都救不了，唯一缓解是客户端内部重试。诚实告知用户这个边界，别做无用功。
+
+客户端对 Start Plan 繁忙（provider code 3008 / 3009 / 3010）的内置重试还有一道**首轮守卫**：只在 `turnNumber > 0` 时重试，会话第一轮（以及尚未成功完成过一轮的会话里的每一轮）零重试直接失败。诊断时看日志 `turn.failed` 的 `context.turnNumber`。
 
 ## 双字段名兼容的推荐写法
 

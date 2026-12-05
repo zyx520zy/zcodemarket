@@ -70,11 +70,11 @@ Manual steps:
 
 1. ZCode → **Settings → Plugin Management → Discover**, click **+** to add a marketplace from **GitHub repo** `cv-superding/zcode-auto-resume` (or pick **local directory** after downloading).
 2. Install and enable `zcode-auto-resume`, restart your session.
-3. Type `/auto-continue status` — "running" means you're set.
+3. Type `/auto-continue status` — "running" means you're set. If another plugin that also provides `/auto-continue` is installed (e.g. `auto-continue`), whichever is discovered first owns the name (ZCode keeps one and logs `Duplicate custom command ignored` for the rest) — use the alias `/auto-resume status` instead.
 
 ## /auto-continue command
 
-Intercepted directly by the UserPromptSubmit hook — **no model call, zero tokens**:
+Intercepted directly by the UserPromptSubmit hook — **no model call, zero tokens** (`/auto-resume` is an equivalent alias):
 
 | Command | Effect |
 | --- | --- |
@@ -84,10 +84,14 @@ Intercepted directly by the UserPromptSubmit hook — **no model call, zero toke
 
 ## Known limits & client patches
 
-For the free Start Plan, "system busy" kills the turn via `turn.failed`, which fires **no hooks at all** (an architectural blind spot of the hook system), and the built-in retry table is hard-coded to 2 retries / 3 seconds. [`scripts/patch-retry-table.mjs`](scripts/patch-retry-table.mjs) extends it to 31 backoff steps (7 escalating + 24 × 60s), a ~26-minute retry window — effectively re-queuing every minute until admitted:
+For the free Start Plan, "system busy" (provider code 3008 / 3009 / 3010, HTTP 429) kills the turn via `turn.failed`, which fires **no hooks at all** (an architectural blind spot of the hook system) — no Stop-hook plugin can help; the only lever is the client's built-in retry. [`scripts/patch-retry-table.mjs`](scripts/patch-retry-table.mjs) handles two things:
+
+- **Retry table**: built-in gives up after 2 retries (1s, 2s) with "maximum retry count reached"; the patch extends it to 31 backoff steps (7 escalating + 24 × 60s), a ~26-minute retry window — effectively re-queuing every minute until admitted.
+- **First-turn guard** (`--first-turn`): the client only performs those retries when `turnNumber > 0`. The **first turn of a session**, and **every turn of a session that has not completed one yet**, is `turnNumber = 0` — busy there means zero retries and an instant `turn.failed`. That is why "a brand-new session fails on its very first message and I have to resend" happens; extending the table alone does nothing for it.
 
 ```bash
-node scripts/patch-retry-table.mjs apply    # reversible, idempotent, backs up zcode.cjs
+node scripts/patch-retry-table.mjs status                # inspect first
+node scripts/patch-retry-table.mjs apply --first-turn    # reversible, idempotent, backs up zcode.cjs
 ```
 
 Local plugin icons are refused by the settings UI (its guard only accepts `https://`); [`scripts/patch-icon-src.mjs`](scripts/patch-icon-src.mjs) does an in-place equal-length patch to also allow `data:image/`:
@@ -96,7 +100,7 @@ Local plugin icons are refused by the settings UI (its guard only accepts `https
 node scripts/patch-icon-src.mjs apply       # fully quit ZCode first
 ```
 
-Both patches are overwritten by ZCode upgrades — re-run `apply` afterwards; `status` to inspect, `revert` to undo. The scripts auto-detect common install locations; if not found, set `ZCODE_CJS_PATH` / `ZCODE_ASAR_PATH` or create `scripts/.local-paths.json` (gitignored) with your local paths.
+Both patches are overwritten by ZCode upgrades — re-run `apply` afterwards; `status` to inspect, `revert` to undo (it reverses its own edits rather than copying a pre-upgrade backup over a new build). The scripts auto-detect common install locations; on Windows they also read the uninstall registry entries and scan drive roots, so custom locations such as `D:\Zcode` are found. If not found, set `ZCODE_CJS_PATH` / `ZCODE_ASAR_PATH` or create `scripts/.local-paths.json` (gitignored) with your local paths.
 
 ### Works great with the native goal mode `/goal`
 
@@ -105,15 +109,18 @@ ZCode ships a built-in goal loop: `/goal <objective>` verifies progress after ev
 ## Configuration & troubleshooting
 
 > [!IMPORTANT]
-> **A red "Model request failed." banner ≠ broken plugin.** That banner means the turn *failed* (`turn.failed`) — ZCode fires **no hooks** on this path, so the plugin cannot act (architectural blind spot, see below). It's usually local network / proxy flakiness: the retry patch is already retrying for up to ~26 minutes inside the client; if it still fails, just send "continue" manually to pick up.
+> **A red "Model request failed." banner ≠ broken plugin.** That banner means the turn *failed* (`turn.failed`) — ZCode fires **no hooks** on this path, so the plugin cannot act (architectural blind spot, see above). It is usually Start Plan congestion: without the patch only turns with `turnNumber > 0` get 2 client-side retries and a session's first turn fails outright; with the `--first-turn` patch the client keeps retrying inside the backoff table. If the turn still fails, just send "continue" manually to pick up. To confirm: in `~/.zcode/cli/log/zcode-<date>.jsonl`, the `turn.failed` record has `context.turnNumber` 0 and `cause.code` `model_rate_limited`.
 >
-> **How to verify the plugin is fine**: click the anchor icon next to the input box to inspect hook timings (green = healthy), or run `/auto-continue status` and look for "running".
+> **How to verify the plugin is fine**: run `/auto-continue status` — "running", plus a "last hook run" line whose timestamp advances with new messages (successful hook runs leave no trace in ZCode logs; this line is the only evidence). Clicking the anchor icon next to the input box also shows hook timings (green = healthy).
 
-A `config.json` in the data directory (`$ZCODE_PLUGIN_DATA`) overrides any default (backoff, caps, recovery texts, pattern tables, `debug` raw-input dumps) — see the fully commented [hooks/auto-continue.mjs](hooks/auto-continue.mjs). Logs live next to it as `auto-continue.log`.
+A `config.json` in the data directory (`$ZCODE_PLUGIN_DATA`) overrides any default (backoff, caps, recovery texts, pattern tables, `debug` raw-input dumps) — see the fully commented [hooks/auto-continue.mjs](hooks/auto-continue.mjs). Logs live next to it as `auto-continue.log`; the latest hook run is recorded in `last-run.json`.
 
 | Symptom | Fix |
 | --- | --- |
-| Hooks not firing | Confirm both hooks show runnable on the plugin detail page; check ZCode logs |
+| Hooks not firing | "last hook run" in `status` does not advance with new messages; confirm both hooks show runnable on the plugin detail page, fully quit ZCode and reopen |
+| Typing `/auto-continue` makes the model answer with the "direct hook not active" fallback | The hook missed the command (0.1.0 and earlier matched the `/auto-continue` prefix, but ZCode submits the *expanded* prompt); upgrade to 0.1.1, or run the Bash command from the fallback text |
+| Same-named `/auto-continue` replies with another plugin's status | Another plugin's command was discovered first; use `/auto-resume`, or uninstall one of them |
+| The first turn of a session fails on busy with no client retry | Client first-turn guard; `node scripts/patch-retry-table.mjs apply --first-turn`, then restart ZCode |
 | See what the hook receives | Set `"debug": true` in config, read `last-input.json` in the data dir |
 | Wrongly continues / misses | Tune `permanentPatterns` / `transientPatterns` / `minErrorCoverage` |
 

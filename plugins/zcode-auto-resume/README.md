@@ -70,11 +70,11 @@
 
 1. ZCode → **Settings → Plugin Management → Discover**，点 **+** 添加 marketplace，来源选 **GitHub 仓库**，填 `cv-superding/zcode-auto-resume`（或下载后选**本地目录**）。
 2. 安装并启用 `zcode-auto-resume`，重启会话生效。
-3. 输入 `/auto-continue status`，看到「运行中」即安装成功。
+3. 输入 `/auto-continue status`，看到「运行中」即安装成功。若还装了别的提供 `/auto-continue` 的插件（如 `auto-continue`），同名命令会被先发现的那个占用（ZCode 只保留一份，其余报 `Duplicate custom command ignored`），这时用别名 `/auto-resume status`。
 
 ## /auto-continue 命令
 
-经 UserPromptSubmit 钩子直连拦截，**不经过模型、零 token**：
+经 UserPromptSubmit 钩子直连拦截，**不经过模型、零 token**（`/auto-resume` 为等价别名）：
 
 | 命令 | 作用 |
 | --- | --- |
@@ -84,10 +84,14 @@
 
 ## 已知边界与客户端补丁
 
-ZCode 对免费 Start Plan 的「系统繁忙」走的是 `turn.failed` 路径，**不触发任何钩子**（钩子系统的架构盲区），且内置重试表写死为 2 次 / 3 秒。[`scripts/patch-retry-table.mjs`](scripts/patch-retry-table.mjs) 将其扩为 31 档退避（7 档爬升 + 24 档 60s），重试窗口约 26 分钟——繁忙排队期间每隔 1 分钟自动再试，基本等于等到排上为止：
+ZCode 对免费 Start Plan 的「系统繁忙」（provider code 3008 / 3009 / 3010，HTTP 429）走的是 `turn.failed` 路径，**不触发任何钩子**（钩子系统的架构盲区），任何 Stop 钩子插件都救不了，只能扩写客户端内置的重试。[`scripts/patch-retry-table.mjs`](scripts/patch-retry-table.mjs) 处理两处：
+
+- **退避表**：内置只重试 2 次（1s、2s）就判「当前自动重试已达到最大次数」；补丁扩为 31 档（7 档爬升 + 24 档 60s），重试窗口约 26 分钟——繁忙排队期间每隔 1 分钟自动再试，基本等于等到排上为止。
+- **首轮守卫**（`--first-turn`）：客户端只在 `turnNumber > 0` 时才做上述重试。会话的**第一轮**、以及尚未成功完成过一轮的会话里的**每一轮**都是 `turnNumber = 0`，遇到繁忙会零重试直接 `turn.failed`——这正是「新会话一发消息就报繁忙、只能手动重发」的原因。只扩退避表对它无效。
 
 ```bash
-node scripts/patch-retry-table.mjs apply    # 可逆、幂等，自动备份 zcode.cjs
+node scripts/patch-retry-table.mjs status                # 先看现状
+node scripts/patch-retry-table.mjs apply --first-turn    # 可逆、幂等，自动备份 zcode.cjs
 ```
 
 本地插件的 SVG/PNG 图标默认被设置界面拒显（守卫只认 `https://`），[`scripts/patch-icon-src.mjs`](scripts/patch-icon-src.mjs) 等长原位放行 `data:image/` 图标：
@@ -96,7 +100,7 @@ node scripts/patch-retry-table.mjs apply    # 可逆、幂等，自动备份 zco
 node scripts/patch-icon-src.mjs apply       # 需先完全退出 ZCode
 ```
 
-两个补丁都会被 ZCode 升级覆盖，升级后重新 `apply`；`status` 查看状态，`revert` 还原。脚本自动探测常见安装位置，找不到时用环境变量 `ZCODE_CJS_PATH` / `ZCODE_ASAR_PATH` 指定，或新建 `scripts/.local-paths.json`（已 gitignore）写入本机路径。
+两个补丁都会被 ZCode 升级覆盖，升级后重新 `apply`；`status` 查看状态，`revert` 还原（按逆向改写撤销，不会拿升级前的旧备份覆盖新版本）。脚本自动探测常见安装位置，Windows 上另查卸载注册表项与各盘符根目录，`D:\Zcode` 这类自定义盘符也能找到；仍找不到时用环境变量 `ZCODE_CJS_PATH` / `ZCODE_ASAR_PATH` 指定，或新建 `scripts/.local-paths.json`（已 gitignore）写入本机路径。
 
 ### 附赠：ZCode 插件开发技能
 
@@ -109,15 +113,18 @@ ZCode 内置目标循环：`/goal <目标>` 设定后每回合自动校验是否
 ## 配置与排错
 
 > [!IMPORTANT]
-> **看到红色「Model request failed.」横幅 ≠ 插件失效。** 这类横幅是回合失败（`turn.failed`）——ZCode 在这条路径上**不触发任何钩子**，插件无从介入（架构盲区，见下节）。多数时候这是本机网络 / 代理波动导致的：重试表补丁已在客户端内部重试最多 10 次，若仍失败，手动发一句「继续」即可接上。
+> **看到红色「Model request failed.」横幅 ≠ 插件失效。** 这类横幅是回合失败（`turn.failed`）——ZCode 在这条路径上**不触发任何钩子**，插件无从介入（架构盲区，见上节）。多半是 Start Plan 繁忙：没打补丁时只有 `turnNumber > 0` 的回合会被客户端重试 2 次，会话第一轮直接失败；打过 `--first-turn` 补丁后客户端会按退避表在内部重试。若回合仍然失败，手动发一句「继续」即可接上。判断依据：`~/.zcode/cli/log/zcode-<日期>.jsonl` 里 `turn.failed` 的 `context.turnNumber` 为 0、`cause.code` 为 `model_rate_limited`。
 >
-> **判断插件是否正常**：点输入框旁的锚点 🅰 图标看钩子时长（绿色即正常），或运行 `/auto-continue status` 看到「运行中」。
+> **判断插件是否正常**：运行 `/auto-continue status`，看到「运行中」，且「最近钩子运行」一行的时间随新消息更新即正常（钩子成功执行不会在 ZCode 日志里留痕，只看这一行）。点输入框旁的锚点 🅰 图标也能看钩子时长（绿色即正常）。
 
-数据目录（`$ZCODE_PLUGIN_DATA`）下的 `config.json` 可覆盖全部默认项（退避、上限、恢复文本、正则模式表、`debug` 原始输入转储等），详见注释完整的 [hooks/auto-continue.mjs](hooks/auto-continue.mjs)。运行日志在同目录 `auto-continue.log`。
+数据目录（`$ZCODE_PLUGIN_DATA`）下的 `config.json` 可覆盖全部默认项（退避、上限、恢复文本、正则模式表、`debug` 原始输入转储等），详见注释完整的 [hooks/auto-continue.mjs](hooks/auto-continue.mjs)。运行日志在同目录 `auto-continue.log`，最近一次钩子运行记录在 `last-run.json`。
 
 | 症状 | 处理 |
 | --- | --- |
-| 钩子没触发 | 插件详情页确认两条钩子 runnable；查 Zcode 日志钩子执行记录 |
+| 钩子没触发 | `status` 的「最近钩子运行」不随新消息更新；到插件详情页确认两条钩子 runnable，完全退出 ZCode 再开 |
+| 输入 `/auto-continue` 后模型回了一段「直连钩子未生效」 | 钩子没拦到命令（0.1.0 及更早版本按 `/auto-continue` 前缀匹配，而 ZCode 提交的是展开后的提示词）；升级到 0.1.1，或按兜底文案里的 Bash 命令执行 |
+| 同名的 `/auto-continue` 回的不是本插件的状态 | 另一个插件的同名命令先被发现；改用 `/auto-resume`，或卸载其中一个 |
+| 会话第一轮遇繁忙直接失败，客户端不重试 | 客户端首轮守卫；`node scripts/patch-retry-table.mjs apply --first-turn` 后重启 ZCode |
 | 想看钩子收到了什么 | `config.json` 设 `"debug": true`，看数据目录 `last-input.json` |
 | 误自动继续 / 漏继续 | 调整 `permanentPatterns` / `transientPatterns` / `minErrorCoverage` |
 
