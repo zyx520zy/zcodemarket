@@ -55,7 +55,7 @@
 </head>
 <body>
   <h1><span class="logo">WB</span> WorkBuddy 控制中心</h1>
-  <div class="sub">连接你自己的 CodeBuddy / WorkBuddy 额度 · 账号 · 模型 · 积分 · 账号池</div>
+  <div class="sub">快速开始：① 扫码登录 → ② 免费模型「扫描并导入」→ ③ ZCode 下拉框选用</div>
   <div id="msg">正在连接 ZCode 面板…</div>
   <div class="tabs">
     <button class="tab active" data-tab="account">账号与积分</button>
@@ -70,16 +70,19 @@
       <h2>登录状态</h2>
       <div id="accounts"><div class="hint">加载中…</div></div>
       <div class="primary-row" style="margin-top:10px">
-        <strong>扫码添加账号</strong>
-        <span class="hint">国内版/CN：在 WorkBuddy 客户端扫码；国际版：在网页完成登录。登录成功后自动加入账号池并设为当前账号。</span>
+        <strong>扫码登录</strong>
         <select id="qrRegion" style="width:110px"><option value="cn">国内版</option><option value="global">国际版</option></select>
-        <button id="qrBtn" class="primary">扫码登录</button>
+        <button id="qrBtn" class="primary">开始登录</button>
+        <span class="hint">登录后自动入池并设为当前账号</span>
       </div>
-      <div class="grid" style="margin-top:8px">
-        <div class="inline"><select id="loginRegion"><option value="cn">国内版</option><option value="global">国际版</option></select><input id="loginToken" type="password" placeholder="accessToken"></div>
-        <div class="inline"><input id="loginUid" placeholder="uid（可选）"><button id="loginBtn">保存令牌</button></div>
-      </div>
-      <div class="hint" style="margin-top:6px">令牌只写入插件私有目录（ZCode 插件数据目录），桌面端登录文件只读不写。扫码登录无需手动复制令牌。</div>
+      <details style="margin-top:8px">
+        <summary class="hint" style="cursor:pointer">手动填入令牌（扫码不可用时）</summary>
+        <div class="grid" style="margin-top:8px">
+          <div class="inline"><select id="loginRegion"><option value="cn">国内版</option><option value="global">国际版</option></select><input id="loginToken" type="password" placeholder="accessToken"></div>
+          <div class="inline"><input id="loginUid" placeholder="uid（可选）"><button id="loginBtn">保存令牌</button></div>
+        </div>
+        <div class="hint" style="margin-top:6px">仅存本机插件目录，不回显。</div>
+      </details>
     </div>
     <div class="card">
       <h2>积分与签到</h2>
@@ -100,17 +103,12 @@
       <div class="row"><span>本地代理</span><span id="proxyStatus">—</span></div>
       <div class="row"><span>代理地址</span><code id="proxyUrl">—</code></div>
       <div class="row"><span>API Key</span><code id="proxyKey">—</code></div>
-      <div class="hint" style="margin:6px 0">这个本地代理把 WorkBuddy 的免费模型映射成 OpenAI 格式，ZCode 已在模型下拉框中显示“WorkBuddy 免费模型”。所有账号池里的账号会被自动轮用。</div>
       <div class="inline" style="margin-top:8px">
         <button id="proxyOpen">检查代理</button>
         <button id="proxyStart">启动代理</button>
         <button id="freeRefresh" class="primary">🔄 扫描并导入免费模型</button>
       </div>
       <div id="freeModels" class="hint" style="margin-top:8px">尚未加载</div>
-    </div>
-    <div class="card">
-      <h2>工作原理</h2>
-      <div class="hint">① 在“账号池”添加你的 WorkBuddy 账号 → ② 点上方“扫描并导入免费模型” → ③ 在 ZCode 模型下拉框选择“WorkBuddy 免费模型”下的模型即可。某账号限流时会自动切换到下一个；在“账号池 → 测试全部”可查看每个账号的剩余积分。</div>
     </div>
   </section>
 
@@ -138,7 +136,7 @@
         <textarea id="poolBulk" rows="2" placeholder="批量粘贴：每行一个令牌，或 uid:token，或 WorkBuddy 账号 JSON"></textarea>
       </div>
       <div class="inline" style="margin-top:6px"><button id="poolBulkAdd">批量导入</button><button id="poolResetRt">重置限流记录</button></div>
-      <div class="hint" style="margin-top:6px">账号池令牌以明文保存在本机 vault 中，仅用于代你调用 WorkBuddy 接口。添加账号后请到“免费模型 → 扫描并导入免费模型”让新账号的免费模型出现在下拉框。</div>
+      <div class="hint" style="margin-top:6px">令牌仅存本机；添加后到「免费模型」扫描导入。</div>
     </div>
   </section>
 
@@ -247,7 +245,7 @@ const app = {
   getHostContext() { return hostCtx },
   async connect() {
     const init = request('ui/initialize', {
-      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.3.0' },
+      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.3.1' },
       appCapabilities: {},
       protocolVersion: '2026-01-26',
     })
@@ -536,7 +534,7 @@ app.ontoolresult(result => {
 })
 
 app.connect().then(() => {
-  msg('已连接 · 在“账号池”添加账号，然后“免费模型 → 扫描并导入”')
+  msg('已连接 · 扫码登录或到「账号池」添加账号')
   loadStatus().catch(e => msg('加载状态失败：' + e.message))
   loadCredits().catch(() => {})
   loadPool().catch(() => {})
