@@ -1,0 +1,29 @@
+{
+  "name": "zcode-aliyun-balance",
+  "version": "0.3.0",
+  "description": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer, 5-minute cache, optional SessionStart status line. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",
+  "description_i18n": {
+    "en": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer, 5-minute cache, optional SessionStart status line. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",
+    "zh-CN": "ZCode 阿里云余额与代金券看板：一条命令查看「还能花的钱」= 代金券余额 + 账户余额，支持多个账号逐个查询并汇总合计；聊天输入框上方可显示余额悬浮窗，5 分钟缓存，可选的会话启动余额行。只读访问 BSS OpenAPI V3（ACS3-HMAC-SHA256）。"
+  },
+  "author": {
+    "name": "zcodemarket"
+  },
+  "skills": "./skills",
+  "commands": "./commands",
+  "hooks": "./hooks/hooks.json",
+  "userConfig": {
+    "show_on_session_start": {
+      "type": "boolean",
+      "title": "会话启动时显示余额行",
+      "description": "每次会话开始时在 additionalContext 里显示一行可用合计（券 + 余额）；配置了多个账号时给出合计和每个账号的数字。读取失败会显示原因，不影响会话。默认开启。",
+      "default": true
+    },
+    "show_badge": {
+      "type": "boolean",
+      "title": "聊天栏显示余额悬浮窗",
+      "description": "在聊天输入框上方显示一个可拖动的余额胶囊，悬停/点击展开每个账号的明细。需要 ZCode 以 --remote-debugging-port=9222 启动；连不上时不会影响会话。默认开启。",
+      "default": true
+    }
+  }
+}

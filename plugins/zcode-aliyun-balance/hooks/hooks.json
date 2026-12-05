@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/skills/zcode-aliyun-balance/scripts/aliyun-balance.mjs", "session-start"],
+            "timeoutMs": 12000,
+            "statusMessage": "(aliyun-balance) 读取余额"
+          },
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/skills/zcode-aliyun-balance/scripts/badge.mjs", "ensure"],
+            "timeoutMs": 4000,
+            "statusMessage": "(aliyun-balance) 启动余额悬浮窗"
+          }
+        ]
+      }
+    ]
+  }
+}
