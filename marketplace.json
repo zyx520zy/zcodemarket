@@ -644,7 +644,7 @@
     {
       "name": "zcode-workbuddy-connect",
       "source": "./plugins/zcode-workbuddy-connect",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "displayName": "WorkBuddy for ZCode",
       "displayName_i18n": {
         "en": "WorkBuddy for ZCode",

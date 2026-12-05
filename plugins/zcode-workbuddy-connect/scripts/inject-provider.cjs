@@ -58,13 +58,39 @@ const DEFAULT_FREE_MODELS = [
   { id: 'wbglobal:hy4flash-free', label: 'Hy4 flash (免费·国际)', region: 'global', context: 960000 },
   { id: 'wbglobal:quick-answer', label: 'Quick Answer (免费·国际)', region: 'global', context: 200000 },
 ]
+/**
+ * Whether the machine actually has an international credential. A CN token is
+ * rejected by the international billing/chat gateway, so advertising
+ * `wbglobal:*` models without one only produces a dropdown that fails on
+ * selection (the catalog endpoint's 200 is not a usable credential).
+ */
+function hasGlobalCredential() {
+  try {
+    const resolved = S.resolveCredential('global')
+    if (resolved && resolved.credential && resolved.credential.accessToken) return true
+  } catch { /* fall through to the pool */ }
+  try {
+    const accounts = S.readAccounts('global') || []
+    return accounts.some(a => a && a.accessToken && a.enabled !== false &&
+      (!a.domain || S.regionOfDomain(a.domain) === 'global'))
+  } catch { return false }
+}
+
 // A discovered model list (written by workbuddy_free_models_refresh) can
 // override the defaults so newly-detected free models appear in the dropdown.
 const discoveredFile = path.join(S.dataDir(), 'free-models.json')
 const discovered = readJson(discoveredFile, null)
-const FREE_MODELS = (discovered && Array.isArray(discovered.models) && discovered.models.length)
+const CANDIDATE_MODELS = (discovered && Array.isArray(discovered.models) && discovered.models.length)
   ? discovered.models
   : DEFAULT_FREE_MODELS
+const GLOBAL_AVAILABLE = hasGlobalCredential()
+const DROPPED_GLOBAL = GLOBAL_AVAILABLE ? 0 : CANDIDATE_MODELS.filter(m => m.region === 'global').length
+const filtered = CANDIDATE_MODELS.filter(m => GLOBAL_AVAILABLE || m.region !== 'global')
+// If a discovered list consisted only of international models, fall back to the
+// built-in CN models instead of injecting an empty provider.
+const FREE_MODELS = filtered.length
+  ? filtered
+  : DEFAULT_FREE_MODELS.filter(m => GLOBAL_AVAILABLE || m.region !== 'global')
 
 function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
@@ -190,6 +216,9 @@ function writeProxyConfig() {
 function main() {
   console.log(`effective config dir: ${effectiveDir}`)
   console.log(`dataBaseDir source: ${homeSetting}`)
+  if (!GLOBAL_AVAILABLE && DROPPED_GLOBAL > 0) {
+    console.log(`international credential: none — ${DROPPED_GLOBAL} wbglobal model(s) omitted (log in to WorkBuddy/CodeBuddy international and re-run to add them)`)
+  }
   patchProviderConfig(providerConfigPath)
   patchLegacyConfig(legacyConfigPath)
   writeProxyConfig()

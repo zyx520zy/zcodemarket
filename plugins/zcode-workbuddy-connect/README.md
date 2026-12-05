@@ -18,7 +18,7 @@
 | 会话开始提示 | ✅ SessionStart hook 输出脱敏登录状态 | 自动 |
 | 技能与斜杠命令 | ✅ `zcode-workbuddy-connect` 技能、`/workbuddy` | 技能/命令 |
 | 原生模型提供者注册、模型下拉框标签、输入栏状态胶囊、详情页注入（DSH slots） | ⚠️ ZCode 没有 DSH 的 `ctx.slots` / `configForms` 扩展点，无法通过插件 API 注入积分胶囊/菜单标签；但已通过**官方自定义 provider 入口 + 本地桥接代理**把 WorkBuddy 免费模型注入模型下拉框（见下） | `scripts/inject-provider.cjs` |
-| **把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用** | ✅ 本地 OpenAI 兼容代理 + 自动配置注入，6 个免费模型已在下拉框可见并实测可用 | `scripts/proxy.cjs` / `scripts/inject-provider.cjs` |
+| **把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用** | ✅ 本地 OpenAI 兼容代理 + 自动配置注入；按本机实际登录的区域动态注入（没有国际凭证时不显示 `wbglobal:*`） | `scripts/proxy.cjs` / `scripts/inject-provider.cjs` |
 
 > 诚实说明：ZCode 没有 DSH 的 `ctx.slots` / `configForms` 扩展点，无法把积分胶囊嵌入输入框或在模型菜单里加自定义标签，也不修改 `app.asar`。但借助 ZCode **官方支持的自定义 OpenAI 兼容 provider**，我们用一个本地代理把 WorkBuddy 免费模型接进了模型下拉框，效果等同于原生新增一个「WorkBuddy 免费模型」提供者。
 
@@ -34,15 +34,15 @@ node scripts/inject-provider.cjs --port 8787 --region cn
 node scripts/proxy.cjs --port 8787
 
 # 3. 约 1 秒热加载后，模型下拉框出现 "WorkBuddy 免费模型"：
-#    hy4flash-free / quick-answer / wb-lite /
-#    wbglobal:deepseek-v4.1-flash / wbglobal:hy4flash-free / wbglobal:quick-answer
+#    国内登录：hy4flash-free / quick-answer / wb-lite
+#    有国际登录时另加：wbglobal:deepseek-v4.1-flash / wbglobal:hy4flash-free / wbglobal:quick-answer
 
 # 撤销注入
 node scripts/inject-provider.cjs --remove
 ```
 
-- 带 `wbglobal:` 前缀走国际区，其余走国内区。凭据来自桌面端登录文件，令牌在内存里用 WorkBuddy 应用的 at-rest key 解密，不落盘明文。
-- 代理强制 `stream:true`（上游拒绝非流式），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。已实测 6 个模型正常返回内容（`usage.credit:0`）。
+- 带 `wbglobal:` 前缀走国际区，其余走国内区。**注入时会检查本机是否真有国际凭证**：只有国内登录时不注入 `wbglobal:*`（CN token 被国际网关拒绝，列出来只会点了报错）；登录国际版后重跑注入即可加回。凭据来自桌面端登录文件，令牌在内存里用 WorkBuddy 应用的 at-rest key 解密，不落盘明文。
+- 代理强制 `stream:true`（上游拒绝非流式），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。
 - 生效配置根由 `~/.zcode/v2/setting.json` 的 `dataBaseDir` 决定（本机为 `D:\Zcode-market\.zcode\v2`），脚本会同时镜像到 `~/.zcode/v2/`，并打印生成的 API Key。
 - 代理重启后需重新运行 `node scripts/proxy.cjs --port 8787`；上游限流（429）时会轮换账号，属正常行为。
 

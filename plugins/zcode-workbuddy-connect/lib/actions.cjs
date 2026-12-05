@@ -67,7 +67,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.0', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.1', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -85,7 +85,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.0',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.2.1',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -382,7 +382,17 @@ async function dispatch(action, args = {}) {
         }
       }
       if (!seen.size) throw new Error('未能从任何账号发现免费模型（请先在账号池添加已登录账号）')
-      const models = [...seen.values()]
+      // Do not persist international entries without a genuine international
+      // credential: the injector would drop them anyway, and a stale file would
+      // make the panel claim models that cannot be called.
+      const hasGlobal = (() => {
+        try {
+          const resolved = S.resolveCredential('global')
+          if (resolved && resolved.credential) return true
+        } catch { /* fall through to the pool */ }
+        return P.poolAccounts('global').some(a => a && a.accessToken && (!a.domain || S.regionOfDomain(a.domain) === 'global'))
+      })()
+      const models = [...seen.values()].filter(m => hasGlobal || m.region !== 'global')
       S.writeJson(path.join(S.dataDir(), 'free-models.json'), {
         updatedAt: new Date().toISOString(), sources, models,
       })

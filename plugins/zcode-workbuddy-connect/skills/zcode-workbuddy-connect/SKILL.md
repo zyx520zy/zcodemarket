@@ -62,10 +62,10 @@ MCP/插件 API 本身不能注册 provider，但 ZCode 支持「自定义 OpenAI
    - 凭据来自桌面端登录文件，访问令牌在内存里用 WorkBuddy 应用的 at-rest key 解密，不落盘明文。
    - 生成 `~/.zcode/zcode-workbuddy-connect/proxy.json`（含 API Key）并打印 Key。
 2. 启动桥接代理：`node scripts/proxy.cjs --port 8787`（保持运行；可后台常驻）。
-3. 等约 1 秒热加载或在 ZCode 里刷新，模型下拉框出现 `WorkBuddy 免费模型` 下的：`hy4flash-free`、`quick-answer`、`wb-lite`、`wbglobal:deepseek-v4.1-flash`、`wbglobal:hy4flash-free`、`wbglobal:quick-answer`。带 `wbglobal:` 前缀的走国际区，其余走国内区。
+3. 等约 1 秒热加载或在 ZCode 里刷新，模型下拉框出现 `WorkBuddy 免费模型` 下的国内模型：`hy4flash-free`、`quick-answer`、`wb-lite`。只有本机存在**真实的国际凭证**时才会额外注入 `wbglobal:deepseek-v4.1-flash`、`wbglobal:hy4flash-free`、`wbglobal:quick-answer`；只有国内登录时不列国际模型（CN token 会被国际网关拒绝）。
 4. 撤销：`node scripts/inject-provider.cjs --remove`。
 
-免费判据：上游 `/v3/config` 的 `creditMultiplier === 0` 严格相等；代理强制 `stream:true`（上游拒绝非流式，业务码 11101），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。已实测 6 个模型均可正常返回内容（`usage.credit:0`）。
+免费判据：上游 `/v3/config` 的 `creditMultiplier === 0` 严格相等；代理强制 `stream:true`（上游拒绝非流式，业务码 11101），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。
 
 注意：这是通过官方自定义 provider 入口实现，未修改 ZCode 二进制；ZCode 重启后需重新启动代理。桌面凭据可能限流/轮换账号，429 属正常上游行为。
 
@@ -79,7 +79,7 @@ MCP/插件 API 本身不能注册 provider，但 ZCode 支持「自定义 OpenAI
    - 批量：在文本框每行一个令牌（支持 `uid:token`）或粘贴 WorkBuddy 账号 JSON →「批量导入」；
    - 「导入桌面端账号」：把本机 `workbuddy-desktop.info` 里的所有账号一次导入（令牌在内存解密）。
 3. 点「测试全部」确认每个账号可用、查看剩余积分；被限流/耗尽的账号会自动冷却或标记，代理会轮用下一个可用账号（成功后自动清除冷却）。可「重置限流记录」恢复全部。
-4. 切到「免费模型」→「🔄 扫描并导入免费模型」：插件遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型（去重，国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
+4. 切到「免费模型」→「🔄 扫描并导入免费模型」：插件遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型（去重，国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。注入时会再次检查国际凭证：没有真实国际登录时自动跳过 `wbglobal:*`。
 5. 从此在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的任意模型即可，请求经本地代理自动选用可用账号，限流自动切换。
 
 对应工具：`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`。令牌只存本机 vault，绝不回显到对话或日志。
