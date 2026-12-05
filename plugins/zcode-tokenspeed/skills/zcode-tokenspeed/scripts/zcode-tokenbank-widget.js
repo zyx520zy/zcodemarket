@@ -136,7 +136,7 @@
     if (!data || data.error === "logged_out") {
       html =
         '<div class="ztb-head">' + logoSvgSmall("ztb-logo").outerHTML + '<span class="ztb-title">TOKENBANK</span></div>' +
-        '<div class="ztb-err">未登录 TokenBank</div>' +
+        '<div class="ztb-err">TokenBank 未登录或会话已过期</div>' +
         '<div class="ztb-sub"><span>在 ZCode 里运行 /tokenbank 完成配对登录</span></div>';
       panel.innerHTML = html;
       return;

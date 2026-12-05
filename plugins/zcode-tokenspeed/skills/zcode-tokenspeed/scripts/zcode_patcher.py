@@ -1212,6 +1212,7 @@ let u=new URL(BASE+"/api/portal"+route);let mod=u.protocol==="http:"?httpMod:htt
 let req=mod.request(u,{method:method||"GET",headers:Object.assign({Accept:"application/json"},
 token?{Cookie:"tb_portal_session="+token}:{}),timeout:10000},res=>{
 let chunks=[];res.on("data",c=>chunks.push(c));res.on("end",()=>{
+if(res.statusCode===401){reject(new Error("UNAUTHORIZED"));return}
 try{let j=JSON.parse(Buffer.concat(chunks).toString("utf-8"));
 if(j&&typeof j=="object"&&"code"in j&&j.code!==0)reject(new Error(j.message||("portal error "+j.code)));
 else resolve(j&&typeof j=="object"&&"code"in j?j.data:j)}catch(e){reject(new Error("non-JSON response"))}});
@@ -1221,24 +1222,27 @@ async function aggregate(){
 let id=readIdentity();
 if(!id)return{success:false,error:"logged_out"};
 let token=id.sessionToken;
+let authFail=false;
+let guard=f=>f.catch(e=>{if(/UNAUTHORIZED/.test(String(e&&e.message)))authFail=true;return null});
 let[me,ci,wc]=await Promise.all([
-tbFetch("/me",undefined,token).catch(()=>null),
-tbFetch("/checkin/status",undefined,token).catch(()=>null),
-tbFetch("/wordcoin/account",undefined,token).catch(()=>null)]);
+guard(tbFetch("/me",undefined,token)),
+guard(tbFetch("/checkin/status",undefined,token)),
+guard(tbFetch("/wordcoin/account",undefined,token))]);
+if(authFail)return{success:false,error:"logged_out"};
 if(!me||!me.account)return{success:false,error:"me 接口失败"};
 return{success:true,
 balanceUsd:me.account.balance_nano_usd,
-checkedToday:!!(ci&&ci.data&&ci.data.checked_today),
-streak:(ci&&ci.data&&ci.data.streak)||0,
-wcBalance:(wc&&wc.data&&wc.data.balance_nano_wc)||0,
-pnlUsd:(wc&&wc.data&&wc.data.pnl_nano_usd)||0,
-pnlPercent:(wc&&wc.data&&wc.data.pnl_percent_micros)||0,
-price:(wc&&wc.data&&wc.data.price_nano_usd_per_wc)||0,
+checkedToday:!!(ci&&ci.checked_today),
+streak:(ci&&ci.streak)||0,
+wcBalance:(wc&&wc.balance_nano_wc)||0,
+pnlUsd:(wc&&wc.pnl_nano_usd)||0,
+pnlPercent:(wc&&wc.pnl_percent_micros)||0,
+price:(wc&&wc.price_nano_usd_per_wc)||0,
 ts:Date.now()}}
-return async()=>{let now=Date.now();
+return (async()=>{let now=Date.now();
 if(CACHE&&now-CACHE_AT<TTL)return CACHE;
 try{CACHE=await aggregate();CACHE_AT=now}catch(e){CACHE={success:false,error:String(e.message||e)};CACHE_AT=now}
-return CACHE}})();
+return CACHE})();
 }catch(e){return{success:false,error:String(e)}}});
 '''
 
@@ -1261,6 +1265,7 @@ let u=new URL(BASE+"/api/portal/checkin");
 let mod=u.protocol==="http:"?httpMod:httpsMod;
 let req=mod.request(u,{method:"POST",headers:{Accept:"application/json",Cookie:"tb_portal_session="+id.sessionToken},timeout:10000},res=>{
 let chunks=[];res.on("data",c=>chunks.push(c));res.on("end",()=>{
+if(res.statusCode===401){resolve({success:false,error:"logged_out"});return}
 try{let j=JSON.parse(Buffer.concat(chunks).toString("utf-8"));
 if(j&&typeof j=="object"&&"code"in j&&j.code!==0){
 let m=String(j.message||"");resolve({success:false,error:m,alreadyChecked:/already|已签/.test(m)})}

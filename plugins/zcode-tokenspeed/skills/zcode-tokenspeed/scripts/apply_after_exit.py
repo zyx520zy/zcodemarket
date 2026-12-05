@@ -337,6 +337,9 @@ def main() -> int:
 
     res, exe = resolve_install()
     _cleanup_singletons(cur_pid)
+    if "--no-restart" in sys.argv:
+        log(f"处理完成（失败 {failed} 项）；--no-restart：不自动重启 ZCode，请下次手动启动")
+        return 0
     if exe is None:
         log("未找到 ZCode 主程序（Windows: ZCode.exe / macOS: .app 包内 MacOS/ZCode），请手动启动")
         return 1
