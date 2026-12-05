@@ -10,6 +10,13 @@
             "args": ["${ZCODE_PLUGIN_ROOT}/hooks/session-start.cjs"],
             "timeoutMs": 8000,
             "statusMessage": "WorkBuddy: 检查登录状态…"
+          },
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/switch-badge.cjs", "ensure"],
+            "timeoutMs": 4000,
+            "statusMessage": "WorkBuddy: 启动账号快捷切换…"
           }
         ]
       }

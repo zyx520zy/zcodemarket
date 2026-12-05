@@ -204,6 +204,21 @@ const oauthFetch = async (url, opts) => {
     }
   })
 
+  check('state: showSwitch defaults to enabled for the chat-bar account badge', () => {
+    const prevDir = process.env.ZCODE_PLUGIN_DATA
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-showswitch-'))
+    process.env.ZCODE_PLUGIN_DATA = tmp
+    try {
+      assert.strictEqual(S.readState().showSwitch, true)
+      S.writeState({ showSwitch: false })
+      assert.strictEqual(S.readState().showSwitch, false)
+    } finally {
+      if (prevDir === undefined) delete process.env.ZCODE_PLUGIN_DATA
+      else process.env.ZCODE_PLUGIN_DATA = prevDir
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
   console.log(failed ? `\nselftest: ${failed} failed` : '\nselftest: all passed')
   process.exitCode = failed ? 1 : 0
 })()

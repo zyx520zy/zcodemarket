@@ -70,7 +70,16 @@ node scripts/inject-provider.cjs --remove
 4. 「免费模型」标签 →「🔄 扫描并导入免费模型」：遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型去重（国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
 5. 之后在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的模型即可，请求经本地代理自动选用可用账号、限流自动切换，无需再手动管理。
 
-对应工具：`workbuddy_login_start` / `login_poll` / `login_cancel`、`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_activate`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`。
+### 聊天栏快捷切换账号（v0.3.3）
+
+插件会在聊天输入框上方注入一个轻量账号徽标，直接显示当前 WorkBuddy 账号昵称；点击即可在账号池中快速切换，不必打开控制中心。切换在下一次免费模型请求时生效。
+
+- 需要 ZCode 以 `--remote-debugging-port=9222` 启动；否则徽标不会出现，但会话与免费模型不受影响。
+- 默认开启。可在控制中心「行为」区关闭「聊天栏显示账号快捷切换」，或调用 `workbuddy_config_set` 设置 `showSwitch: false`。
+- 徽标使用独立 Shadow DOM 与控制端口 `57322`，与阿里云余额徽标并存不冲突；渲染数据只包含账号 ID、昵称与状态，不含令牌。
+- 也可手动运行 `node scripts/switch-badge.cjs start|ensure|stop|status|inject` 管理该控件，通常由 SessionStart 钩子自动拉起。
+
+对应工具：`workbuddy_login_start` / `login_poll` / `login_cancel`、`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_activate`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`、`workbuddy_config_set`。
 
 ## 安装
 
@@ -138,6 +147,8 @@ plugins/zcode-workbuddy-connect/
 ├── tests/selftest.cjs            # 区域过滤、账单头、积分解析、扫码登录与账号切换回归测试
 ├── scripts/proxy.cjs             # 本地 OpenAI 兼容桥接代理（免费模型注入）
 ├── scripts/inject-provider.cjs   # 自动注入/撤销 ZCode 自定义 provider 配置（含备份）
+├── scripts/switch-badge.cjs      # 聊天栏账号快捷切换控件（CDP 注入 + 本地控制端口 57322）
+├── scripts/switch-badge-renderer.js # 注入聊天栏的 Shadow DOM UI（令牌不进渲染层）
 ├── skills/zcode-workbuddy-connect/SKILL.md
 ├── commands/workbuddy.md
 ├── hooks/hooks.json + hooks/session-start.cjs

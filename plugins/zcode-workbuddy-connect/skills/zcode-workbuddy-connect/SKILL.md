@@ -1,6 +1,6 @@
 ---
 name: zcode-workbuddy-connect
-description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内版/国际版），查询积分、模型倍率、签到、账号池，扫码登录/网页登录添加账号、一键切换当前账号，或通过 WorkBuddy 发起一次对话；也可把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用。当用户提到 WorkBuddy、CodeBuddy、wb-lite、免费模型注入、积分、签到、模型倍率、扫码登录、切换账号或 workbuddy_connect 工具时触发。
+description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内版/国际版），查询积分、模型倍率、签到、账号池，扫码登录/网页登录添加账号、一键切换当前账号（含聊天栏快捷切换徽标），或通过 WorkBuddy 发起一次对话；也可把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用。当用户提到 WorkBuddy、CodeBuddy、wb-lite、免费模型注入、积分、签到、模型倍率、扫码登录、切换账号、聊天栏账号徽标或 workbuddy_connect 工具时触发。
 ---
 
 # WorkBuddy 连接技能
@@ -51,6 +51,15 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 ## 一键切换当前账号
 
 `workbuddy_pool_activate({ region, accountId })` 把指定账号设为该区域的当前账号。账号池排序会把当前账号排到第一位，因此免费模型代理的下一次请求就使用它；面板账号池每行「使用」按钮即调用此工具，当前账号高亮。切换后如下拉框没有新账号的免费模型，再调一次 `workbuddy_free_models_refresh`。
+
+### 聊天栏快捷切换账号（v0.3.3）
+
+插件会在聊天输入框上方注入一个轻量账号徽标，显示当前 WorkBuddy 账号昵称；点击后列出账号池账号，点其中一行即切换（下一次免费模型请求生效）。
+
+- 需要 ZCode 以 `--remote-debugging-port=9222` 启动；缺少 CDP 端口时徽标不会出现，但会话与免费模型不受影响。
+- 默认开启（配置项 `showSwitch`）。可在控制中心「行为」区关闭，或调用 `workbuddy_config_set({ showSwitch: false })`；重新开启设为 `true`。
+- 徽标使用独立 Shadow DOM、localStorage 位置键与控制端口 `57322`，与阿里云余额徽标并存；渲染数据只有账号 ID / 昵称 / 状态，不含令牌，切换由本地控制端调用 `pool_activate` 完成。
+- 手动管理：`node scripts/switch-badge.cjs start|ensure|stop|status|inject`；通常由 SessionStart 钩子 `ensure` 自动拉起，不必手动运行。
 
 扫码登录流程移植自 DSH `dsh-connect-workbuddy` v5.38.1（`src/oauth.ts`，MIT，Copyright (c) 2026 LaoDing）。
 

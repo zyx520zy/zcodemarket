@@ -105,7 +105,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.2', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.3', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -123,7 +123,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.2',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.3',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -591,7 +591,7 @@ async function dispatch(action, args = {}) {
 
     case 'config_set': {
       const patch = {}
-      for (const key of ['cnBase', 'showCredits', 'autoRefreshMultipliers', 'multiplierRefreshHours', 'imageToolEnabled', 'videoToolEnabled', 'autoStartProxy']) {
+      for (const key of ['cnBase', 'showCredits', 'autoRefreshMultipliers', 'multiplierRefreshHours', 'imageToolEnabled', 'videoToolEnabled', 'autoStartProxy', 'showSwitch']) {
         if (args[key] !== undefined) patch[key] = args[key]
       }
       S.writeState(patch)

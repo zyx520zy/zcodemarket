@@ -166,6 +166,8 @@
       <h2>行为</h2>
       <label class="row"><span>开机自动启动免费模型代理</span><input id="cfgAutoStart" type="checkbox" style="width:auto" checked></label>
       <div class="hint" style="margin:0 0 6px">开启后，打开 ZCode 即可选用免费模型，无需进此页面。</div>
+      <label class="row"><span>聊天栏显示账号快捷切换</span><input id="cfgShowSwitch" type="checkbox" style="width:auto" checked></label>
+      <div class="hint" style="margin:0 0 6px">输入框上方显示当前账号，点击即切换（需 ZCode 以 --remote-debugging-port=9222 启动）。</div>
       <label class="row"><span>展示积分</span><input id="cfgCredits" type="checkbox" style="width:auto"></label>
       <label class="row"><span>自动刷新模型倍率</span><input id="cfgAutoRefresh" type="checkbox" style="width:auto"></label>
       <div class="row"><span>刷新间隔（小时）</span><input id="cfgHours" type="number" min="1" max="24" style="width:80px"></div>
@@ -247,7 +249,7 @@ const app = {
   getHostContext() { return hostCtx },
   async connect() {
     const init = request('ui/initialize', {
-      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.3.2' },
+      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.3.3' },
       appCapabilities: {},
       protocolVersion: '2026-01-26',
     })
@@ -523,6 +525,7 @@ async function loadConfig() {
     const d = await call('workbuddy_config_get')
     const s = (d && d.state) || {}
     if (s.autoStartProxy !== undefined) $('cfgAutoStart').checked = s.autoStartProxy !== false
+    if (s.showSwitch !== undefined) $('cfgShowSwitch').checked = s.showSwitch !== false
     if (s.showCredits !== undefined) $('cfgCredits').checked = s.showCredits !== false
     if (s.autoRefreshMultipliers !== undefined) $('cfgAutoRefresh').checked = s.autoRefreshMultipliers !== false
     if (s.multiplierRefreshHours !== undefined) $('cfgHours').value = s.multiplierRefreshHours
@@ -536,6 +539,7 @@ $('cfgSave').onclick = async () => {
   try {
     await call('workbuddy_config_set', {
       autoStartProxy: $('cfgAutoStart').checked,
+      showSwitch: $('cfgShowSwitch').checked,
       showCredits: $('cfgCredits').checked, autoRefreshMultipliers: $('cfgAutoRefresh').checked,
       multiplierRefreshHours: Number($('cfgHours').value) || 6,
       imageToolEnabled: $('cfgImage').checked, videoToolEnabled: $('cfgVideo').checked,

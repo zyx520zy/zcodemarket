@@ -254,6 +254,8 @@ function readState() {
     // Start the local free-model bridge automatically when ZCode opens a
     // session, so the injected provider works without visiting the panel.
     autoStartProxy: true,
+    // Show the click-to-switch account badge above the chat composer.
+    showSwitch: true,
     pool: { enabled: false, memberAccountIds: [], orderAccountIds: [], autoCheckin: false },
     activeAccounts: { cn: '', global: '' },
     catalog: {}, lastRefresh: {},
