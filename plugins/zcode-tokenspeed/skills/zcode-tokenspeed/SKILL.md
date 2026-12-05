@@ -196,6 +196,15 @@ python "<skill目录>/scripts/doctor.py" --where  # 只查「插件装在哪」+
 > 真正的原因是 ZCode **只在启动时读一次** `app.asar` —— 运行期改写不会影响当前会话，
 > 所以延迟到退出后写入纯粹是为了「让下一次启动读到的就是新内容」，而不是绕开锁定。
 
+> **Windows 上看护必须在 ZCode 的作业之外启动（0.6.24）**：ZCode 4.1.2 桌面版给每个会话运行时
+> 建了一个带 `KILL_ON_JOB_CLOSE`、且不允许断开的作业对象，会话里派生出的所有进程（钩子、工具，
+> 以及钩子拉起的「后台」看护）都会在 ZCode 退出的瞬间被一起结束 —— 表现为 `_apply_after_exit.log`
+> 里「看护启动 N 次，等到退出 0 次」，且没有任何异常。`sync.py` 现在检测到这种作业时改经
+> WMI `Win32_Process.Create` 启动看护（`_job.py`），`_sync.log` 里会有「经 WMI 在 ZCode 作业之外启动
+> （PID …）」，看护自己的日志会写「看护运行在 ZCode 的作业之外」。若看到的是「注意：看护仍在 ZCode
+> 的作业内」，说明 WMI 启动失败退回了老路 —— 完全退出 ZCode 后手动执行
+> `python "<skill目录>/scripts/zcode_patcher.py" --all`。
+
 手动执行同类操作时，直接跑命令即可（ZCode 已退出的前提下）：
 
 ```bash
@@ -861,6 +870,7 @@ Python 侧 `tests/test_patcher.py::TestEnhancePromptScript`
 | 现象 | 处理 |
 |---|---|
 | ★ **要「重启两遍」才生效 / 退出重启后仍不生效** | ★ 写入时机在**退出**不在启动（`启动①补丁→退出时写→自动拉起→启动②生效`）。第一次多半**没退干净**：点 × 只是最小化到托盘，且 ZCode 多进程会残留 `ZCode.exe` → `zcode_running()` 恒真 → 看护一直等（最长 24h）**永不写入**。查 `doctor.py` **第 7.5 节**：`看护启动 N 次 / 等到退出 0 次` 即中。**彻底退出**（托盘右键退出 + 任务管理器确认无残留），或完全退出后手动 `--all`。详见「为什么有时要重启两遍」 |
+| ★ **托盘彻底退出了，看护仍然「等到退出 0 次」**（Windows · ZCode 4.1.2） | ★ 看护自己在 ZCode 退出时被一起结束了：会话派生的进程都在一个不允许断开的作业对象里（见「退出后自动注入」）。升级到 **0.6.24+**，在新会话里发一条消息让 `sync.py` 重新布一个作业外的看护（`_sync.log` 出现「经 WMI 在 ZCode 作业之外启动」），再彻底退出一次。关机同样会结束看护 —— 要的是「退出 ZCode」，不是「关电脑」 |
 | ★ **更新插件 + 退出重启后仍不生效** | ★ 插件市场「更新」只换插件目录，**不重新注入 app.asar**；而 ≤0.6.0 的同步脚本看到 `--check` 输出里的「已打」就判成 `on` → 永远跳过重跑 → 旧片段永远留在 asar 里，**且不报任何错**。判定：`--enhance-prompt --check` 出现「含旧版组件」即是。**0.6.1+ 已自动识别（新 `stale` 态）**；旧版手动 `--all`。详见「插件更新≠补丁更新」 |
 | 报 `Model is unavailable` | ★ 解析没命中界面所选模型。跑 `enhance_doctor.py --model-value "<providerId>/<modelId>"` 看 `how=`；`ref` 之外都要查：① 选中供应商是否只在 `provider_config.json` 里（旧版 handler 读的是 `config.json`，见上文 0.5.10）；② 该供应商是否被 `systemDisabledReason` 禁用 |
 | 按钮跑到消息区 / 看不见 | ★ 挂载点跑出了 composer dock。升级到 **0.5.11+**；确认注入也是新版（`--dry-run`）。诊断看 `window.__zenhanceDiag.reattaches`（>0 = 发生过自愈）与 `hiddenReason` |

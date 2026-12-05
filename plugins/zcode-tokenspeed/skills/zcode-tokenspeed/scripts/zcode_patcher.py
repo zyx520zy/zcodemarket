@@ -1834,10 +1834,74 @@ def _repack_asar_locked(asar: Path, overwrite: dict[str, bytes], remove: set[str
     return asar.stat().st_size
 
 
+#: 重打包的临时文件名：`<包名>.<pid>.tmp`（见 _repack_asar），pid 就是创建它的 patcher 进程
+_TMP_OWNER_RE = re.compile(r"^.+\.(\d{1,10})\.tmp$", re.IGNORECASE)
+
+
+def _pid_is_live_interpreter(pid: int) -> bool:
+    """PID 还活着，而且就是我们这个解释器（python.exe / python3）。查不到一律 False。"""
+    if pid <= 0 or not sys.executable:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        try:
+            comm = subprocess.run(["ps", "-o", "comm=", "-p", str(pid)], capture_output=True,
+                                  text=True, timeout=10, **no_window_kwargs()).stdout.strip()
+        except Exception:
+            return False
+        return os.path.basename(comm).startswith("python")     # python / python3 / python3.12
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                   ctypes.POINTER(wintypes.DWORD)]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        h = k32.OpenProcess(0x1000, False, pid)                # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(1024)
+            if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                return False
+            return os.path.basename(buf.value).lower() == os.path.basename(sys.executable).lower()
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        return False
+
+
+def _tmp_is_in_flight(p: Path) -> bool:
+    """`<包名>.<pid>.tmp` 是不是**还在跑**的那个 patcher 实例的在途临时文件。
+
+    以前清残留时不看 PID 死活一律删，于是「看护正在写、另一个实例（连只读的 --check
+    都算）一启动就把它的临时文件清掉」：写入方最后一步 `os.replace` 报
+    `[WinError 2] 找不到 <包名>.<pid>.tmp`，三项重打包补丁全败，而日志里只看得到
+    「文件被占用或无写入权限」。（ZCode 4.1.2 实测，2026-12-05：会话启动钩子会在
+    看护写入期间再拉起 --check。）
+
+    规则：PID 还活着、而且就是我们这个解释器（防 PID 复用误判）→ 在途，不动。
+    """
+    m = _TMP_OWNER_RE.match(p.name)
+    return bool(m) and _pid_is_live_interpreter(int(m.group(1)))
+
+
 def _cleanup_stale_tmp(folder: Path) -> None:
-    """清理历史遗留的临时文件（早期版本固定用 app.asar.tps-tmp，异常退出会留在安装目录）。"""
+    """清理历史遗留的临时文件（早期版本固定用 app.asar.tps-tmp，异常退出会留在安装目录）。
+
+    `<包名>.<pid>.tmp` 只在创建它的那个 patcher 进程已经不在了的时候才清（见 `_tmp_is_in_flight`）。
+    """
     for pat in ("app.asar*.tps-tmp", "app.asar*.tmp"):
         for f in folder.glob(pat):
+            if _tmp_is_in_flight(f):
+                continue
             try:
                 f.unlink()
                 print(f"    [·] 已清理残留临时文件 {f.name}")
@@ -2302,7 +2366,7 @@ def _auto_prune_stale(asar: Path) -> None:
                     f"{asar.name}.slider.*", f"{asar.name}*.slider-patch.json",
                     f"{asar.name}*.width-patch.json"):
             for p in folder.glob(pat):
-                if p.is_file():
+                if p.is_file() and not _tmp_is_in_flight(p):     # 在途临时文件不动（见 _tmp_is_in_flight）
                     try:
                         p.unlink()
                     except OSError:
@@ -2323,7 +2387,7 @@ def prune_artifacts(asars: list[Path], deep: bool, dry_run: bool = False) -> int
         if not folder.is_dir():
             return
         for pat in patterns:
-            targets.extend(p for p in folder.glob(pat) if p.is_file())
+            targets.extend(p for p in folder.glob(pat) if p.is_file() and not _tmp_is_in_flight(p))
 
     for asar in asars:
         folder = asar.parent
@@ -2522,9 +2586,12 @@ def main() -> int:
     except SystemExit as e:
         print(e)
         return 1
-    # 预先自动清理失效的历史归档与已废弃功能残留文件，防止升级产生冗余大文件
-    for a in asars:
-        _auto_prune_stale(a)
+    # 预先自动清理失效的历史归档与已废弃功能残留文件，防止升级产生冗余大文件。
+    # 只在真正要写盘时做：--check / --dry-run 承诺「只读」，而会话启动钩子会反复调 --check ——
+    # 看护正在写入的那一两分钟里，一次 --check 不该成为动安装目录的理由。
+    if not args.check and not args.dry_run:
+        for a in asars:
+            _auto_prune_stale(a)
 
     version = asar_version(asars[0])
     print(f"=== 客户端版本 {version or '未知'} | 目标 {len(asars)} 处 | 模式：{mode} ===")

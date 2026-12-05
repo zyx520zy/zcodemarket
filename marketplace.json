@@ -510,7 +510,7 @@
     {
       "name": "zcode-tokenspeed",
       "source": "./plugins/zcode-tokenspeed",
-      "version": "0.6.23",
+      "version": "0.6.24",
       "displayName": "TokenSpeed Toolkit",
       "displayName_i18n": {
         "en": "TokenSpeed Toolkit",

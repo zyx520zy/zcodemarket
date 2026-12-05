@@ -59,7 +59,7 @@
 
 | 插件 | 说明 | 版本 | 来源 |
 | --- | --- | --- | --- |
-| TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.23 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
+| TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify（壁纸美化） | 导入壁纸（含 Wallpaper Engine），Material Design 3 动态取色 | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 | Awesome ChatGPT Search（AI 开源仓库检索） | 离线检索 2500+ 精选的 ChatGPT / 大模型开源仓库 | 1.0.0 | [taishi-i/awesome-ChatGPT-repositories](https://github.com/taishi-i/awesome-ChatGPT-repositories) |
 

@@ -21,14 +21,18 @@ from pathlib import Path
 
 try:                                   # 控制台编码/窗口安全网（见 _console.py 的说明）
     from _console import no_window_kwargs
+    import _job                        # 作业对象判定 / 作业外启动 / 重启开关（见 _job.py）
 except ImportError:                    # 被别处 import 时脚本目录可能不在 sys.path
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from _console import no_window_kwargs
+    import _job
 
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "_apply_after_exit.log"
 PID_FILE = HERE / "_watchdog.pid"
 WANT_FILE = HERE / "_watchdog.want"
+#: 看护启动时记下自己「活不活得过 ZCode 退出」；sync.py 据此决定要不要换成作业外的看护。
+MODE_FILE = HERE / "_watchdog.mode"
 POLL_SEC = 3
 MAX_WAIT_SEC = 24 * 3600
 PYTHON = sys.executable or "python"
@@ -234,6 +238,8 @@ def _cleanup_singletons(cur_pid: int) -> None:
     try:
         if PID_FILE.is_file() and PID_FILE.read_text(encoding="utf-8").strip() == str(cur_pid):
             PID_FILE.unlink(missing_ok=True)
+        if MODE_FILE.is_file() and MODE_FILE.read_text(encoding="utf-8").split(" ")[0] == str(cur_pid):
+            MODE_FILE.unlink(missing_ok=True)
         WANT_FILE.unlink(missing_ok=True)
     except Exception:
         pass
@@ -257,6 +263,13 @@ def main() -> int:
         pass
     _save_wants(sys.argv[1:])
 
+    # 记下这个看护活不活得过 ZCode 退出：sync.py 据此决定要不要把它换成作业外的（见 _job.py）
+    outside_job = not _job.dies_with_parent_job()
+    try:
+        MODE_FILE.write_text(f"{cur_pid} {'outside-job' if outside_job else 'in-job'}", encoding="utf-8")
+    except Exception:
+        pass
+
     # 预检：如果明确指定了需求但过滤后无待办任务（如仅 reasoning_config=off），直接退出
     early_tasks = parse_wants(sys.argv[1:])
     if early_tasks is not None and not early_tasks:
@@ -265,14 +278,29 @@ def main() -> int:
         return 0
 
     log(f"看护启动，等待 ZCode 退出 (PID {cur_pid})…")
+    if outside_job:
+        log("看护运行在 ZCode 的作业之外，能等到 ZCode 退出")
+    else:
+        log("注意：看护仍在 ZCode 的作业内 —— ZCode 退出时它会被一起结束，补丁写不进去"
+            "（0.6.24 起 sync.py 会改为经 WMI 在作业外启动）")
+    # 趁 ZCode 还在，记下它主进程的启动开关；写完补丁重启时原样带上（见 _job.capture_launch_switches）
+    launch_switches = _job.capture_launch_switches() if outside_job else []
     waited = 0
-    while zcode_running():
+    while True:
+        while zcode_running():
+            time.sleep(POLL_SEC)
+            waited += POLL_SEC
+            if waited >= MAX_WAIT_SEC:
+                log("等待超时（24h），放弃")
+                _cleanup_singletons(cur_pid)
+                return 1
+        # 再确认一次：tasklist 偶发漏报、或 ZCode 正在「退出 → 马上重开」的瞬间，都会出现
+        # 一次假的「不在了」。多等一轮花不了多少时间，却能避开一次注定失败的写入。
         time.sleep(POLL_SEC)
         waited += POLL_SEC
-        if waited >= MAX_WAIT_SEC:
-            log("等待超时（24h），放弃")
-            _cleanup_singletons(cur_pid)
-            return 1
+        if not zcode_running():
+            break
+        log("ZCode 短暂消失后又出现，继续等待")
 
     raw_tasks = parse_wants(sys.argv[1:])
     if raw_tasks is None:
@@ -314,10 +342,13 @@ def main() -> int:
     if zcode_running():
         log("检测到 ZCode 已再次运行，跳过重启")
         return 0
+    # 带上用户原来的启动开关（如 --remote-debugging-port），并去掉指向旧会话 / Node 模式的环境变量
+    argv = [str(exe), *launch_switches]
+    env = _job.relaunch_env()
     try:
         if os.name == "nt":
-            subprocess.Popen([str(exe)], cwd=str(exe.parent),
-                             creationflags=0x00000008)   # DETACHED_PROCESS——保持上游原样，Windows 行为零变化
+            subprocess.Popen(argv, cwd=str(exe.parent), env=env,
+                             creationflags=0x00000008)   # DETACHED_PROCESS
         elif sys.platform == "darwin" and res is not None and res.parent.parent.suffix == ".app":
             # macOS 经 Launch Services 打开 .app 包。注意 creationflags 是 Windows 专属
             # 参数，POSIX 上传入会直接抛 ValueError，所以必须按平台分流。
@@ -325,7 +356,7 @@ def main() -> int:
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              **no_window_kwargs())
         else:
-            subprocess.Popen([str(exe)], cwd=str(exe.parent), start_new_session=True,
+            subprocess.Popen(argv, cwd=str(exe.parent), env=env, start_new_session=True,
                              **no_window_kwargs())
     except Exception as e:
         log(f"重启 ZCode 失败（请手动启动）: {e}")

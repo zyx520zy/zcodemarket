@@ -51,7 +51,7 @@
     },
     "c80361619/zcode-toolkit": {
       "category": "utilities",
-      "note": "desktop enhancement suite (plugin name zcode-tokenspeed)"
+      "note": "desktop enhancement suite (plugin name zcode-tokenspeed); local patch on top of upstream 0.6.23, published here as 0.6.24: on Windows, ZCode 4.1.2 puts every session-spawned process in a kill-on-close job, so the exit-time watchdog died with the client and the repack-level patches were never written. sync.py now starts the watchdog outside the job through WMI Win32_Process.Create (scripts/_job.py), in-flight app.asar.*.tmp files are no longer pruned, and --check/--dry-run no longer clean the install dir. A re-vendor overwrites this patch: re-apply it, or drop it once upstream carries the fix"
     },
     "sorrowKnight123/zcode-beautify-for-wallpaper-engine": {
       "category": "utilities",

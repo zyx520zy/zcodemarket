@@ -35,9 +35,11 @@ from pathlib import Path
 
 try:                                   # 控制台编码/窗口安全网（见 _console.py 的说明）
     from _console import no_window_kwargs
+    import _job                        # 作业对象判定 / 作业外启动（见 _job.py）
 except ImportError:                    # 被别处 import 时脚本目录可能不在 sys.path
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from _console import no_window_kwargs
+    import _job
 
 HERE = Path(__file__).resolve().parent
 PATCHER = HERE / "zcode_patcher.py"
@@ -56,6 +58,8 @@ STAMP = HERE / "_sync.last"
 MARKER = HERE / "_autoinject.done"
 # 客户端指纹记录：用来检测「ZCode 客户端是否刚升级过」
 CLIENT_FINGERPRINT = HERE / "_client_fingerprint.json"
+# 看护启动时记下自己「活不活得过 ZCode 退出」；这里据此判断要不要把它换成作业外的看护。
+MODE_FILE = HERE / "_watchdog.mode"
 
 # 配置键 -> (zcode_patcher.py 参数, 是否重打包级)
 PATCHES = [
@@ -386,21 +390,69 @@ def start_watchdog(wanted: dict) -> None:
             pid = int(pid_file.read_text(encoding="utf-8").strip())
             from apply_after_exit import is_pid_alive
             if is_pid_alive(pid):
-                log(f"看护进程已在运行中 (PID {pid})，已更新需求清单，无需重复启动")
-                return
+                if _watchdog_escapable(pid):
+                    log(f"看护进程已在运行中 (PID {pid})，已更新需求清单，无需重复启动")
+                    return
+                # 旧看护还留在 ZCode 的作业里：ZCode 一退出它就被一起结束，等于没有看护 → 换掉。
+                # 它此刻只可能在轮询（看护只在 ZCode 退出之后才写入），结束它不会打断任何写入。
+                if _job.terminate(pid):
+                    log(f"旧看护 (PID {pid}) 活不过 ZCode 退出（留在会话的作业内），已结束，改为重新启动")
+                else:
+                    log(f"看护进程已在运行中 (PID {pid})，已更新需求清单（注意：它活不过 ZCode 退出）")
+                    return
         except Exception:
             pass
 
     args = [f"--want={k}={'on' if v else 'off'}" for k, v in wanted.items()]
+    log(f"已启动退出后看护: {' '.join(args)}｜{_spawn_watchdog(args)}")
+
+
+def _watchdog_escapable(pid: int) -> bool:
+    """PID 文件里那个还活着的看护，是不是「能等到 ZCode 退出」的那一种。
+
+    看护启动时把自己活不活得过 ZCode 退出记在 `_watchdog.mode`（见 apply_after_exit.py）。
+    文件缺失、过期，或写着 `in-job`，都按「活不过」处理 —— 0.6.23 及更早的看护不写这个文件，
+    而它们在 ZCode 4.1.2 桌面版上正是会随 ZCode 一起被结束的那一批。
+    """
+    try:
+        return MODE_FILE.read_text(encoding="utf-8").strip() == f"{pid} outside-job"
+    except Exception:
+        return False
+
+
+def _spawn_watchdog(args: list) -> str:
+    """真正把看护起起来；返回一句「怎么启动的」写进日志。
+
+    顺序（理由见 _job.py 的模块说明）：
+      1. 当前进程会随作业句柄关闭被一起结束（ZCode 4.1.2 桌面版的会话运行时就是这样）
+         → 经 WMI 在作业**之外**创建看护；
+      2. 作业会杀进程、但允许断开 → 普通 Popen + CREATE_BREAKAWAY_FROM_JOB；
+      3. 其它（普通终端 / POSIX）→ 一直是这么做的 Popen。
+    第 1 条失败时退回第 3 条，并在日志里写明：这个看护活不过 ZCode 退出。
+    """
+    cmd = [sys.executable, str(WATCHDOG), *args]
     kw = {"cwd": str(HERE), "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-    if os.name == "nt":
-        kw["creationflags"] = DETACHED_PROCESS | CREATE_NO_WINDOW
-    else:
+    if os.name != "nt":
         # POSIX：自成会话组（与 spawn_detached 同一做法），否则看护留在钩子的
         # 进程组里，应用退出/清理时可能被整组信号连带杀掉。
         kw["start_new_session"] = True
-    subprocess.Popen([sys.executable, str(WATCHDOG), *args], **kw)  # no-window-ok: kw 已按平台携带 DETACHED_PROCESS|CREATE_NO_WINDOW（Windows）/ start_new_session（POSIX）
-    log(f"已启动退出后看护: {' '.join(args)}")
+        subprocess.Popen(cmd, **kw)   # no-window-ok: POSIX 分支，不存在控制台窗口问题
+        return "后台进程（POSIX 会话组）"
+    if _job.dies_with_parent_job():
+        pid = _job.create_outside_job(cmd, str(HERE))
+        if pid is not None:
+            return f"经 WMI 在 ZCode 作业之外启动（PID {pid}），能等到 ZCode 退出"
+        log("⚠ 经 WMI 在作业外启动看护失败，退回普通后台进程 —— 它会随 ZCode 退出被一起结束，"
+            f"补丁写不进去。可改为完全退出 ZCode 后手动执行：python \"{PATCHER}\" --all")
+    flags = DETACHED_PROCESS | CREATE_NO_WINDOW
+    if _job.breakaway_allowed():
+        try:
+            subprocess.Popen(cmd, creationflags=flags | _job.CREATE_BREAKAWAY_FROM_JOB, **kw)
+            return "后台进程（已从作业断开）"
+        except OSError:
+            pass                       # 作业其实不许断开（ERROR_ACCESS_DENIED）→ 按普通方式再试
+    subprocess.Popen(cmd, creationflags=flags, **kw)   # no-window-ok: 标志在 creationflags 里
+    return "后台进程"
 
 
 def resolve_wanted() -> tuple[dict, str]:

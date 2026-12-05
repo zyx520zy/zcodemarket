@@ -59,7 +59,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 
 | Plugin | Description | Version | Source |
 | --- | --- | --- | --- |
-| TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.23 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
+| TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify | Wallpaper backgrounds (Wallpaper Engine scenes included) + Material Design 3 dynamic color | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 | Awesome ChatGPT Search | Offline search over 2500+ curated ChatGPT and LLM repositories | 1.0.0 | [taishi-i/awesome-ChatGPT-repositories](https://github.com/taishi-i/awesome-ChatGPT-repositories) |
 

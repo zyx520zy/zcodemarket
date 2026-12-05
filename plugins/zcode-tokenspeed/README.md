@@ -1,7 +1,7 @@
 # zcode-tokenspeed · ZCode 客户端一站式原生增强套件
 
 <p align="left">
-  <a href="https://github.com/c80361619/zcode-toolkit/releases"><img src="https://img.shields.io/badge/version-0.6.23-blue.svg?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/c80361619/zcode-toolkit/releases"><img src="https://img.shields.io/badge/version-0.6.24-blue.svg?style=flat-square" alt="Version"></a>
   <img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/dependencies-0%20(std%20only)-success.svg?style=flat-square" alt="Dependencies">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square" alt="Platform">
@@ -74,6 +74,9 @@ python -c "import pathlib,subprocess,sys; p=next(pathlib.Path.home().glob('.zcod
 # macOS / Linux (任意终端直接运行)
 python3 -c "import pathlib,subprocess,sys; p=next(pathlib.Path.home().glob('.zcode/**/doctor.py'),None); subprocess.run([sys.executable,str(p),'--fix']) if p else print('未找到已安装的 ZCode 插件，请先在客户端内安装')"
 ```
+
+### 现象：退出重启后仍不生效，日志里只有「看护启动」、没有「ZCode 已退出」
+日志在插件目录的 `scripts/_apply_after_exit.log`。若明明已从托盘彻底退出，日志里却始终只有「看护启动，等待 ZCode 退出」，这是 **Windows + ZCode 4.1.2 桌面版**上的已知问题，**0.6.24 已修复**（见下方更新记录）：升级后在新会话里发一条消息，让插件重新布一个能活过 ZCode 退出的看护（`scripts/_sync.log` 里会出现「经 WMI 在 ZCode 作业之外启动」），再彻底退出一次 ZCode 即可。注意：**关机同样会结束看护** —— 请用「托盘右键退出」，不要直接关电脑。
 
 ---
 
@@ -151,6 +154,15 @@ run.cmd                        # Windows
 
 <details>
 <summary><b>📜 历史版本审计与故障排查记录</b></summary>
+
+#### 0.6.24（zcodemarket 本地修复：Windows 上「退出后写入」一次也没发生过）
+> 本版由 zcodemarket 市场在上游 0.6.23 基础上打的本地补丁，补丁内容本身与 0.6.23 相同，只改了看护的启动方式与几处读写卫生。
+- **看护改在 ZCode 的作业之外启动**：ZCode 4.1.2 桌面版给每个会话运行时建了一个带 `KILL_ON_JOB_CLOSE` 且不允许断开的作业对象，会话里派生出的所有进程 —— 包括本插件那个「后台」看护 —— 都会在 ZCode 退出的瞬间被一起结束，日志里只留下「看护启动，等待 ZCode 退出」，连一行异常都没有。现在 `sync.py` 检测到这种作业时改经 WMI `Win32_Process.Create` 启动看护（由 `WmiPrvSE.exe` 创建，不在作业里，不弹窗口）；WMI 不可用时退回原方式并在日志里写明。已知活不过 ZCode 退出的旧看护会被替换掉。
+- **在途临时文件不再被误删**：清理逻辑以前见到 `app.asar.*.tmp` 就删，会把另一个补丁进程正在写的文件删掉（表现为 `[WinError 2]`）。现在以存活 Python 进程 PID 命名的临时文件视为在途、跳过。
+- **`--check` / `--dry-run` 真正只读**：这两个模式不再顺带清理安装目录。
+- **重启 ZCode 时带上原来的启动开关**（如 `--remote-debugging-port`），并去掉 `ELECTRON_RUN_AS_NODE`、`NODE_OPTIONS` 与指向旧会话的变量；判定「已退出」时多确认一轮，避开「退出后马上重开」的瞬间。
+- **跑测试不再拉起真看护**：上游的 `test_auto_fix_enables_plugin` 走的是真的 `doctor.auto_fix()`，其中的 `sync.start_watchdog` 没被桩掉，每跑一遍测试套件就真的多一个后台看护（以前它在作业里随会话被结束，没人发现；看护改到作业外之后就会活到 ZCode 退出）。现在该用例补了桩，`tests/test_patcher.py` 另有模块级兜底闸，漏桩会直接让测试报错。
+- 仅 Windows 的看护启动路径有变化。ZCode 4.1.2 上重打包补丁通过了完整性校验，界面渲染尚未实测。
 
 #### 0.6.16（解决思考档位关闭导致退出无限重启死循环，Issue #5）
 - **语义修正为“不托管”**：3.14+ 思考档位配置目标为客户端自带的 `provider_config.json`；当开关关闭时语义明确为“停止托管与同步”，插件不再主动写入，且绝不主动还原该文件，彻底切断“退出还原 → 客户端重启写回 → 再次检测冲突 → 再次看护还原”的无限死循环；

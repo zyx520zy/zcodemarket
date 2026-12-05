@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -38,6 +39,39 @@ for _cand in (_HERE.parent / "scripts",
         sys.path.insert(0, str(_cand))
         break
 import zcode_patcher as zp          # noqa: E402
+
+
+# ------------------------------------------------------------------ 模块级兜底闸
+
+_WATCHDOG_LEAKS: list = []
+
+
+def setUpModule() -> None:
+    """任何用例漏了桩，也绝不能真的拉起退出后看护（apply_after_exit.py）。
+
+    0.6.24 的教训：`test_auto_fix_enables_plugin` 走的是真的 `doctor.auto_fix()`，里面
+    `sync.start_watchdog(wanted)` 没被桩掉 —— 于是每跑一遍测试，机器上就多一个真看护。
+    以前它还在 ZCode 的作业里、随会话一起被结束，没人发现；看护改到作业外启动之后，
+    它就真的会活到 ZCode 退出、把补丁写进客户端。
+    """
+    import sync
+    real = sync.start_watchdog
+
+    def _sentinel(wanted):
+        frame = next((f for f in reversed(traceback.extract_stack()[:-1]) if f.filename == __file__), None)
+        where = f"{os.path.basename(frame.filename)}:{frame.lineno} {frame.name}" if frame else "<未知位置>"
+        _WATCHDOG_LEAKS.append(f"{where} 想拉起看护 {dict(wanted)}")
+        raise AssertionError("单元测试不得拉起真看护：请用 patcher_stubbed()，或桩掉 sync.start_watchdog")
+
+    sync.start_watchdog = _sentinel
+    unittest.addModuleCleanup(setattr, sync, "start_watchdog", real)
+
+
+def tearDownModule() -> None:
+    # auto_fix 之类会把异常吞掉再往下走，所以漏桩不能只靠「当场抛」—— 这里再对一次账。
+    leaks, _WATCHDOG_LEAKS[:] = list(_WATCHDOG_LEAKS), []
+    assert not leaks, "有用例不经桩直接调用了 sync.start_watchdog：\n  " + "\n  ".join(leaks)
+
 
 
 # ------------------------------------------------------------------ 测试夹具
@@ -1483,6 +1517,7 @@ class TestDoctor(unittest.TestCase):
     def test_auto_fix_enables_plugin(self):
         """auto_fix 必须能将 disabled 的 enabledPlugins 修复为 true。"""
         import doctor
+        import sync
         with tempfile.TemporaryDirectory() as d:
             cfg_path = Path(d) / "config.json"
             cfg_path.write_text(json.dumps({
@@ -1493,10 +1528,16 @@ class TestDoctor(unittest.TestCase):
             }), encoding="utf-8")
             orig_find = doctor._find_configs
             orig_zp = doctor._load_patcher
+            # ZCode「在运行」时 auto_fix 会调度退出后看护 —— 这两处必须桩掉。
+            # 0.6.24 之前这里没桩：每跑一遍测试都真的拉起一个 apply_after_exit.py。
+            scheduled = []
+            orig_wanted, orig_start = sync.resolve_wanted, sync.start_watchdog
             doctor._find_configs = lambda: [cfg_path]
             mock_zp = unittest.mock.MagicMock()
             mock_zp.zcode_running.return_value = True
             doctor._load_patcher = lambda: mock_zp
+            sync.resolve_wanted = lambda: ({"tps_footer": True}, "测试")
+            sync.start_watchdog = lambda wanted: scheduled.append(dict(wanted))
             try:
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
@@ -1505,9 +1546,12 @@ class TestDoctor(unittest.TestCase):
                 fixed = json.loads(cfg_path.read_text(encoding="utf-8"))
                 self.assertTrue(fixed["plugins"]["enabled"])
                 self.assertTrue(fixed["plugins"]["enabledPlugins"]["zcode-tokenspeed@market"])
+                self.assertEqual(scheduled, [{"tps_footer": True}],
+                                 "ZCode 在运行 → 补丁写不进去，必须转交退出后看护")
             finally:
                 doctor._find_configs = orig_find
                 doctor._load_patcher = orig_zp
+                sync.resolve_wanted, sync.start_watchdog = orig_wanted, orig_start
 
     def test_manifest_version_reads_both_layouts(self):
         import doctor
