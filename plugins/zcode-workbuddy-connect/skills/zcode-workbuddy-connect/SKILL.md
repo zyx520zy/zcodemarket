@@ -1,0 +1,83 @@
+---
+name: zcode-workbuddy-connect
+description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内版/国际版），查询积分、模型倍率、签到、账号池，或通过 WorkBuddy 发起一次对话；也可把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用。当用户提到 WorkBuddy、CodeBuddy、wb-lite、免费模型注入、积分、签到、模型倍率或 workbuddy_connect 工具时触发。
+---
+
+# WorkBuddy 连接技能
+
+本技能把 ZCode 连接到用户自己的 CodeBuddy / WorkBuddy 账号。所有请求都使用用户自己的登录凭证与额度，可能消耗真实积分；执行任何消耗额度的操作前必须确认。
+
+## 何时使用
+
+- 用户询问 WorkBuddy / CodeBuddy 登录状态、剩余积分、模型倍率、签到。
+- 用户要求用 WorkBuddy 额度回答问题或翻译（`/workbuddy`）。
+- 用户要求配置账号池、批量签到或排查连接问题。
+- 用户想打开「WorkBuddy 控制中心」可视化面板。
+
+## 可用 MCP 工具（服务器 `mcp__plugin_zcode-workbuddy-connect_workbuddy`）
+
+| 工具 | 用途 |
+| --- | --- |
+| `workbuddy_status` | 查登录状态与剩余积分；**任何操作前先调用**。 |
+| `workbuddy_doctor` | 诊断凭证来源（不输出令牌）。 |
+| `workbuddy_login` / `workbuddy_logout` | 保存/清除插件私有凭证。 |
+| `workbuddy_models` | 拉取模型目录、倍率与活动。 |
+| `workbuddy_credits` / `workbuddy_checkin` / `workbuddy_checkin_status` | 积分与签到。 |
+| `workbuddy_busy` | 查询模型繁忙程度。 |
+| `workbuddy_chat` | 用自己额度发起一次对话（会消耗积分，先确认）。 |
+| `workbuddy_pool_list` / `pool_add` / `pool_remove` / `pool_set` / `pool_checkin` | 账号池管理（保存令牌到本机 vault，告知风险）。 |
+| `workbuddy_pool_import` / `pool_from_desktop` | 批量导入账号（粘贴令牌或导入桌面端所有账号）。 |
+| `workbuddy_pool_enable` / `pool_test` / `pool_overview` / `pool_reset_runtime` | 启停账号、逐个测试积分、总览、清空限流记录。 |
+| `workbuddy_free_models_refresh` | 扫描所有账号的免费模型并更新 ZCode 下拉框（加新账号后必调）。 |
+| `workbuddy_proxy_status` / `proxy_start` | 查看/启动本地免费模型代理。 |
+| `workbuddy_config_get` / `config_set` | 查看/修改插件配置。 |
+
+参数 `region`：`cn`（国内版 CodeBuddy）或 `global`（国际版 WorkBuddy）。
+
+## 控制中心面板
+
+在会话中通过 UI 表面 `workbuddy-control-center`（资源 `ui://zcode-workbuddy-connect/panel.html`）打开可视化面板。面板以 MCP App 形式运行，可直接调用上述工具，展示双区登录状态、积分、模型目录、账号池与诊断信息。工具结果同时返回模型与面板。
+
+## 凭证来源与隐私
+
+1. 环境变量 `WORKBUDDY_CN_ACCESS_TOKEN` / `WORKBUDDY_GLOBAL_ACCESS_TOKEN`（或用户配置）。
+2. 插件私有存储 `~/.zcode/zcode-workbuddy-connect/auth.<region>.json`（权限 0600）。
+3. 桌面端登录目录只读发现：Windows `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/`，macOS `~/Library/Application Support/...`，Linux XDG 目录；文件 `workbuddy-desktop.info` / `workbuddy-desktop-ai.info`。
+
+**绝不**把令牌写进日志、回答、命令行参数或对话上下文；`workbuddy_doctor` 与 `workbuddy_status` 已做脱敏。
+
+## 常见问题
+
+- **未登录**：先让用户在 CodeBuddy/WorkBuddy 桌面端登录，或用 `workbuddy_login` 保存令牌；随后用 `workbuddy_doctor` 验证来源。
+- **额度耗尽**：上游返回积分不足时停止调用，提示用户购买加量包或切换账号池中的其他账号。
+- **403/401**：凭证过期或被限制；这是非官方接口，零保证，请用户重新登录或手动.refresh。
+## 把 WorkBuddy 免费模型注入 ZCode 模型下拉框（已实现）
+
+MCP/插件 API 本身不能注册 provider，但 ZCode 支持「自定义 OpenAI 兼容 provider」。本插件自带一个本地桥接代理 + 注入脚本，把 WorkBuddy 免费模型暴露为下拉框里可直接选择的模型：
+
+1. 注入（改配置前自动备份）：`node scripts/inject-provider.cjs --port 8787 --region cn`
+   - 写入生效配置根 `D:\Zcode-market\.zcode\v2\provider_config.json` 与 `config.json`，并镜像到 `~/.zcode/v2/`。
+   - 凭据来自桌面端登录文件，访问令牌在内存里用 WorkBuddy 应用的 at-rest key 解密，不落盘明文。
+   - 生成 `~/.zcode/zcode-workbuddy-connect/proxy.json`（含 API Key）并打印 Key。
+2. 启动桥接代理：`node scripts/proxy.cjs --port 8787`（保持运行；可后台常驻）。
+3. 等约 1 秒热加载或在 ZCode 里刷新，模型下拉框出现 `WorkBuddy 免费模型` 下的：`hy4flash-free`、`quick-answer`、`wb-lite`、`wbglobal:deepseek-v4.1-flash`、`wbglobal:hy4flash-free`、`wbglobal:quick-answer`。带 `wbglobal:` 前缀的走国际区，其余走国内区。
+4. 撤销：`node scripts/inject-provider.cjs --remove`。
+
+免费判据：上游 `/v3/config` 的 `creditMultiplier === 0` 严格相等；代理强制 `stream:true`（上游拒绝非流式，业务码 11101），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。已实测 6 个模型均可正常返回内容（`usage.credit:0`）。
+
+注意：这是通过官方自定义 provider 入口实现，未修改 ZCode 二进制；ZCode 重启后需重新启动代理。桌面凭据可能限流/轮换账号，429 属正常上游行为。
+
+## 在面板里自由添加账号并自动导入免费模型（推荐）
+
+「WorkBuddy 控制中心」面板已提供完整入口，无需命令行：
+
+1. 打开面板（UI 表面 `workbuddy-control-center`），切到「账号池」。
+2. 添加账号，任选其一：
+   - 单个：填 `accountId / accessToken / uid / 备注` →「加入账号池」；
+   - 批量：在文本框每行一个令牌（支持 `uid:token`）或粘贴 WorkBuddy 账号 JSON →「批量导入」；
+   - 「导入桌面端账号」：把本机 `workbuddy-desktop.info` 里的所有账号一次导入（令牌在内存解密）。
+3. 点「测试全部」确认每个账号可用、查看剩余积分；被限流/耗尽的账号会自动冷却或标记，代理会轮用下一个可用账号（成功后自动清除冷却）。可「重置限流记录」恢复全部。
+4. 切到「免费模型」→「🔄 扫描并导入免费模型」：插件遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型（去重，国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
+5. 从此在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的任意模型即可，请求经本地代理自动选用可用账号，限流自动切换。
+
+对应工具：`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`。令牌只存本机 vault，绝不回显到对话或日志。

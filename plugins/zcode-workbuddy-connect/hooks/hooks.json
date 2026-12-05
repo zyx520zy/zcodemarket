@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/session-start.cjs"],
+            "timeoutMs": 8000,
+            "statusMessage": "WorkBuddy: 检查登录状态…"
+          }
+        ]
+      }
+    ]
+  }
+}

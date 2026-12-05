@@ -1,0 +1,72 @@
+{
+  "name": "zcode-workbuddy-connect",
+  "version": "0.1.0",
+  "description": "把 ZCode 连接到你自己的 CodeBuddy / WorkBuddy 额度：国内/国际双区账号、模型目录与倍率、剩余积分、每日签到、账号池与诊断。以零依赖 stdio MCP 服务器和可视化控制中心面板实现。",
+  "description_i18n": {
+    "en": "Connect ZCode to your own CodeBuddy / WorkBuddy credits: CN + global accounts, model catalog with multipliers, remaining credits, daily check-in, account pool and diagnostics. Zero-dependency stdio MCP server with an interactive control-center panel.",
+    "zh-CN": "把 ZCode 连接到你自己的 CodeBuddy / WorkBuddy 额度：国内/国际双区账号、模型目录与倍率、剩余积分、每日签到、账号池与诊断。零依赖 stdio MCP 服务器与可视化控制中心面板。"
+  },
+  "author": { "name": "zcodemarket" },
+  "license": "MIT",
+  "repository": "https://github.com/dingminhua/dsh-connect-workbuddy",
+  "category": "productivity",
+  "commands": "./commands",
+  "skills": "./skills",
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": {
+    "workbuddy": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${ZCODE_PLUGIN_ROOT}/mcp/server.cjs"],
+      "cwd": "${ZCODE_PROJECT_DIR}",
+      "env": {
+        "WORKBUDDY_CN_ACCESS_TOKEN": "${user_config.cn_access_token}",
+        "WORKBUDDY_GLOBAL_ACCESS_TOKEN": "${user_config.global_access_token}"
+      }
+    }
+  },
+  "ui": {
+    "surfaces": [
+      {
+        "id": "workbuddy-control-center",
+        "title": { "en": "WorkBuddy Control Center", "zh-CN": "WorkBuddy 控制中心" },
+        "icon": "🔌",
+        "server": "workbuddy",
+        "resourceUri": "ui://zcode-workbuddy-connect/panel.html",
+        "availability": "session"
+      }
+    ]
+  },
+  "userConfig": {
+    "cn_access_token": {
+      "type": "string",
+      "default": "",
+      "title": "国内版访问令牌（可选）",
+      "description": "留空则自动读取桌面端登录凭证或插件私有存储的令牌。也可在控制中心面板内保存。"
+    },
+    "global_access_token": {
+      "type": "string",
+      "default": "",
+      "title": "国际版访问令牌（可选）",
+      "description": "留空则自动读取桌面端登录凭证或插件私有存储的令牌。也可在控制中心面板内保存。"
+    },
+    "showCredits": {
+      "type": "boolean",
+      "default": true,
+      "title": "显示积分",
+      "description": "在控制中心显示剩余积分与加量包。"
+    },
+    "autoRefreshMultipliers": {
+      "type": "boolean",
+      "default": true,
+      "title": "自动刷新倍率",
+      "description": "允许会话开始时自动刷新模型倍率（仍受接口频率限制）。"
+    },
+    "pollIntervalMinutes": {
+      "type": "number",
+      "default": 5,
+      "title": "积分刷新间隔（分钟）",
+      "description": "面板刷新积分的最小间隔，默认 5 分钟。"
+    }
+  }
+}

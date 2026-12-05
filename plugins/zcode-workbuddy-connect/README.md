@@ -1,0 +1,112 @@
+# WorkBuddy Connector for ZCode
+
+> 模仿 [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy)（v5.38.0）的功能设计，为 ZCode 实现的零依赖插件。使用你自己的 CodeBuddy / WorkBuddy 账号与额度。
+
+## 功能对照
+
+| 原插件功能（DSH） | 本插件实现（ZCode） | 入口 |
+| --- | --- | --- |
+| 国内/国际双区登录与凭证发现 | ✅ 环境变量 → 插件私有存储 → 桌面端凭证只读发现 | `workbuddy_status` / `workbuddy_doctor` / `workbuddy_login` |
+| 模型目录、倍率、活动、新模型 | ✅ 拉取 `/v3/config` 并缓存；面板展示倍率/图片/视频能力 | `workbuddy_models` / 面板「模型」 |
+| 剩余积分与加量包 | ✅ 个人/企业两种账单接口，面板展示积分与到期加量包 | `workbuddy_credits` / 面板 |
+| 每日签到、签到状态 | ✅ CN/Global 签到接口 | `workbuddy_checkin` / `workbuddy_checkin_status` |
+| 模型繁忙程度 | ✅ `/v2/chat/busy` | `workbuddy_busy` |
+| 账号池、批量签到 | ✅ 本地 vault + 顺序 + 批量签到 | `workbuddy_pool_*` / 面板「账号池」 |
+| 用自己额度对话（codebuddy_ask） | ✅ 非流式 `/v2/chat/completions` | `workbuddy_chat` / `/workbuddy chat <问题>` |
+| CLI `status` / `doctor` / `logout` | ✅ `scripts/workbuddy.cjs`，输出格式兼容原插件 | 命令行 |
+| 设置页/侧边栏卡片 | ✅ MCP App「WorkBuddy 控制中心」面板（账号、积分、模型、池、诊断、配置） | 会话 UI 表面 `workbuddy-control-center` |
+| 会话开始提示 | ✅ SessionStart hook 输出脱敏登录状态 | 自动 |
+| 技能与斜杠命令 | ✅ `zcode-workbuddy-connect` 技能、`/workbuddy` | 技能/命令 |
+| 原生模型提供者注册、模型下拉框标签、输入栏状态胶囊、详情页注入（DSH slots） | ⚠️ ZCode 没有 DSH 的 `ctx.slots` / `configForms` 扩展点，无法通过插件 API 注入积分胶囊/菜单标签；但已通过**官方自定义 provider 入口 + 本地桥接代理**把 WorkBuddy 免费模型注入模型下拉框（见下） | `scripts/inject-provider.cjs` |
+| **把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用** | ✅ 本地 OpenAI 兼容代理 + 自动配置注入，6 个免费模型已在下拉框可见并实测可用 | `scripts/proxy.cjs` / `scripts/inject-provider.cjs` |
+
+> 诚实说明：ZCode 没有 DSH 的 `ctx.slots` / `configForms` 扩展点，无法把积分胶囊嵌入输入框或在模型菜单里加自定义标签，也不修改 `app.asar`。但借助 ZCode **官方支持的自定义 OpenAI 兼容 provider**，我们用一个本地代理把 WorkBuddy 免费模型接进了模型下拉框，效果等同于原生新增一个「WorkBuddy 免费模型」提供者。
+
+## 把免费模型注入 ZCode 模型下拉框（已验证可用）
+
+MCP/插件 API 本身不能注册 provider，但 ZCode 支持自定义 OpenAI 兼容 provider。本插件内置本地桥接代理 + 注入脚本，把 WorkBuddy 免费模型（`creditMultiplier === 0`）暴露为下拉框里可直接选择的模型：
+
+```bash
+# 1. 注入 provider 配置（改配置前自动备份到 <配置根>/backups/）
+node scripts/inject-provider.cjs --port 8787 --region cn
+
+# 2. 启动桥接代理并保持运行（可后台常驻）
+node scripts/proxy.cjs --port 8787
+
+# 3. 约 1 秒热加载后，模型下拉框出现 "WorkBuddy 免费模型"：
+#    hy4flash-free / quick-answer / wb-lite /
+#    wbglobal:deepseek-v4.1-flash / wbglobal:hy4flash-free / wbglobal:quick-answer
+
+# 撤销注入
+node scripts/inject-provider.cjs --remove
+```
+
+- 带 `wbglobal:` 前缀走国际区，其余走国内区。凭据来自桌面端登录文件，令牌在内存里用 WorkBuddy 应用的 at-rest key 解密，不落盘明文。
+- 代理强制 `stream:true`（上游拒绝非流式），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。已实测 6 个模型正常返回内容（`usage.credit:0`）。
+- 生效配置根由 `~/.zcode/v2/setting.json` 的 `dataBaseDir` 决定（本机为 `D:\Zcode-market\.zcode\v2`），脚本会同时镜像到 `~/.zcode/v2/`，并打印生成的 API Key。
+- 代理重启后需重新运行 `node scripts/proxy.cjs --port 8787`；上游限流（429）时会轮换账号，属正常行为。
+
+### 在面板里自由添加账号 → 自动导入免费模型（推荐）
+
+打开「WorkBuddy 控制中心」面板（UI 表面 `workbuddy-control-center`）：
+
+1. 「账号池」标签：单个添加、批量粘贴令牌（`uid:token`，支持 WorkBuddy 账号 JSON），或「导入桌面端账号」把本机 `workbuddy-desktop.info` 里的所有账号一次导入（令牌在内存解密）。
+2. 「测试全部」逐个验证账号并查看剩余积分；被限流/耗尽的账号自动冷却或标记，代理会**自动轮用下一个可用账号**，成功后清除冷却。可「重置限流记录」恢复。
+3. 「免费模型」标签 →「🔄 扫描并导入免费模型」：遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型去重（国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
+4. 之后在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的模型即可，请求经本地代理自动选用可用账号、限流自动切换，无需再手动管理。
+
+对应工具：`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`。
+
+## 安装
+
+在本仓库根目录：
+
+```bash
+python3 scripts/validate.py
+# 通过 marketplace 安装 zcode-workbuddy-connect，或复制 plugins/zcode-workbuddy-connect 到本地插件目录
+```
+
+在 ZCode 会话中运行 `/workbuddy status`，或打开「WorkBuddy 控制中心」面板。
+
+## 凭证
+
+优先级：
+
+1. `userConfig.cn_access_token` / `global_access_token`（经环境变量 `WORKBUDDY_*_ACCESS_TOKEN` 注入 MCP 进程）。
+2. `~/.zcode/zcode-workbuddy-connect/auth.<region>.json`（`workbuddy_login` 保存，权限 0600）。
+3. 桌面端只读发现：
+   - Windows：`%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\`、`%APPDATA%\CodeBuddyExtension\Data\Public\auth\`
+   - macOS：`~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/`
+   - Linux：`$XDG_CONFIG_HOME`/`$XDG_DATA_HOME`/`~/.config` 下的 `CodeBuddyExtension/Data/Public/auth/`
+   - 文件：`workbuddy-desktop.info`（CN）、`workbuddy-desktop-ai.info`（Global）；兼容 `~/.workbuddy-auth.json` 与 `WORKBUDDY_AUTH_FILE`。
+
+插件**不会**修改桌面端凭证文件。账号池令牌保存在 `~/.zcode/zcode-workbuddy-connect/workbuddy-vault/<region>/accounts.json`，仅在本机使用。
+
+## 风险提示
+
+- 这是非官方接口，端点、字段与可用性随时可能变化；可能受网络区域限制。
+- `workbuddy_chat`、签到、账号池操作使用你自己的账号，可能消耗真实积分或触发风控。
+- 不要把令牌贴进对话或日志；`workbuddy_doctor` / `workbuddy_status` 已脱敏。
+
+## 目录结构
+
+```
+plugins/zcode-workbuddy-connect/
+├── .zcode-plugin/plugin.json     # 清单：MCP server、UI surface、skills/commands/hooks/userConfig
+├── mcp/server.cjs                # stdio MCP：workbuddy_* 工具 + UI 资源
+├── ui/panel.html                 # MCP App 控制中心（账号池 + 免费模型自动导入）
+├── lib/upstream.cjs              # WorkBuddy CN/Global HTTP 契约（零依赖）
+├── lib/store.cjs                 # 凭证/账号池/配置本地存储
+├── lib/pool.cjs                  # 账号池轮用/冷却/耗尽状态管理
+├── lib/actions.cjs               # 统一动作分发（MCP/CLI/hook 共用）
+├── scripts/workbuddy.cjs         # CLI status/doctor/logout/credits/models/checkin
+├── scripts/proxy.cjs             # 本地 OpenAI 兼容桥接代理（免费模型注入）
+├── scripts/inject-provider.cjs   # 自动注入/撤销 ZCode 自定义 provider 配置（含备份）
+├── skills/zcode-workbuddy-connect/SKILL.md
+├── commands/workbuddy.md
+├── hooks/hooks.json + hooks/session-start.cjs
+```
+
+## 许可
+
+MIT。Upstream 服务归 Tencent / CodeBuddy / WorkBuddy 所有；本插件是第三方客户端，非官方产品。

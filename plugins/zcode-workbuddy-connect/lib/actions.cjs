@@ -1,0 +1,426 @@
+'use strict'
+/** Shared action dispatcher for the stdio MCP server and the CLI. */
+const path = require('path')
+const fs = require('fs')
+const { spawn } = require('child_process')
+const U = require('./upstream.cjs')
+const S = require('./store.cjs')
+const P = require('./pool.cjs')
+
+function regionOf(args = {}) { return args.region === 'global' ? 'global' : 'cn' }
+function ok(extra = {}) { return { ok: true, ...extra } }
+
+function credentialFor(region, args = {}) {
+  if (args.accountId) {
+    const accounts = S.readAccounts(region)
+    const a = accounts.find(x => String(x.accountId) === String(args.accountId))
+    if (!a) throw new Error(`pool account not found: ${args.accountId}`)
+    if (!a.accessToken) throw new Error(`pool account ${args.accountId} has no accessToken`)
+    return { credential: a, source: `pool:${args.accountId}`, owned: true }
+  }
+  return S.resolveCredential(region)
+}
+
+function safeCred(r) {
+  if (!r.credential) return { ...r, credential: null }
+  const c = r.credential
+  return {
+    ...r,
+    credential: {
+      uid: c.uid || '', accountId: c.accountId || '', enterpriseId: c.enterpriseId || '',
+      expiresAt: c.expiresAt || 0, hasToken: Boolean(c.accessToken),
+    },
+  }
+}
+
+async function dispatch(action, args = {}) {
+  const region = regionOf(args)
+  const state = S.readState()
+  const cnBase = args.cnBase || state.cnBase || ''
+
+  switch (action) {
+    case 'status': {
+      const regions = {}
+      for (const r of ['cn', 'global']) {
+        const found = S.resolveCredential(r)
+        let credits = null, creditsError = ''
+        if (found.credential) {
+          try { credits = await U.fetchCredits(found.credential, r); credits = { total: credits.total, packages: credits.packages.length, expiringSoon: credits.expiringSoon } }
+          catch (e) { creditsError = e.message || String(e) }
+        }
+        regions[r] = {
+          signedIn: Boolean(found.credential),
+          source: found.source,
+          accountName: found.credential?.nickname || found.credential?.uid || '',
+          remainingCredits: credits?.total,
+          creditsError,
+        }
+      }
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.1.0', dataDir: S.dataDir(), regions, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+    }
+
+    case 'doctor': {
+      const discovered = {}
+      for (const r of ['cn', 'global']) {
+        const found = S.resolveCredential(r)
+        discovered[r] = safeCred(found)
+      }
+      const hints = []
+      if (!discovered.cn.credential && !discovered.global.credential) hints.push('未发现 WorkBuddy 登录凭证：请先在 CodeBuddy/WorkBuddy 桌面端登录，或用 workbuddy_login 保存令牌。')
+      return ok({
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.1.0',
+        node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
+        discoveryDirs: S.discoveryDirs(), regions: discovered,
+        billingBases: U.BASES, hints,
+      })
+    }
+
+    case 'login': {
+      const token = String(args.accessToken || '').trim()
+      if (!token) throw new Error('accessToken required')
+      const patch = {
+        accessToken: token,
+        refreshToken: String(args.refreshToken || ''),
+        uid: String(args.uid || ''),
+        enterpriseId: String(args.enterpriseId || ''),
+        accountId: String(args.accountId || args.uid || ''),
+        nickname: String(args.nickname || ''),
+      }
+      S.saveCredential(region, patch)
+      return ok({ region, saved: true, path: S.authPath(region) })
+    }
+
+    case 'logout': {
+      S.clearCredential(region)
+      return ok({ region, loggedOut: true })
+    }
+
+    case 'models': {
+      const found = credentialFor(region, args)
+      if (!found.credential) throw new Error(`${region}: not signed in`)
+      const result = await U.fetchCatalog(found.credential, region, { cnBase, identity: args.identity || 'product' })
+      const stateModels = state.catalog?.[region] || {}
+      const enabled = new Set(stateModels.enabledModelIds || [])
+      const image = new Set(stateModels.imageModelIds || [])
+      const off = new Set(stateModels.offModelIds || [])
+      const models = result.models.map(m => ({ ...m, enabled: enabled.size ? enabled.has(m.id) : m.multiplier === 0, image: image.has(m.id), off: off.has(m.id) }))
+      S.writeState({ catalog: { ...state.catalog, [region]: { lastCatalog: models, updatedAt: Date.now() } } })
+      return ok({ region, count: models.length, promotions: result.promotions, models: models.map(({ raw, ...m }) => m) })
+    }
+
+    case 'models_refresh': return dispatch('models', { ...args, force: true })
+
+    case 'credits': {
+      const found = credentialFor(region, args)
+      if (!found.credential) throw new Error(`${region}: not signed in`)
+      const credits = await U.fetchCredits(found.credential, region)
+      S.writeState({ lastRefresh: { ...state.lastRefresh, [`credits.${region}`]: Date.now() } })
+      return ok(credits)
+    }
+
+    case 'checkin_status': {
+      const found = credentialFor(region, args)
+      if (!found.credential) throw new Error(`${region}: not signed in`)
+      return ok({ region, status: await U.fetchCheckinStatus(found.credential, region) })
+    }
+
+    case 'checkin': {
+      const found = credentialFor(region, args)
+      if (!found.credential) throw new Error(`${region}: not signed in`)
+      return ok({ region, result: await U.dailyCheckin(found.credential, region) })
+    }
+
+    case 'busy': {
+      const found = credentialFor(region, args)
+      if (!found.credential) throw new Error(`${region}: not signed in`)
+      return ok({ region, model: args.model || 'wb-lite', busy: await U.fetchBusy(found.credential, region, args.model || 'wb-lite') })
+    }
+
+    case 'chat': {
+      const found = credentialFor(region, args)
+      if (!found.credential) throw new Error(`${region}: not signed in`)
+      const prompt = String(args.prompt || '').trim()
+      if (!prompt) throw new Error('prompt required')
+      const result = await U.chat(found.credential, region, {
+        model: args.model || state.chatModel?.[region] || 'wb-lite',
+        messages: [{ role: 'user', content: prompt }],
+        maxTokens: Number(args.maxTokens) || 1024,
+        effort: args.effort, baseUrl: cnBase,
+      })
+      return ok({ region, ...result })
+    }
+
+    case 'pool_list': return ok({ region, accounts: S.poolOrder(region), preferences: state.pool || {} })
+
+    case 'pool_add': {
+      const accountId = String(args.accountId || '').trim()
+      if (!accountId) throw new Error('accountId required')
+      const accessToken = String(args.accessToken || '').trim()
+      if (!accessToken) throw new Error('accessToken required')
+      S.upsertAccount(region, {
+        accountId, accessToken, refreshToken: args.refreshToken || '',
+        uid: args.uid || accountId, enterpriseId: args.enterpriseId || '',
+        nickname: args.nickname || '', enabled: true,
+      })
+      const pool = { ...(state.pool || {}), enabled: true }
+      const ids = pool.memberAccountIds || []
+      if (!ids.includes(accountId)) ids.push(accountId)
+      pool.memberAccountIds = ids
+      S.writeState({ pool })
+      return ok({ region, added: accountId, count: ids.length })
+    }
+
+    case 'pool_remove': {
+      S.removeAccount(region, args.accountId)
+      const pool = { ...(state.pool || {}) }
+      pool.memberAccountIds = (pool.memberAccountIds || []).filter(id => String(id) !== String(args.accountId))
+      S.writeState({ pool })
+      return ok({ region, removed: args.accountId })
+    }
+
+    case 'pool_set': {
+      const pool = { ...(state.pool || {}) }
+      for (const key of ['enabled', 'autoCheckin', 'probeInputTokens', 'targetModelId']) {
+        if (args[key] !== undefined) pool[key] = args[key]
+      }
+      if (args.orderAccountIds) pool.orderAccountIds = String(args.orderAccountIds).split(',').map(s => s.trim()).filter(Boolean)
+      S.writeState({ pool })
+      return ok({ region, pool })
+    }
+
+    case 'pool_checkin': {
+      const accounts = S.poolOrder(region).filter(a => a.enabled !== false)
+      const results = []
+      for (const a of accounts) {
+        try { results.push({ accountId: a.accountId, ok: true, result: await U.dailyCheckin(a, region) }) }
+        catch (e) { results.push({ accountId: a.accountId, ok: false, error: e.message || String(e) }) }
+      }
+      return ok({ region, results })
+    }
+
+    case 'pool_import': {
+      // Bulk-add accounts from pasted text. Accepts: a JSON array of account
+      // objects, a desktop workbuddy-desktop.info dump, or plain tokens (one
+      // per line). Tokens may be bare or prefixed with "uid:token".
+      const raw = String(args.text || args.accounts || '').trim()
+      if (!raw) throw new Error('text required (paste tokens or account JSON)')
+      let records = []
+      try {
+        const parsed = JSON.parse(raw)
+        const arr = Array.isArray(parsed) ? parsed
+          : Array.isArray(parsed.allAccounts) ? parsed.allAccounts
+          : Array.isArray(parsed.accounts) ? parsed.accounts
+          : Array.isArray(parsed.Data) ? parsed.Data
+          : [parsed]
+        for (const item of arr) {
+          if (!item || typeof item !== 'object') continue
+          const token = S.decryptValue(item.accessToken ?? item.access_token ?? item.token)
+          if (!token) continue
+          records.push({
+            accountId: String(item.accountId || item.uid || item.user_id || '').trim(),
+            accessToken: token,
+            refreshToken: S.decryptValue(item.refreshToken || ''),
+            uid: S.decryptValue(item.uid || item.userId || ''),
+            enterpriseId: item.enterpriseId || '',
+            nickname: S.decryptValue(item.nickname || ''),
+          })
+        }
+      } catch {
+        // Plain text: one token per line, optionally "uid:token" or "nick,token".
+        for (const line of raw.split(/\r?\n/)) {
+          const t = line.trim()
+          if (!t) continue
+          let uid = '', nick = '', token = t
+          const m = t.match(/^([^:,\s]+)[:](.+)$/)
+          if (m) { uid = m[1]; token = m[2].trim() }
+          if (!token) continue
+          records.push({ accountId: uid || '', accessToken: token, uid, nickname: nick })
+        }
+      }
+      const added = []
+      for (const rec of records) {
+        if (!rec.accessToken) continue
+        const id = rec.accountId || rec.uid || S.fingerprint() + '-' + added.length + '-' + rec.accessToken.slice(-8)
+        rec.accountId = id
+        S.upsertAccount(region, { ...rec, enabled: true })
+        added.push(id)
+      }
+      if (!added.length) throw new Error('未从粘贴内容中解析出任何账号（需要 accessToken）')
+      const pool = { ...(state.pool || {}), enabled: true }
+      const ids = pool.memberAccountIds || []
+      for (const id of added) if (!ids.includes(id)) ids.push(id)
+      pool.memberAccountIds = ids
+      S.writeState({ pool })
+      return ok({ region, added: added.length, accountIds: added, total: ids.length })
+    }
+
+    case 'pool_from_desktop': {
+      // Import every account embedded in the local WorkBuddy desktop file.
+      const found = S.readDesktopAuth(region)
+      if (!found.source) throw new Error('未找到桌面端凭证文件')
+      let raw
+      try { raw = JSON.parse(fs.readFileSync(found.source, 'utf8')) } catch { throw new Error('无法读取桌面端凭证文件') }
+      const all = Array.isArray(raw.allAccounts) ? raw.allAccounts
+        : Array.isArray(raw.accounts) ? raw.accounts
+        : [raw]
+      const added = []
+      for (const item of all) {
+        if (!item || typeof item !== 'object') continue
+        const token = S.decryptValue(item.accessToken ?? item.access_token ?? item.token)
+        if (!token) continue
+        const id = String(item.accountId || item.uid || item.user_id || S.fingerprint() + '-' + added.length).trim()
+        S.upsertAccount(region, {
+          accountId: id, accessToken: token,
+          refreshToken: S.decryptValue(item.refreshToken || ''),
+          uid: S.decryptValue(item.uid || item.userId || ''),
+          enterpriseId: item.enterpriseId || '',
+          nickname: S.decryptValue(item.nickname || ''), enabled: true,
+        })
+        added.push(id)
+      }
+      if (!added.length) throw new Error('桌面端文件中没有可导入的账号')
+      const pool = { ...(state.pool || {}), enabled: true }
+      const ids = pool.memberAccountIds || []
+      for (const id of added) if (!ids.includes(id)) ids.push(id)
+      pool.memberAccountIds = ids
+      S.writeState({ pool })
+      return ok({ region, source: found.source, added: added.length, accountIds: added })
+    }
+
+    case 'pool_enable': {
+      const accounts = S.readAccounts(region)
+      const a = accounts.find(x => String(x.accountId) === String(args.accountId))
+      if (!a) throw new Error(`pool account not found: ${args.accountId}`)
+      a.enabled = args.enabled !== false
+      a.updatedAt = Date.now()
+      S.saveAccounts(region, accounts)
+      return ok({ region, accountId: a.accountId, enabled: a.enabled })
+    }
+
+    case 'pool_reset_runtime': P.resetRuntime(); return ok({ reset: true })
+
+    case 'pool_test': {
+      const accounts = P.poolAccounts(region)
+      const results = []
+      for (const a of accounts) {
+        const id = String(a.accountId)
+        try {
+          const cred = S.normalizeCred(a, region) || a
+          const credits = await U.fetchCredits(cred, region)
+          results.push({ accountId: id, nickname: a.nickname || '', ok: true, remaining: credits.total, packages: credits.packages.length })
+          P.clearRuntime(id)
+        } catch (e) {
+          results.push({ accountId: id, nickname: a.nickname || '', ok: false, error: String(e.message || e).slice(0, 200) })
+        }
+      }
+      return ok({ region, tested: results.length, results })
+    }
+
+    case 'pool_overview': return ok({
+      cn: P.poolSummary('cn'), global: P.poolSummary('global'),
+      runtime: P.readRuntime(), pool: state.pool || {},
+    })
+
+    case 'free_models_refresh': {
+      // Walk all pool accounts + desktop credentials, discover every model
+      // whose credit multiplier is exactly 0, and write them to free-models.json.
+      // Then re-run the injector so the ZCode dropdown reflects the new list.
+      const seen = new Map()
+      const sources = []
+      for (const r of ['cn', 'global']) {
+        const creds = []
+        for (const a of P.poolAccounts(r)) {
+          const c = S.normalizeCred(a, r) || a
+          if (c && c.accessToken) creds.push({ cred: c, tag: `pool:${a.accountId}` })
+        }
+        const base = S.resolveCredential(r)
+        if (base.credential && base.credential.accessToken) creds.push({ cred: base.credential, tag: `desktop:${r}` })
+        for (const { cred, tag } of creds.slice(0, 4)) {
+          try {
+            const cat = await U.fetchCatalog(cred, r, { identity: 'product' })
+            sources.push({ tag, region: r, count: cat.models.length })
+            for (const m of cat.models) {
+              if (m.multiplier !== 0 || m.image || m.video) continue
+              const id = r === 'cn' ? m.id : `wbglobal:${m.id}`
+              if (!seen.has(id)) seen.set(id, {
+                id, label: `${m.name || m.id} (免费${r === 'global' ? '·国际' : ''})`, region: r,
+                context: Number(m.contextWindow) || 200000,
+              })
+            }
+          } catch (e) { sources.push({ tag, region: r, error: String(e.message || e).slice(0, 120) }) }
+        }
+      }
+      if (!seen.size) throw new Error('未能从任何账号发现免费模型（请先在账号池添加已登录账号）')
+      const models = [...seen.values()]
+      S.writeJson(path.join(S.dataDir(), 'free-models.json'), {
+        updatedAt: new Date().toISOString(), sources, models,
+      })
+      // Re-run the injector with the discovered list to refresh the dropdown.
+      let injected = null
+      try {
+        const { execFileSync } = require('child_process')
+        const script = path.join(__dirname, '..', 'scripts', 'inject-provider.cjs')
+        const out = execFileSync(process.execPath, [script], {
+          cwd: path.join(__dirname, '..'), timeout: 30000, encoding: 'utf8',
+          env: { ...process.env }, stdio: ['ignore', 'pipe', 'pipe'],
+        })
+        injected = { ok: true, tail: out.trim().split('\n').slice(-3).join(' | ') }
+      } catch (e) { injected = { ok: false, error: String(e.message || e).slice(0, 200) } }
+      return ok({ discovered: models.length, sources, models, injected, note: 'ZCode 热重载约 1 秒后，模型下拉框即出现新增的免费模型；无需重启。' })
+    }
+
+    case 'proxy_status': {
+      const cfg = S.readJson(path.join(S.dataDir(), 'proxy.json'), {}) || {}
+      let health = null
+      try {
+        const port = Number(process.env.PROXY_PORT || cfg.port || 8787)
+        const controller = new AbortController()
+        const t = setTimeout(() => controller.abort(), 2000)
+        const r = await fetch(`http://127.0.0.1:${port}/healthz`, { headers: { Authorization: `Bearer ${cfg.apiKey || ''}` }, signal: controller.signal })
+        clearTimeout(t)
+        health = await r.json()
+      } catch (e) { health = { ok: false, error: String(e.message || e) } }
+      return ok({ baseUrl: cfg.baseURL || `http://127.0.0.1:${cfg.port || 8787}/v1`, apiKey: cfg.apiKey || '', freeModels: cfg.freeModels || [], health })
+    }
+
+    case 'proxy_start': {
+      const cfg = S.readJson(path.join(S.dataDir(), 'proxy.json'), {}) || {}
+      const port = Number(args.port || process.env.PROXY_PORT || cfg.port || 8787)
+      const script = path.join(__dirname, '..', 'scripts', 'proxy.cjs')
+      const log = path.join(S.dataDir(), 'proxy.log')
+      const errlog = path.join(S.dataDir(), 'proxy.err.log')
+      const out = fs.openSync(log, 'a'), err = fs.openSync(errlog, 'a')
+      const child = spawn(process.execPath, [script, '--port', String(port)], {
+        cwd: path.join(__dirname, '..'), detached: true, stdio: ['ignore', out, err],
+        env: { ...process.env }, windowsHide: true,
+      })
+      child.unref()
+      return ok({ started: true, pid: child.pid, port, log, errlog })
+    }
+
+    case 'config_get': {
+      const { accessToken, refreshToken, ...safe } = state
+      return ok({ state: safe, region, dataDir: S.dataDir() })
+    }
+
+    case 'config_set': {
+      const patch = {}
+      for (const key of ['cnBase', 'showCredits', 'autoRefreshMultipliers', 'multiplierRefreshHours', 'imageToolEnabled', 'videoToolEnabled']) {
+        if (args[key] !== undefined) patch[key] = args[key]
+      }
+      S.writeState(patch)
+      return ok({ region, updated: Object.keys(patch) })
+    }
+
+    case 'catalog_cache': return ok({ region, catalog: state.catalog?.[region] || null })
+
+    case 'reset': {
+      for (const r of ['cn', 'global']) S.clearCredential(r)
+      return ok({ reset: true })
+    }
+
+    default: throw new Error(`unknown action: ${action}`)
+  }
+}
+
+module.exports = { dispatch, regionOf, credentialFor, safeCred }

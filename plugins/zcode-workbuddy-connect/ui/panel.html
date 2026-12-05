@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorkBuddy 控制中心</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f7f8fa; --card:#fff; --fg:#1f2329; --muted:#646a73; --line:#e5e6eb; --accent:#165dff; --ok:#00b42a; --warn:#ff7d00; --err:#f53f3f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#232326; --fg:#e5e6eb; --muted:#8f959e; --line:#3a3a3d; } }
+  [data-theme="dark"] { --bg:#17171a; --card:#232326; --fg:#e5e6eb; --muted:#8f959e; --line:#3a3a3d; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:14px; background:var(--bg); color:var(--fg); font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; display:flex; align-items:center; gap:8px; }
+  h2 { font-size:13px; margin:0 0 8px; }
+  .logo { width:22px; height:22px; border-radius:6px; background:linear-gradient(135deg,#165dff,#7b61ff); color:#fff; display:grid; place-items:center; font-size:11px; font-weight:700; }
+  .sub { color:var(--muted); font-size:11px; margin-bottom:10px; }
+  .tabs { display:flex; gap:4px; margin-bottom:10px; border-bottom:1px solid var(--line); }
+  .tab { padding:6px 12px; cursor:pointer; border:0; background:transparent; color:var(--muted); border-bottom:2px solid transparent; font-size:12px; }
+  .tab.active { color:var(--accent); border-color:var(--accent); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:10px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0; }
+  .row > span:first-child { color:var(--muted); }
+  .badge { display:inline-block; padding:1px 7px; border-radius:10px; background:rgba(0,180,42,.12); color:var(--ok); font-size:11px; }
+  .badge.off { background:rgba(245,63,63,.12); color:var(--err); }
+  .badge.warn { background:rgba(255,125,0,.12); color:var(--warn); }
+  button { border:1px solid var(--line); background:var(--card); color:var(--fg); border-radius:6px; padding:5px 10px; cursor:pointer; font-size:12px; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.primary:hover { color:#fff; opacity:.9; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  input, select, textarea { border:1px solid var(--line); background:var(--card); color:var(--fg); border-radius:6px; padding:5px 8px; font-size:12px; width:100%; }
+  textarea { resize:vertical; font-family:inherit; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .hint { color:var(--muted); font-size:11px; }
+  .list { max-height:260px; overflow:auto; border:1px solid var(--line); border-radius:6px; }
+  .item { display:flex; justify-content:space-between; gap:8px; padding:6px 8px; border-bottom:1px solid var(--line); }
+  .item:last-child { border-bottom:0; }
+  .item small { color:var(--muted); }
+  #msg { min-height:18px; font-size:12px; color:var(--muted); }
+  .inline { display:flex; gap:6px; align-items:center; }
+  code { font-size:11px; word-break:break-all; }
+</style>
+</head>
+<body>
+  <h1><span class="logo">WB</span> WorkBuddy 控制中心</h1>
+  <div class="sub">连接你自己的 CodeBuddy / WorkBuddy 额度 · 账号 · 模型 · 积分 · 账号池</div>
+  <div id="msg">正在连接 ZCode 面板…</div>
+  <div class="tabs">
+    <button class="tab active" data-tab="account">账号与积分</button>
+    <button class="tab" data-tab="free">免费模型</button>
+    <button class="tab" data-tab="pool">账号池</button>
+    <button class="tab" data-tab="models">模型目录</button>
+    <button class="tab" data-tab="settings">设置</button>
+  </div>
+
+  <section data-view="account">
+    <div class="card">
+      <h2>登录状态</h2>
+      <div id="accounts"><div class="hint">加载中…</div></div>
+      <div class="grid" style="margin-top:8px">
+        <div class="inline"><select id="loginRegion"><option value="cn">国内版</option><option value="global">国际版</option></select><input id="loginToken" type="password" placeholder="accessToken"></div>
+        <div class="inline"><input id="loginUid" placeholder="uid（可选）"><button id="loginBtn" class="primary">保存令牌</button></div>
+      </div>
+      <div class="hint" style="margin-top:6px">令牌只写入插件私有目录 <code>~/.zcode/zcode-workbuddy-connect/</code>，桌面端登录文件只读不写。</div>
+    </div>
+    <div class="card">
+      <h2>积分与签到</h2>
+      <div class="row"><span>当前查看</span><select id="creditRegion" style="width:120px"><option value="cn">国内版</option><option value="global">国际版</option></select></div>
+      <div class="row"><span>剩余积分</span><strong id="creditTotal">—</strong></div>
+      <div class="row"><span>加量包</span><span id="creditPackages">—</span></div>
+      <div class="inline" style="margin-top:8px">
+        <button id="creditRefresh">刷新积分</button>
+        <button id="checkinStatus">签到状态</button>
+        <button id="checkinBtn" class="primary">每日签到</button>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="free" hidden>
+    <div class="card">
+      <h2>🆓 免费模型注入状态</h2>
+      <div class="row"><span>本地代理</span><span id="proxyStatus">—</span></div>
+      <div class="row"><span>代理地址</span><code id="proxyUrl">—</code></div>
+      <div class="row"><span>API Key</span><code id="proxyKey">—</code></div>
+      <div class="hint" style="margin:6px 0">这个本地代理把 WorkBuddy 的免费模型映射成 OpenAI 格式，ZCode 已在模型下拉框中显示“WorkBuddy 免费模型”。所有账号池里的账号会被自动轮用。</div>
+      <div class="inline" style="margin-top:8px">
+        <button id="proxyOpen">检查代理</button>
+        <button id="proxyStart">启动代理</button>
+        <button id="freeRefresh" class="primary">🔄 扫描并导入免费模型</button>
+      </div>
+      <div id="freeModels" class="hint" style="margin-top:8px">尚未加载</div>
+    </div>
+    <div class="card">
+      <h2>工作原理</h2>
+      <div class="hint">① 在“账号池”添加你的 WorkBuddy 账号 → ② 点上方“扫描并导入免费模型” → ③ 在 ZCode 模型下拉框选择“WorkBuddy 免费模型”下的模型即可。某账号限流时会自动切换到下一个；在“账号池 → 测试全部”可查看每个账号的剩余积分。</div>
+    </div>
+  </section>
+
+  <section data-view="models" hidden>
+    <div class="card">
+      <div class="row"><span>模型目录</span><div class="inline"><select id="modelRegion" style="width:120px"><option value="cn">国内版</option><option value="global">国际版</option></select><button id="modelRefresh">刷新目录</button></div></div>
+      <div class="hint" id="modelMeta">尚未加载</div>
+      <div class="list" id="models"></div>
+    </div>
+  </section>
+
+  <section data-view="pool" hidden>
+    <div class="card">
+      <h2>账号池</h2>
+      <div class="row"><span>区域</span><select id="poolRegion" style="width:120px"><option value="cn">国内版</option><option value="global">国际版</option></select></div>
+      <div class="list" id="poolList"></div>
+      <div class="grid" style="margin-top:8px">
+        <input id="poolAccountId" placeholder="accountId">
+        <input id="poolToken" type="password" placeholder="accessToken">
+        <input id="poolUid" placeholder="uid（可选）">
+        <input id="poolNick" placeholder="备注（可选）">
+      </div>
+      <div class="inline" style="margin-top:8px"><button id="poolAdd" class="primary">加入账号池</button><button id="poolCheckin">批量签到</button><button id="poolTest">测试全部</button><button id="poolImportDesktop">导入桌面端账号</button><button id="poolRefresh">刷新列表</button></div>
+      <div class="grid" style="margin-top:8px">
+        <textarea id="poolBulk" rows="2" placeholder="批量粘贴：每行一个令牌，或 uid:token，或 WorkBuddy 账号 JSON"></textarea>
+      </div>
+      <div class="inline" style="margin-top:6px"><button id="poolBulkAdd">批量导入</button><button id="poolResetRt">重置限流记录</button></div>
+      <div class="hint" style="margin-top:6px">账号池令牌以明文保存在本机 vault 中，仅用于代你调用 WorkBuddy 接口。添加账号后请到“免费模型 → 扫描并导入免费模型”让新账号的免费模型出现在下拉框。</div>
+    </div>
+  </section>
+
+  <section data-view="settings" hidden>
+    <div class="card">
+      <h2>诊断</h2>
+      <div class="row"><span>数据目录</span><code id="diagDir">—</code></div>
+      <div class="row"><span>Node</span><span id="diagNode">—</span></div>
+      <div id="diagRegions" class="hint"></div>
+      <button id="diagBtn" style="margin-top:8px">运行诊断</button>
+    </div>
+    <div class="card">
+      <h2>行为</h2>
+      <label class="row"><span>展示积分</span><input id="cfgCredits" type="checkbox" style="width:auto"></label>
+      <label class="row"><span>自动刷新模型倍率</span><input id="cfgAutoRefresh" type="checkbox" style="width:auto"></label>
+      <div class="row"><span>刷新间隔（小时）</span><input id="cfgHours" type="number" min="1" max="24" style="width:80px"></div>
+      <div class="row"><span>启用图片工具</span><input id="cfgImage" type="checkbox" style="width:auto"></div>
+      <div class="row"><span>启用视频工具</span><input id="cfgVideo" type="checkbox" style="width:auto"></div>
+      <div class="row"><span>国内 API 根地址覆盖</span><input id="cfgBase" placeholder="https://copilot.tencent.com"></div>
+      <button id="cfgSave" class="primary" style="margin-top:8px">保存配置</button>
+    </div>
+  </section>
+
+<script>
+/* ------------------------------------------------------------------
+   极简 MCP Apps 客户端：直接通过 postMessage 与 ZCode 宿主通信。
+   不依赖 ext-apps SDK（避免 540KB 打包与脚本结束标签解析问题）。
+------------------------------------------------------------------ */
+const $ = id => document.getElementById(id)
+const msg = s => { $('msg').textContent = s }
+
+const pending = new Map()
+let nextId = 1
+let hostCtx = null
+const ctxHandlers = []
+const toolResultHandlers = []
+
+function post(method, params, notification) {
+  const payload = { jsonrpc: '2.0', method }
+  if (params !== undefined) payload.params = params
+  if (!notification) payload.id = nextId++
+  try { window.parent.postMessage(payload, '*') } catch (e) { msg('通信失败：' + e.message) }
+  return payload.id
+}
+
+function request(method, params) {
+  return new Promise((resolve, reject) => {
+    const id = post(method, params, false)
+    pending.set(id, { resolve, reject })
+  })
+}
+
+function applyTheme(ctx) {
+  if (!ctx) return
+  if (ctx.theme) document.documentElement.dataset.theme = ctx.theme
+  const styles = ctx.styles || {}
+  const vars = styles.variables || styles.cssVariables || ctx.variables
+  if (vars && typeof vars === 'object') {
+    for (const k of Object.keys(vars)) {
+      if (typeof vars[k] === 'string') document.documentElement.style.setProperty(k, vars[k])
+    }
+  }
+  const font = styles.font || styles.fontFamily || ctx.font
+  if (typeof font === 'string' && font) document.documentElement.style.fontFamily = font
+}
+
+window.addEventListener('message', event => {
+  const data = event.data
+  if (!data || typeof data !== 'object') return
+  // JSON-RPC 响应：按 id 匹配
+  if (data.id !== undefined && (Object.prototype.hasOwnProperty.call(data, 'result') || Object.prototype.hasOwnProperty.call(data, 'error'))) {
+    const p = pending.get(data.id)
+    if (!p) return
+    pending.delete(data.id)
+    if (data.error) p.reject(new Error(data.error.message || JSON.stringify(data.error)))
+    else p.resolve(data.result)
+    return
+  }
+  if (data.method === 'ui/notifications/host-context-changed') {
+    hostCtx = data.params || {}
+    applyTheme(hostCtx)
+    ctxHandlers.forEach(h => { try { h(hostCtx) } catch (_) {} })
+  }
+  if (data.method === 'ui/notifications/tool-result') {
+    toolResultHandlers.forEach(h => { try { h(data.params) } catch (_) {} })
+  }
+})
+
+const app = {
+  onhostcontextchanged(h) { ctxHandlers.push(h) },
+  ontoolresult(h) { toolResultHandlers.push(h) },
+  getHostContext() { return hostCtx },
+  async connect() {
+    const init = request('ui/initialize', {
+      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.1.0' },
+      appCapabilities: {},
+      protocolVersion: '2026-01-26',
+    })
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('面板连接超时，请在 ZCode 中打开')), 10000))
+    const res = await Promise.race([init, timeout])
+    if (res && res.hostContext) hostCtx = res.hostContext
+    applyTheme(hostCtx)
+    post('ui/notifications/initialized', {}, true)
+  },
+  async callServerTool(params) { return request('tools/call', params) },
+}
+
+/* ---------------- 数据渲染与交互 ---------------- */
+function parseResult(result) {
+  if (!result) return null
+  if (result.structuredContent) return result.structuredContent
+  const text = (result.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n')
+  try { return JSON.parse(text) } catch { return { text } }
+}
+
+async function call(name, args = {}) {
+  const result = await app.callServerTool({ name, arguments: args })
+  const data = parseResult(result)
+  if (result.isError) throw new Error(data?.error || JSON.stringify(result.content))
+  return data
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+function renderAccounts(status) {
+  if (!status || !status.regions) { $('accounts').innerHTML = '<div class="hint">无数据</div>'; return }
+  $('accounts').innerHTML = Object.entries(status.regions).map(([region, r]) => `
+    <div class="item"><div><strong>${region === 'cn' ? '国内版 CodeBuddy' : '国际版 WorkBuddy'}</strong><br>
+    <small>${r.signedIn ? (r.accountName || r.source) : '未登录 · ' + (r.source || '未发现桌面凭证')}</small></div>
+    <div class="inline"><span class="badge ${r.signedIn ? '' : 'off'}">${r.signedIn ? '已登录' : '未登录'}</span>
+    <button data-logout="${region}" ${r.signedIn ? '' : 'disabled'}>退出</button></div></div>`).join('')
+  $('accounts').querySelectorAll('[data-logout]').forEach(b => b.onclick = async () => {
+    try { await call('workbuddy_logout', { region: b.dataset.logout }); await loadStatus(); msg('已清除本地凭证') }
+    catch (e) { msg('退出失败：' + e.message) }
+  })
+}
+
+function renderCredits(d) {
+  $('creditTotal').textContent = d && d.total !== undefined ? Number(d.total).toLocaleString() : '—'
+  $('creditPackages').textContent = d && d.packages ? d.packages.map(p => {
+    const n = p.packageName || '加量包'
+    const end = p.endAt ? ' · 至 ' + String(p.endAt).slice(0, 10) : ''
+    return n + ' ' + p.remain + end
+  }).join('；') : '—'
+}
+
+function renderModels(d) {
+  const models = (d && d.models) || []
+  $('modelMeta').textContent = (d && d.region ? d.region + ' · ' : '') + models.length + ' 个模型 · 活动 ' + ((d && d.promotions && d.promotions.length) || 0) + ' 项'
+  $('models').innerHTML = models.map(m => `
+    <div class="item"><div><strong>${escapeHtml(m.name || m.id)}</strong><br><small>${escapeHtml(m.id)} · 上下文 ${escapeHtml(m.contextWindow || '—')}</small></div>
+    <div class="inline"><span class="badge ${m.enabled ? '' : 'off'}">${m.multiplier !== undefined ? m.multiplier + '×' : '倍率未知'}</span>
+    ${m.image ? '<span class="badge warn">图片</span>' : ''}${m.video ? '<span class="badge warn">视频</span>' : ''}</div></div>`).join('') || '<div class="hint">无模型，请点“刷新目录”</div>'
+}
+
+function renderPool(d) {
+  const accounts = (d && d.accounts) || []
+  $('poolList').innerHTML = accounts.map(a => {
+    const rt = (d && d.runtime && d.runtime.exhausted && d.runtime.exhausted[String(a.accountId)])
+    const cool = (d && d.runtime && d.runtime.cooldownUntil && d.runtime.cooldownUntil[String(a.accountId)]) || 0
+    const state = rt ? '<span class="badge off">已耗尽</span>' : cool > Date.now() ? '<span class="badge warn">限流中</span>' : '<span class="badge">可用</span>'
+    return `<div class="item"><div><strong>${escapeHtml(a.nickname || a.accountId)}</strong> ${state}<br><small>${escapeHtml(a.accountId)}${a.uid ? ' · uid ' + escapeHtml(a.uid) : ''}</small></div>
+      <div class="inline"><button data-toggle="${escapeHtml(a.accountId)}" data-enabled="${a.enabled !== false}">${a.enabled !== false ? '停用' : '启用'}</button><button data-remove="${escapeHtml(a.accountId)}">移除</button></div></div>`
+  }).join('') || '<div class="hint">账号池为空</div>'
+  $('poolList').querySelectorAll('[data-remove]').forEach(b => b.onclick = async () => {
+    try { await call('workbuddy_pool_remove', { region: $('poolRegion').value, accountId: b.dataset.remove }); await loadPool(); msg('已移除账号') }
+    catch (e) { msg('移除失败：' + e.message) }
+  })
+  $('poolList').querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => {
+    try { await call('workbuddy_pool_enable', { region: $('poolRegion').value, accountId: b.dataset.toggle, enabled: b.dataset.enabled !== 'true' }); await loadPool(); msg('已更新账号状态') }
+    catch (e) { msg('更新失败：' + e.message) }
+  })
+}
+
+function renderProxy(d) {
+  if (!d) { $('proxyStatus').textContent = '—'; return }
+  const h = d.health || {}
+  $('proxyStatus').innerHTML = h.ok ? '<span class="badge">运行中</span>' : '<span class="badge off">未运行</span>'
+  $('proxyUrl').textContent = d.baseUrl || '—'
+  $('proxyKey').textContent = d.apiKey || '—'
+  $('freeModels').innerHTML = (d.freeModels || []).map(m => `<span class="badge" style="margin:2px">${escapeHtml(m)}</span>`).join('') || '<span class="hint">无免费模型</span>'
+}
+
+async function loadStatus() { renderAccounts(await call('workbuddy_status')) }
+async function loadCredits() { renderCredits(await call('workbuddy_credits', { region: $('creditRegion').value })) }
+async function loadModels() { renderModels(await call('workbuddy_models', { region: $('modelRegion').value })) }
+async function loadPool() {
+  const d = await call('workbuddy_pool_overview')
+  const region = $('poolRegion').value
+  renderPool({ accounts: (d && d[region]) || [], runtime: d && d.runtime, pool: d && d.pool })
+}
+async function loadProxy() { renderProxy(await call('workbuddy_proxy_status')) }
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t))
+  document.querySelectorAll('section[data-view]').forEach(s => { s.hidden = s.dataset.view !== t.dataset.tab })
+})
+
+$('loginBtn').onclick = async () => {
+  try {
+    await call('workbuddy_login', { region: $('loginRegion').value, accessToken: $('loginToken').value.trim(), uid: $('loginUid').value.trim() })
+    $('loginToken').value = ''; await loadStatus(); msg('令牌已保存到插件私有目录')
+  } catch (e) { msg('保存失败：' + e.message) }
+}
+$('creditRefresh').onclick = async () => { try { await loadCredits(); msg('积分已刷新') } catch (e) { msg(e.message) } }
+$('checkinStatus').onclick = async () => { try { const d = await call('workbuddy_checkin_status', { region: $('creditRegion').value }); msg('签到状态：' + JSON.stringify(d && (d.status || d))) } catch (e) { msg(e.message) } }
+$('checkinBtn').onclick = async () => { try { const d = await call('workbuddy_checkin', { region: $('creditRegion').value }); msg('签到完成：' + JSON.stringify(d && (d.result || d))); await loadCredits() } catch (e) { msg(e.message) } }
+for (const id of ['creditRegion', 'modelRegion', 'poolRegion']) $(id).onchange = () => {
+  if (id === 'creditRegion') loadCredits().catch(e => msg(e.message))
+  if (id === 'modelRegion') loadModels().catch(e => msg(e.message))
+  if (id === 'poolRegion') loadPool().catch(e => msg(e.message))
+}
+$('modelRefresh').onclick = async () => { try { await loadModels(); msg('模型目录已刷新') } catch (e) { msg(e.message) } }
+$('poolRefresh').onclick = async () => { try { await loadPool(); msg('账号池已刷新') } catch (e) { msg(e.message) } }
+$('poolAdd').onclick = async () => {
+  try {
+    await call('workbuddy_pool_add', { region: $('poolRegion').value, accountId: $('poolAccountId').value.trim(), accessToken: $('poolToken').value.trim(), uid: $('poolUid').value.trim(), nickname: $('poolNick').value.trim() })
+    $('poolToken').value = ''; await loadPool(); msg('账号已加入池')
+  } catch (e) { msg('加入失败：' + e.message) }
+}
+$('poolCheckin').onclick = async () => { try { const d = await call('workbuddy_pool_checkin', { region: $('poolRegion').value }); msg('批量签到完成：' + JSON.stringify(d && d.results)) } catch (e) { msg(e.message) } }
+$('poolTest').onclick = async () => {
+  try { const d = await call('workbuddy_pool_test', { region: $('poolRegion').value }); msg('测试完成：' + (d.results || []).map(r => `${r.accountId}=${r.ok ? '余' + r.remaining : '失败'}`).join(' · ')); await loadPool() }
+  catch (e) { msg(e.message) }
+}
+$('poolImportDesktop').onclick = async () => { try { const d = await call('workbuddy_pool_from_desktop', { region: $('poolRegion').value }); msg('已从桌面端导入 ' + d.added + ' 个账号'); await loadPool() } catch (e) { msg(e.message) } }
+$('poolBulkAdd').onclick = async () => {
+  try { const d = await call('workbuddy_pool_import', { region: $('poolRegion').value, text: $('poolBulk').value }); $('poolBulk').value = ''; msg('批量导入 ' + d.added + ' 个账号'); await loadPool() }
+  catch (e) { msg(e.message) }
+}
+$('poolResetRt').onclick = async () => { try { await call('workbuddy_pool_reset_runtime'); await loadPool(); msg('已重置限流记录') } catch (e) { msg(e.message) } }
+
+$('proxyOpen').onclick = async () => { try { await loadProxy(); msg('代理状态已刷新') } catch (e) { msg(e.message) } }
+$('proxyStart').onclick = async () => { try { const d = await call('workbuddy_proxy_start'); msg('代理启动中 PID ' + d.pid); setTimeout(async () => { await loadProxy(); }, 1500) } catch (e) { msg(e.message) } }
+$('freeRefresh').onclick = async () => {
+  msg('正在扫描所有账号的免费模型…')
+  try {
+    const d = await call('workbuddy_free_models_refresh')
+    msg(`导入完成：发现 ${d.discovered} 个免费模型 · ${d.injected && d.injected.ok ? '下拉框已更新' : '下拉框更新失败：' + (d.injected && d.injected.error || '?')}`)
+    await loadProxy()
+  } catch (e) { msg(e.message) }
+}
+
+$('diagBtn').onclick = async () => {
+  try {
+    const d = await call('workbuddy_doctor')
+    $('diagDir').textContent = d.dataDir || '—'
+    $('diagNode').textContent = d.node || '—'
+    $('diagRegions').innerHTML = Object.entries(d.regions || {}).map(([r, v]) => r + ': ' + (v.credential ? '发现凭证 (' + v.source + ')' : '未发现') + ' · token=' + (v.credential && v.credential.hasToken || false)).join('<br>')
+      + (d.hints && d.hints.length ? '<br>' + d.hints.map(escapeHtml).join('<br>') : '')
+    msg('诊断完成')
+  } catch (e) { msg(e.message) }
+}
+$('cfgSave').onclick = async () => {
+  try {
+    await call('workbuddy_config_set', {
+      showCredits: $('cfgCredits').checked, autoRefreshMultipliers: $('cfgAutoRefresh').checked,
+      multiplierRefreshHours: Number($('cfgHours').value) || 6,
+      imageToolEnabled: $('cfgImage').checked, videoToolEnabled: $('cfgVideo').checked,
+      cnBase: $('cfgBase').value.trim(),
+    }); msg('配置已保存')
+  } catch (e) { msg(e.message) }
+}
+
+app.onhostcontextchanged(ctx => applyTheme(ctx))
+app.ontoolresult(result => {
+  const data = parseResult(result)
+  if (data && data.regions) renderAccounts(data)
+})
+
+app.connect().then(() => {
+  msg('已连接 · 在“账号池”添加账号，然后“免费模型 → 扫描并导入”')
+  loadStatus().catch(e => msg('加载状态失败：' + e.message))
+  loadCredits().catch(() => {})
+  loadPool().catch(() => {})
+  loadProxy().catch(() => {})
+}).catch(e => msg('连接失败：' + e.message))
+</script>
+</body>
+</html>
