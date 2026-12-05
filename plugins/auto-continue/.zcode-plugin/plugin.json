@@ -9,7 +9,6 @@
   "author": { "name": "Eric" },
   "license": "MIT",
   "commands": "commands",
-  "hooks": "hooks",
   "mcpServers": {
     "auto-continue": {
       "command": "node",

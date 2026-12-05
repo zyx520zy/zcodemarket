@@ -39,7 +39,7 @@
     },
     "chr431/zcode-plugin-auto-continue": {
       "category": "productivity",
-      "note": "auto-continue with /auto-continue command"
+      "note": "auto-continue with /auto-continue command; local patch: the manifest's hooks key (a directory) was removed because ZCode reads it as a file and reported plugin_hook_read_failed; hooks/hooks.json is still picked up by default discovery"
     },
     "cv-superding/zcode-auto-resume": {
       "category": "productivity",
