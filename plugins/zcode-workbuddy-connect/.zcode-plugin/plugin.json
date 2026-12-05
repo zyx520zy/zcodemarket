@@ -12,7 +12,6 @@
   "category": "productivity",
   "commands": "./commands",
   "skills": "./skills",
-  "hooks": "./hooks/hooks.json",
   "mcpServers": {
     "workbuddy": {
       "type": "stdio",
