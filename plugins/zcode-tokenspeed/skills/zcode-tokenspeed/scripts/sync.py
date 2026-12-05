@@ -67,6 +67,7 @@ PATCHES = [
     ("tps_footer", ["--tps-footer"], True),
     ("enhance_prompt", ["--enhance-prompt"], True),
     ("model_puller", ["--model-puller"], True),
+    ("tokenbank_widget", ["--tokenbank-widget"], True),
 ]
 
 DETACHED_PROCESS = 0x00000008

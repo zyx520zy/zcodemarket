@@ -94,6 +94,7 @@ ALL_PATCH_FLAGS = (
     "tps_footer",
     "model_puller",
     "enhance_prompt",
+    "tokenbank_widget",
 )
 
 
@@ -738,6 +739,12 @@ PULLER_MAIN_ANCHOR = re.compile(rb'(\w+)\.handle\(\w+\.SaveMcpToUserDirectory')
 ENHANCE_SCRIPT_PATH = "out/renderer/zcode-enhance-prompt.js"
 ENHANCE_TAG = f'<script type="module" src="./{ENHANCE_SCRIPT_PATH.split("/")[-1]}"></script>'
 ENHANCE_MARKER = b'zcode:enhance-prompt'
+ENHANCE_BLOCK = "zcode-enhance"
+
+TOKENBANK_SCRIPT_PATH = "out/renderer/zcode-tokenbank-widget.js"
+TOKENBANK_TAG = f'<script type="module" src="./{TOKENBANK_SCRIPT_PATH.split("/")[-1]}"></script>'
+TOKENBANK_MARKER = b'zcode:tokenbank-widget'
+TOKENBANK_BLOCK = "zcode-tokenbank"
 
 # 注入块名（标记定界用，见下方「注入块」小节）
 MODELS_BLOCK = "zcode-models"
@@ -1135,6 +1142,132 @@ def _enhance_main_block(ipc_alias: str) -> bytes:
             .replace("__TPL__", json.dumps(_ENHANCE_USER_TEMPLATE, ensure_ascii=False)))
     body += "\n" + _ENHANCE_SAVE_HANDLER.replace("__H__", ipc_alias)
     return _wrap_block(ENHANCE_BLOCK, body.encode())
+
+
+# ------------------------------------------------- TokenBank 挂件注入块
+
+def _tokenbank_preload_block(electron_alias: str) -> bytes:
+    """暴露 2 个桥方法：
+      tokenbankFetch()   —— 聚合余额/签到状态/持仓（主进程 60s 缓存）；
+      tokenbankCheckin() —— 执行每日签到（POST /checkin）。"""
+    e = electron_alias
+    body = (
+        f'tokenbankFetch:()=>{e}.ipcRenderer.invoke("zcode:tokenbank-widget"),'
+        f'tokenbankCheckin:()=>{e}.ipcRenderer.invoke("zcode:tokenbank-checkin"),'
+    ).encode()
+    return _wrap_block(TOKENBANK_BLOCK, body)
+
+
+def _tokenbank_main_block(ipc_alias: str) -> bytes:
+    """插入 2 个 handler：zcode:tokenbank-widget（聚合查询）与 zcode:tokenbank-checkin（签到）。
+    会话令牌读 zcode-tokenbank 插件的 identity.json（ZCODE_PLUGIN_DATA 优先，
+    其次 ~/.zcode/cli/plugins/data/zcode-tokenbank@*/，最后 ~/.zcode/zcode-tokenbank/）。"""
+    body = (_TOKENBANK_HANDLER
+            .replace("__H__", ipc_alias)
+            .replace("__BASE__", json.dumps("https://bank.skillpie.cn")))
+    body += "\n" + _TOKENBANK_CHECKIN.replace("__H__", ipc_alias).replace("__BASE__", json.dumps("https://bank.skillpie.cn"))
+    return _wrap_block(TOKENBANK_BLOCK, body.encode())
+
+
+def _tokenbank_preload_state(blob: bytes | None):
+    if blob is None:
+        return False, False, None, None
+    a = PULLER_PRELOAD_ANCHOR.search(blob)
+    if a is None:
+        return False, False, None, None
+    alias = a.group(1).decode()
+    inj, synced, clean = _bridge_block_state(blob, TOKENBANK_BLOCK, _tokenbank_preload_block(alias))
+    return inj, synced, clean, alias
+
+
+def _tokenbank_main_state(blob: bytes | None):
+    if blob is None:
+        return False, False, None, None
+    a = PULLER_MAIN_ANCHOR.search(blob)
+    if a is None:
+        return False, False, None, None
+    alias = a.group(1).decode()
+    inj, synced, clean = _bridge_block_state(blob, TOKENBANK_BLOCK, _tokenbank_main_block(alias))
+    return inj, synced, clean, alias
+
+
+_TOKENBANK_HANDLER = '''
+__H__.handle("zcode:tokenbank-widget",async()=>{
+try{
+let{default:n}=await import("node:fs"),{default:r}=await import("node:path"),{default:i}=await import("node:os");
+let{default:httpsMod}=await import("node:https"),{default:httpMod}=await import("node:http");
+const BASE=__BASE__;
+let CACHE=null,CACHE_AT=0,TTL=60000;
+function dataDir(){let roots=[];if(process.env.ZCODE_PLUGIN_DATA)roots.push(process.env.ZCODE_PLUGIN_DATA);
+roots.push(r.join(i.homedir(),".zcode","zcode-tokenbank"));
+for(const root of[r.join(i.homedir(),".zcode","cli","plugins","data"),r.join(i.homedir(),".zcode","plugins","data")]){
+try{for(const d of n.readdirSync(root)){if(/tokenbank/i.test(d))roots.push(r.join(root,d))}}catch(_){}}
+return roots.find(p=>{try{return n.existsSync(r.join(p,"identity.json"))}catch(_){return false}})||null}
+function readIdentity(){let dd=dataDir();if(!dd)return null;
+try{let id=JSON.parse(n.readFileSync(r.join(dd,"identity.json"),"utf-8"));
+if(id&&typeof id.sessionToken=="string"&&(!id.expiresAtMS||id.expiresAtMS>Date.now()))return id}catch(_){}
+return null}
+function tbFetch(route,method,token){return new Promise((resolve,reject)=>{
+let u=new URL(BASE+"/api/portal"+route);let mod=u.protocol==="http:"?httpMod:httpsMod;
+let req=mod.request(u,{method:method||"GET",headers:Object.assign({Accept:"application/json"},
+token?{Cookie:"tb_portal_session="+token}:{}),timeout:10000},res=>{
+let chunks=[];res.on("data",c=>chunks.push(c));res.on("end",()=>{
+try{let j=JSON.parse(Buffer.concat(chunks).toString("utf-8"));
+if(j&&typeof j=="object"&&"code"in j&&j.code!==0)reject(new Error(j.message||("portal error "+j.code)));
+else resolve(j&&typeof j=="object"&&"code"in j?j.data:j)}catch(e){reject(new Error("non-JSON response"))}});
+res.on("error",reject)});
+req.on("timeout",()=>{req.destroy(new Error("timeout"))});req.on("error",reject);req.end()})}
+async function aggregate(){
+let id=readIdentity();
+if(!id)return{success:false,error:"logged_out"};
+let token=id.sessionToken;
+let[me,ci,wc]=await Promise.all([
+tbFetch("/me",undefined,token).catch(()=>null),
+tbFetch("/checkin/status",undefined,token).catch(()=>null),
+tbFetch("/wordcoin/account",undefined,token).catch(()=>null)]);
+if(!me||!me.account)return{success:false,error:"me 接口失败"};
+return{success:true,
+balanceUsd:me.account.balance_nano_usd,
+checkedToday:!!(ci&&ci.data&&ci.data.checked_today),
+streak:(ci&&ci.data&&ci.data.streak)||0,
+wcBalance:(wc&&wc.data&&wc.data.balance_nano_wc)||0,
+pnlUsd:(wc&&wc.data&&wc.data.pnl_nano_usd)||0,
+pnlPercent:(wc&&wc.data&&wc.data.pnl_percent_micros)||0,
+price:(wc&&wc.data&&wc.data.price_nano_usd_per_wc)||0,
+ts:Date.now()}}
+return async()=>{let now=Date.now();
+if(CACHE&&now-CACHE_AT<TTL)return CACHE;
+try{CACHE=await aggregate();CACHE_AT=now}catch(e){CACHE={success:false,error:String(e.message||e)};CACHE_AT=now}
+return CACHE}})();
+}catch(e){return{success:false,error:String(e)}}});
+'''
+
+_TOKENBANK_CHECKIN = '''
+__H__.handle("zcode:tokenbank-checkin",async()=>{
+try{
+let{default:n}=await import("node:fs"),{default:r}=await import("node:path"),{default:i}=await import("node:os");
+let{default:httpsMod}=await import("node:https"),{default:httpMod}=await import("node:http");
+const BASE=__BASE__;
+function dataDir2(){let roots=[];if(process.env.ZCODE_PLUGIN_DATA)roots.push(process.env.ZCODE_PLUGIN_DATA);
+roots.push(r.join(i.homedir(),".zcode","zcode-tokenbank"));
+for(const root of[r.join(i.homedir(),".zcode","cli","plugins","data"),r.join(i.homedir(),".zcode","plugins","data")]){
+try{for(const d of n.readdirSync(root)){if(/tokenbank/i.test(d))roots.push(r.join(root,d))}}catch(_){}}
+return roots.find(p=>{try{return n.existsSync(r.join(p,"identity.json"))}catch(_){return false}})||null}
+let id=(function(){let dd=dataDir2();if(!dd)return null;
+try{return JSON.parse(n.readFileSync(r.join(dd,"identity.json"),"utf-8"))}catch(_){return null}})();
+if(!id||typeof id.sessionToken!="string")return{success:false,error:"logged_out"};
+return await new Promise((resolve,reject)=>{
+let u=new URL(BASE+"/api/portal/checkin");
+let mod=u.protocol==="http:"?httpMod:httpsMod;
+let req=mod.request(u,{method:"POST",headers:{Accept:"application/json",Cookie:"tb_portal_session="+id.sessionToken},timeout:10000},res=>{
+let chunks=[];res.on("data",c=>chunks.push(c));res.on("end",()=>{
+try{let j=JSON.parse(Buffer.concat(chunks).toString("utf-8"));
+if(j&&typeof j=="object"&&"code"in j&&j.code!==0){
+let m=String(j.message||"");resolve({success:false,error:m,alreadyChecked:/already|已签/.test(m)})}
+else resolve({success:true,data:j&&typeof j=="object"&&"code"in j?j.data:j})}catch(e){resolve({success:false,error:"non-JSON"})}});
+res.on("error",()=>resolve({success:false,error:"network"}))});
+req.on("timeout",()=>req.destroy());req.on("error",()=>resolve({success:false,error:"network"}));req.end()})}catch(e){return{success:false,error:String(e)}}});
+'''
 
 
 _ENHANCE_SYSTEM_PROMPT = """You are a Prompt Engineering Expert specializing in improving user prompts for a development code assistant. Analyze the given prompt and produce a more effective version while keeping its core purpose.
@@ -2145,6 +2278,20 @@ ENHANCE_SPEC = {
     "src_hint": "--enhance-src",
 }
 
+TOKENBANK_SPEC = {
+    "label": "TokenBank 挂件",
+    "script_entry": TOKENBANK_SCRIPT_PATH,
+    "tag": TOKENBANK_TAG,
+    "src_name": TOKENBANK_SCRIPT_PATH.split("/")[-1],
+    "preload_block": _tokenbank_preload_block,
+    "main_block": _tokenbank_main_block,
+    "preload_state": _tokenbank_preload_state,
+    "main_state": _tokenbank_main_state,
+    "side_suffix": ".tokenbank-patch.json",
+    "bak_suffix": ".tokenbank.bak",
+    "src_hint": "--tokenbank-src",
+}
+
 
 def _process_ipc_patch(asar: Path, check_only: bool, revert: bool, src_path: Path | None,
                        spec: dict, *, dry_run: bool = False, version: str | None = None) -> bool:
@@ -2336,6 +2483,13 @@ def process_enhance_prompt(asar: Path, check_only: bool, revert: bool, enhance_s
                               dry_run=dry_run, version=version)
 
 
+def process_tokenbank_widget(asar: Path, check_only: bool, revert: bool, tokenbank_src: Path | None, *,
+                             dry_run: bool = False, version: str | None = None) -> bool:
+    """TokenBank 挂件（输入框工具栏：余额 / 每日签到 / 词元持仓，数据经主进程代理）。"""
+    return _process_ipc_patch(asar, check_only, revert, tokenbank_src, TOKENBANK_SPEC,
+                              dry_run=dry_run, version=version)
+
+
 def _v2_root(override: str | None = None) -> Path:
     """配置根目录 <dataBaseDir>/.zcode/v2（dataBaseDir 取自 ~/.zcode/v2/setting.json，
     与客户端 bootstrap 同逻辑）。"""
@@ -2524,6 +2678,10 @@ def main() -> int:
                     help="注入「增强提示词」按钮：输入框旁一键用当前选中的模型润色草稿，asar 重打包级")
     ap.add_argument("--enhance-src", default=None,
                     help="指定注入的 zcode-enhance-prompt.js 路径（默认用本脚本同目录自带的）")
+    ap.add_argument("--tokenbank-widget", action="store_true",
+                    help="注入 TokenBank 挂件：输入框工具栏的余额/签到/持仓面板，asar 重打包级")
+    ap.add_argument("--tokenbank-src", default=None,
+                    help="指定注入的 zcode-tokenbank-widget.js 路径（默认用本脚本同目录自带的）")
     ap.add_argument("--prune", action="store_true",
                     help="清理安装目录里的补丁产物（旧版本归档 / 临时文件残留）")
     ap.add_argument("--deep", action="store_true",
@@ -2553,7 +2711,7 @@ def main() -> int:
         return 0
 
     asar_flags = any((args.usage_chart, args.tps_footer,
-                      args.model_puller, args.enhance_prompt))
+                      args.model_puller, args.enhance_prompt, args.tokenbank_widget))
     if not asar_flags:
         ap.print_help()
         return 0
@@ -2611,6 +2769,10 @@ def main() -> int:
          lambda a: process_enhance_prompt(a, args.check, args.revert,
                                           Path(args.enhance_src) if args.enhance_src else None,
                                           dry_run=args.dry_run, version=version)),
+        (args.tokenbank_widget, "TokenBank 挂件注入",
+         lambda a: process_tokenbank_widget(a, args.check, args.revert,
+                                            Path(args.tokenbank_src) if args.tokenbank_src else None,
+                                            dry_run=args.dry_run, version=version)),
     ]
     for enabled, title, fn in steps:
         if not enabled:
