@@ -1,0 +1,17 @@
+{
+  "name": "agent-tools",
+  "version": "0.32.0",
+  "description": "Reusable Agent Skills from agent-tools",
+  "author": {
+    "name": "kairyou"
+  },
+  "license": "MIT",
+  "skills": [
+    "./skills/workflow/at-commit",
+    "./skills/workflow/at-daily-log",
+    "./skills/workflow/at-review",
+    "./skills/workflow/at-self-eval",
+    "./skills/workflow/at-simplify",
+    "./skills/systems/at-zentao"
+  ]
+}

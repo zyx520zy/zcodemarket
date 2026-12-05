@@ -1,0 +1,15 @@
+# Build artifacts
+target/
+
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# Tool state
+.mimosa/
+
+# OS
+.DS_Store

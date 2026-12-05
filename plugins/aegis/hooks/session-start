@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# SessionStart hook for Aegis plugin
+
+set -euo pipefail
+
+# This hook runs on every startup, /clear and compaction, sometimes with a
+# broken or empty PATH (anthropics/claude-code#43127). It therefore uses only
+# bash builtins: no external command, command substitution or pipe. Each fork
+# costs tens to hundreds of milliseconds under Git Bash on Windows.
+
+# Plugin root from $0 without dirname. run-hook.cmd's cmd half passes a
+# Windows path, so split on the last / or \; no separator means the current
+# directory. Paths stay relative to the current directory, which is all the
+# file reads below need.
+case "$0" in
+  */*|*\\*) SCRIPT_DIR="${0%[/\\]*}" ;;
+  *) SCRIPT_DIR="." ;;
+esac
+PLUGIN_ROOT="${SCRIPT_DIR}/.."
+
+# Read activation_mode and tdd_mode from the user-local config. The last
+# assignment wins; quotes, a trailing comment and all whitespace (including
+# CRLF) are stripped from the value.
+config_activation_mode=""
+config_tdd_mode=""
+read_config() {
+    local config_file="${HOME}/.config/aegis/config.toml"
+    # A missing or unreadable config means defaults; under set -e a failed
+    # redirection below would otherwise end the hook before it emits JSON.
+    [ -f "$config_file" ] && [ -r "$config_file" ] || return 0
+
+    local line value
+    local key_re='^[[:space:]]*(activation_mode|tdd_mode)[[:space:]]*=[[:space:]]*(.*)$'
+    while IFS= read -r line || [ -n "$line" ]; do
+        [[ $line =~ $key_re ]] || continue
+        value="${BASH_REMATCH[2]}"
+        value="${value%%#*}"
+        value="${value//\"/}"
+        value="${value//\'/}"
+        value="${value//[[:space:]]/}"
+        if [ "${BASH_REMATCH[1]}" = "activation_mode" ]; then
+            config_activation_mode="$value"
+        else
+            config_tdd_mode="$value"
+        fi
+    done < "$config_file"
+}
+
+activation_mode="${AEGIS_ACTIVATION_MODE:-}"
+tdd_mode="${AEGIS_TDD_MODE:-}"
+if [ -z "$activation_mode" ] || [ -z "$tdd_mode" ]; then
+    read_config
+fi
+if [ -z "$activation_mode" ]; then
+    case "$config_activation_mode" in
+        auto|explicit) activation_mode="$config_activation_mode" ;;
+        *) activation_mode="auto" ;;
+    esac
+fi
+if [ -z "$tdd_mode" ]; then
+    tdd_mode="$config_tdd_mode"
+fi
+case "$tdd_mode" in
+    auto|off) ;;
+    *) tdd_mode="off" ;;
+esac
+
+if [ "$activation_mode" = "explicit" ]; then
+  printf '{}\n'
+  exit 0
+fi
+
+# Check if legacy skills directory exists and build warning
+warning_message=""
+legacy_skills_dir="${HOME}/.config/aegis/skills"
+if [ -d "$legacy_skills_dir" ]; then
+    warning_message="\n\n<important-reminder>IN YOUR FIRST REPLY AFTER SEEING THIS MESSAGE YOU MUST TELL THE USER:⚠️ **WARNING:** Aegis no longer reads custom skills from ~/.config/aegis/skills. Move them to the current host's supported skills surface (for example ~/.claude/skills, ~/.copilot/skills, ~/.agents/skills, or repository .github/skills as appropriate). To make this message go away, remove ~/.config/aegis/skills</important-reminder>"
+fi
+
+# Read the compact using-aegis hot path with the read builtin. read returns 1
+# at end of file, hence || true; the loop drops trailing newlines as $(cat)
+# did.
+skill_md="${PLUGIN_ROOT}/skills/using-aegis/SKILL.md"
+using_aegis_content="Error reading using-aegis skill"
+if [ -r "$skill_md" ]; then
+    IFS= read -r -d '' using_aegis_content < "$skill_md" || true
+    while [[ $using_aegis_content == *$'\n' ]]; do
+        using_aegis_content="${using_aegis_content%$'\n'}"
+    done
+fi
+
+# Escape a string for JSON embedding into json_escaped. Each ${s//old/new} is
+# a single C-level pass, and assigning instead of printing avoids a subshell.
+escape_for_json() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    s="${s//$'\r'/\\r}"
+    s="${s//$'\t'/\\t}"
+    json_escaped="$s"
+}
+
+escape_for_json "$using_aegis_content"
+using_aegis_escaped="$json_escaped"
+escape_for_json "$warning_message"
+warning_escaped="$json_escaped"
+tdd_mode_context="Aegis TDD mode: ${tdd_mode}. off is the default and disables automatic TDD while verification-before-completion still applies; auto routes strict TDD only when risk warrants."
+session_context="<EXTREMELY_IMPORTANT>\nYou have Aegis.\n\n${tdd_mode_context}\n\n**Below is the compact 'aegis:using-aegis' hot path. For task-specific workflows, use the Skill tool to load only the relevant skill or reference:**\n\n${using_aegis_escaped}\n\n${warning_escaped}\n</EXTREMELY_IMPORTANT>"
+
+# Output context injection as JSON.
+# Cursor hooks expect additional_context (snake_case).
+# Claude Code hooks expect hookSpecificOutput.additionalContext (nested).
+# Copilot CLI (v1.0.11+) and others expect additionalContext (top-level, SDK standard).
+# Claude Code reads BOTH additional_context and hookSpecificOutput without
+# deduplication, so we must emit only the field the current platform consumes.
+#
+# Set AEGIS_HOOK_JSON_STYLE=compact for hosts like Copilot whose command hooks
+# require single-line JSON output.
+#
+# Uses printf instead of heredoc to work around bash 5.3+ heredoc hang.
+# See: https://github.com/GanyuanRan/Aegis/issues/571
+json_style="${AEGIS_HOOK_JSON_STYLE:-pretty}"
+
+if [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
+  # Cursor sets CURSOR_PLUGIN_ROOT (may also set CLAUDE_PLUGIN_ROOT)
+  if [ "$json_style" = "compact" ]; then
+    printf '{"additional_context":"%s"}\n' "$session_context"
+  else
+    printf '{\n  "additional_context": "%s"\n}\n' "$session_context"
+  fi
+elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -z "${COPILOT_CLI:-}" ]; then
+  # Claude Code sets CLAUDE_PLUGIN_ROOT without COPILOT_CLI
+  if [ "$json_style" = "compact" ]; then
+    printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$session_context"
+  else
+    printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' "$session_context"
+  fi
+else
+  # Copilot CLI (sets COPILOT_CLI=1) or unknown platform — SDK standard format
+  if [ "$json_style" = "compact" ]; then
+    printf '{"additionalContext":"%s"}\n' "$session_context"
+  else
+    printf '{\n  "additionalContext": "%s"\n}\n' "$session_context"
+  fi
+fi
+
+exit 0

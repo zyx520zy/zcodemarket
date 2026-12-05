@@ -56,6 +56,86 @@
     "sorrowKnight123/zcode-beautify-for-wallpaper-engine": {
       "category": "utilities",
       "note": "wallpaper / Monet theming (plugin name zcode-beautify)"
+    },
+    "Djarvur/go-ultimate": {
+      "category": "developer-tools",
+      "pluginName": "go-ultimate",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "8100e454c8edf83b39ddffc0159eb8f671e84c0c",
+      "vendoredAt": "2026-12-04",
+      "note": "opinionated Go skill plus six language-agnostic companions"
+    },
+    "taishi-i/awesome-ChatGPT-repositories": {
+      "category": "utilities",
+      "pluginName": "awesome-chatgpt",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "a798d8656b1efb6eec296d46c6be76816492b5c8",
+      "vendoredAt": "2026-12-04",
+      "note": "offline search over a bundled index of 2500+ ChatGPT/LLM repositories (CC0)"
+    },
+    "xtieume/proveit": {
+      "category": "developer-tools",
+      "pluginName": "proveit",
+      "manifestPath": ".zcode-plugin/plugin.json",
+      "upstreamCommit": "fee3b7cb5291e1c8cbd56ee88417ca0ad012ae4e",
+      "vendoredAt": "2026-12-04",
+      "note": "verification-first skills: spec to tests to shipped code, each test proven to catch its bug"
+    },
+    "pageton/tui-design-skill": {
+      "category": "developer-tools",
+      "pluginName": "tui-design",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "03e76c06caa83f5c1c606cf28d46b92f6e129ef0",
+      "vendoredAt": "2026-12-04",
+      "note": "TUI design skill plus the /tui-design command"
+    },
+    "3091485956-png/Vibe_helper": {
+      "category": "productivity",
+      "pluginName": "vibe-helper",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "2bd459eac0416846c7da2bcc898857e01aecd292",
+      "vendoredAt": "2026-12-04",
+      "note": "bilingual PM skills turning a one-sentence idea into a development-ready package (6 skills, 7 commands)"
+    },
+    "timzaak/web-dev-skills": {
+      "category": "developer-tools",
+      "pluginName": "t-tools",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "c7d023483403396e048411d747836d5d9004c115",
+      "vendoredAt": "2026-12-04",
+      "note": "DDD skills for Rust, React, mini-program, Flutter, Chrome-extension and Shopify projects (34 skills)"
+    },
+    "kairyou/agent-tools": {
+      "category": "developer-tools",
+      "pluginName": "agent-tools",
+      "manifestPath": ".zcode-plugin/plugin.json",
+      "upstreamCommit": "c0a14a129c3cf6d023debcdccebf47a7347ac366",
+      "vendoredAt": "2026-12-04",
+      "note": "Git workflow skills (commit, daily log, review, simplify, self-eval, ZenTao); list-form skills manifest"
+    },
+    "jnMetaCode/superpowers-zh": {
+      "category": "developer-tools",
+      "pluginName": "superpowers-zh",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "e20b20b3a39d2b9d1474e8a8db9533edfff86763",
+      "vendoredAt": "2026-12-04",
+      "note": "Chinese edition of superpowers: 21 skills plus a benign SessionStart hook that injects the skill index through a polyglot .cmd wrapper"
+    },
+    "GanyuanRan/Aegis": {
+      "category": "developer-tools",
+      "pluginName": "aegis",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "a44f592cbb5f937787500ba5dbee5a5d9890731d",
+      "vendoredAt": "2026-12-04",
+      "note": "superpowers-style workflow library (23 skills) with a benign SessionStart hook; preferred over etr/groundwork, whose hooks use events ZCode does not have"
+    },
+    "nextlevelbuilder/ui-ux-pro-max-skill": {
+      "category": "developer-tools",
+      "pluginName": "ui-ux-pro-max",
+      "manifestPath": ".claude-plugin/plugin.json",
+      "upstreamCommit": "0cc7527f7ab6308c7049d548f4e12e4ab58c09bb",
+      "vendoredAt": "2026-12-04",
+      "note": "most-starred ZCode-installable plugin on GitHub (158k stars): 7 skills over a local CSV database searched with Python scripts; 24 MB whole-repo copy"
     }
   },
   "rejected": {
@@ -66,7 +146,28 @@
     "tizerluo/zcode-open-bridge": "standalone bridge project, not packaged as a plugin",
     "Adamaik/dsh-zcode-plugins": "DSH-format bundles, not ZCode manifests",
     "pjpv/zcode-switch": "account switcher app, not a plugin",
-    "csuftt/zcode-jetbrains-plugin": "JetBrains IDE plugin, not a ZCode plugin"
+    "csuftt/zcode-jetbrains-plugin": "JetBrains IDE plugin, not a ZCode plugin",
+    "mksglu/context-mode": "29 MB worktree; its Gemini-only hooks use events ZCode does not support (AfterTool, BeforeAgent, BeforeTool, PreCompress all warn); Elastic-2.0",
+    "AgriciDaniel/claude-obsidian": "SessionStart and Stop hooks hard-require a python3 on PATH; on Windows without one every session logs a hook failure",
+    "ranxianglei/billion-context": "69 MB worktree of tests, benchmarks and gate reports; too heavy to vendor",
+    "Q00/ouroboros": "82 MB worktree; too heavy to vendor",
+    "meat-daemon-404/agent-immune": "root manifest targets DSH: hooks/hooks.json is flat, ZCode rejects it ('hooks file must contain a hooks object') and no component resolves",
+    "1344738825/ai-look-up": "five always-on Python hooks (one per tool call) plus a background auto-advance executor; needs a dedicated security review before curation",
+    "HunLuanZhiZhu/Game-Studios-Plugin": "12 always-on bash hooks, two on events ZCode does not support (Notification, PreCompact), and 2 MCP servers",
+    "HarryHeYu/skills-arsenal": "skills wrap external CLIs (arch, ffe, dirwhale, screen_command) that are not bundled",
+    "Kevinzzz6/zcode-context": "installs cleanly but is an MCP server plus a client sidebar panel; the panel can only be verified by hand in the desktop UI",
+    "2877905731/zcode-quota": "patches the desktop client's app.asar (scripts/patch-zcode.py); not install-testable without modifying the client",
+    "paullbuth-arch/zcode-hud": "patches the desktop client's app.asar (scripts/install.py); not install-testable without modifying the client",
+    "pigeon189/zcode-fox-widget": "the maintainer already runs it from a separate local marketplace at the same version; a second copy would register the plugin and its MCP server twice",
+    "SeveNOlogy7/labview-mcp-zcode": "listing-only wrapper around Zuehlke/labview-mcp; needs LabVIEW 2026 on Windows",
+    "Rimagination/scansci-pdf": "its MCP server needs the external scansci-pdf CLI on PATH",
+    "everyinfra/seo-skills": "SessionStart hook requires python3 on PATH; 15 MB worktree",
+    "nagisanzenin/engram": "skills and hook fail closed without python3 on PATH",
+    "KyoMio/zcode-executor": "hooks/hooks.json is DSH module format, which ZCode rejects as invalid",
+    "etr/groundwork": "four always-on bash hooks, two on events ZCode does not support (SubagentStop, PreCompact)",
+    "zkkk9555/automatt-skill": "its only skill root resolves no SKILL.md in ZCode",
+    "full-aigc-plugins/effectcraft-plugin": "37 MB worktree and a dev-only release",
+    "full-aigc-plugins/blender-design-plugin": "needs Blender installed and its hooks require python3 on PATH"
   },
   "thirdPartyMarketplaces": [
     "ONEGAYI/ZCode-Plugins",

@@ -1,0 +1,21 @@
+{
+  "name": "proveit",
+  "version": "2.1.2",
+  "description": "Agent skills that won't call work done until a check proves it: spec to tests to shipped code, and every test shown to catch the bug it guards.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xtieume/proveit.git"
+  },
+  "keywords": [
+    "pi-package",
+    "skills",
+    "testing",
+    "qa"
+  ],
+  "pi": {
+    "skills": [
+      "./.agents/skills"
+    ]
+  }
+}

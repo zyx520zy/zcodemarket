@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "name": "proveit",
+  "displayName": "proveit",
+  "version": "2.1.2",
+  "description": "Agent skills that won't call work done until a check proves it: spec to tests to shipped code, and every test shown to catch the bug it guards.",
+  "compat": {
+    "source": "native",
+    "manifestDir": ".muse-plugin"
+  },
+  "capabilities": {
+    "skills": [
+      {
+        "id": "docs-review",
+        "path": ".agents/skills/docs-review/SKILL.md"
+      },
+      {
+        "id": "goalrun",
+        "path": ".agents/skills/goalrun/SKILL.md"
+      },
+      {
+        "id": "normalize",
+        "path": ".agents/skills/normalize/SKILL.md"
+      },
+      {
+        "id": "playwright-cdp",
+        "path": ".agents/skills/playwright-cdp/SKILL.md"
+      },
+      {
+        "id": "testcase",
+        "path": ".agents/skills/testcase/SKILL.md"
+      }
+    ],
+    "commands": [],
+    "hooks": [],
+    "mcpServers": [],
+    "reminders": []
+  }
+}

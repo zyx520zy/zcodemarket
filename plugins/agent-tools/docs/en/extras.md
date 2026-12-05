@@ -1,0 +1,140 @@
+# Work utilities
+
+## at-self-eval
+
+Turn Git commit history, a work log you provide, or both into a performance
+self-evaluation for quarterly reviews, half-year reviews, or promotion materials.
+
+```bash
+npx -y skills@latest add kairyou/agent-tools --skill at-self-eval -g -y
+```
+
+Usage:
+
+- `/at-self-eval` — the current Git user's work this quarter
+- `/at-self-eval [<author>] [--from yyyy-mm-dd] [--to yyyy-mm-dd]` — pick author and range
+- Plain language works too: say "summarize the first half of the year" instead of writing flags
+- `/at-self-eval summarize July for C:\projects\project-a and C:\projects\project-b` — only those projects
+- `/at-self-eval also include C:\projects\project-c` — add to the default scope
+- Paste a daily/weekly log, or give a file path, to add business context
+- `/at-self-eval summarize from C:\logs\daily-log.md only` — log only, Git is not read
+
+Review the generated result before use.
+
+## at-daily-log
+
+Distill each day's Git commits across projects into a work report.
+
+```bash
+npx -y skills@latest add kairyou/agent-tools --skill at-daily-log -g -y
+```
+
+Usage:
+
+- `/at-daily-log` — print today's log
+- `/at-daily-log 2026-07-31` — pick the date
+- `/at-daily-log last week` / `/at-daily-log the last two weeks` — one report per date with Git commits; dates without commits are skipped
+- `/at-daily-log summarize today for C:\projects\project-a` — only that project
+- `/at-daily-log also include C:\projects\project-c` — add to the default scope
+- `/at-daily-log record the log` — record to the configured file; rerunning a day only refreshes the generated part
+- `/at-daily-log record it to C:\logs\daily-log.md` — record to that file
+- `/at-daily-log record daily at 18:00` — guides you through an OS scheduled task; no report is written when the day has no Git commits
+
+Recorded output example:
+
+```markdown
++ 2026-08-03
+<!-- daily-log:2026-08-03:start 5,a1b2c3d -->
+  1. project-a: finished the login module refactor with regression coverage.
+  2. project-b: fixed the timezone offset in report exports.
+<!-- daily-log:2026-08-03:end -->
+```
+
+Updates replace only the content between the `<!-- ... -->` markers, preserving your notes elsewhere.
+
+To record sessions without Git commits, use `log` below.
+
+## log
+
+Record each day's AI sessions across projects into a work log; runs automatically
+once installed.
+
+```bash
+npx -y @kairyou/agent-tools@latest log -a claude codex opencode pi zcode dsh
+```
+
+- `format: "detailed"` (default): one detailed report per day with each turn's request and outcome, the files changed, and estimated lines added and removed
+- `format: "daily"`: one file grouped by date; each completed answer with substantive results contributes one line of closing reply text, truncated when long
+- Codex: run `/hooks` once after installing to approve it; opencode: restart after installing or updating
+- Pi: restart or run `/reload` after installing or updating
+- After installing or updating, ZCode requires a new session and DeepSeek Harness requires a restart
+
+`detailed` output example (excerpt):
+
+```markdown
+# AI Log - 2026-08-03
+
+## Overview
+
+- Prompts: 5
+- Changed files: 3
+- Line changes: +120/-30
+
+## Sessions
+
+- Time: 2026-08-03 10:12:01 -> 2026-08-03 10:20:45
+- Project: project-a
+
+Request
+(request excerpt)
+
+Outcome
+(outcome summary)
+
+Changes
+- src/auth/session.ts | diff +42/-8 | 3 ops
+```
+
+`daily` output example:
+
+```markdown
++ 2026-08-03
+<!-- log:2026-08-03:start -->
+  1. project-a: Found the cause of the login timeout: the renewal branch never updated the cache expiry, so the second request still read the old value. Patched session.ts and verified...
+  2. project-a: Fix is in, with 3 regression tests covering the renewal path; all passing.
+  3. project-b: Empty report exports came from an inverted permission filter, now corrected and confirmed working.
+<!-- log:2026-08-03:end -->
+```
+
+Reply text is copied verbatim, without summarizing across turns. Updates replace only content between the markers.
+
+## Configuration
+
+All in `~/.agent-tools/config.jsonc`:
+
+```jsonc
+{
+  // log capability: AI session log
+  "log": {
+    "enabled": true,                // false: pause recording without uninstalling
+    "output": "C:\\logs\\ai-log",     // detailed: one <date>.md per day; daily: one file
+    "language": "zh",                 // zh | en
+    "format": "detailed",             // detailed | daily
+    "projects": [                     // optional: record only these; entries may override the keys above
+      "C:\\projects\\project-a",
+      { "path": "C:\\projects\\project-b", "format": "detailed", "output": "C:\\logs\\project-b" }
+    ]
+  },
+  // at-self-eval, at-daily-log: default projects (otherwise just the current repo);
+  // prompt: free text that tunes how that project is summarized
+  "workProjects": [
+    "C:\\projects\\project-a",
+    { "path": "C:\\projects\\project-b", "prompt": "refer to `phoenix` as `Shop App` in the output; skip commits starting with `test:`" }
+    // "C:\\projects\\temporarily-disabled"
+  ],
+  // at-daily-log: default file when asked to record; at-self-eval also reads it as fallback
+  "dailyLog": {
+    "output": "C:\\logs\\daily-log.md"
+  }
+}
+```

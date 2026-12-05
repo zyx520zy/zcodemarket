@@ -88,19 +88,47 @@ footer a{color:var(--ink2)}
 <div class="head">
   <h1>ZCode 插件市场</h1>
   <p>基于 GitHub 的 ZCode 插件市场，把本仓库添加为插件市场即可直接安装以下插件；本页提供浏览与实时筛选，数据全部来自仓库内的 marketplace.json。</p>
-  <div class="stats"><span>13 插件</span><span>3 分类</span><span>7 第三方市场源</span></div>
+  <div class="stats"><span>23 插件</span><span>3 分类</span><span>7 第三方市场源</span></div>
   <div class="addbox">添加市场：插件市场 → 添加 → 添加插件市场，粘贴 <code>zyx520zy/zcodemarket</code></div>
-  <nav class="jump"><button data-target="#cat-developer-tools">开发工具<small>7</small></button> <button data-target="#cat-productivity">效率<small>4</small></button> <button data-target="#cat-utilities">实用工具<small>2</small></button></nav>
+  <nav class="jump"><button data-target="#cat-developer-tools">开发工具<small>15</small></button> <button data-target="#cat-productivity">效率<small>5</small></button> <button data-target="#cat-utilities">实用工具<small>3</small></button></nav>
   <div class="filterrow">
     <input id="filter" class="filter" type="search" placeholder="筛选插件（名称 / 描述 / 关键词）…" aria-label="筛选插件（名称 / 描述 / 关键词）…" autocomplete="off">
-    <span class="count" id="count" aria-live="polite">13 个插件</span>
+    <span class="count" id="count" aria-live="polite">23 个插件</span>
   </div>
 </div>
 
 <main>
   <section class="cat" id="cat-developer-tools">
-    <h2>开发工具<small>7 插件</small></h2>
+    <h2>开发工具<small>15 插件</small></h2>
     <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/aegis" rel="noopener">Aegis 工程技能库</a>
+            <span class="badge">v2.16.1</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>面向编码智能体的核心技能库：第一性原理评审、规划、TDD、系统化调试、并行子代理与代码评审，会话启动时通过钩子注入精简的热路径指引。</p>
+          <div class="kw"><code>skills</code> <code>tdd</code> <code>debugging</code> <code>workflow</code> <code>hooks</code></div>
+          <div class="meta">
+            <span>aegis · Aegis Maintainers</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/aegis" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/agent-tools" rel="noopener">研发工作流技能</a>
+            <span class="badge">v0.32.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>基于 Git 的研发工作流技能：从暂存改动生成 Conventional Commits 提交信息、按 Git 历史汇总日报、评审 diff 与 PR、简化重构、生成述职自评，以及禅道 Bug/任务处理。</p>
+          <div class="kw"><code>git</code> <code>commit</code> <code>code-review</code> <code>workflow</code> <code>zentao</code></div>
+          <div class="meta">
+            <span>agent-tools · kairyou</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/agent-tools" rel="noopener">仓库</a>
+          </div>
+        </li>
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/commit-writer" rel="noopener">提交信息助手</a>
@@ -159,6 +187,20 @@ footer a{color:var(--ink2)}
         </li>
         <li>
           <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/go-ultimate" rel="noopener">Go 开发技能</a>
+            <span class="badge">v0.15.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>观点鲜明的 Go 开发技能：架构、约定、生产就绪、仓库与 CI 规范、评审、MCP/Agent 模式；另附 6 个通用伴生技能：最小改动模式、代码评审、审计、PR 简化与技术文档。</p>
+          <div class="kw"><code>go</code> <code>golang</code> <code>code-review</code> <code>architecture</code> <code>skills</code></div>
+          <div class="meta">
+            <span>go-ultimate · Djarvur</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/go-ultimate" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">插件脚手架</a>
             <span class="badge">v0.1.0</span>
             <span class="chip">开发工具</span>
@@ -169,6 +211,20 @@ footer a{color:var(--ink2)}
           <div class="meta">
             <span>plugin-scaffold · zcodemarket</span>
             <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/proveit" rel="noopener">证据驱动交付</a>
+            <span class="badge">v2.1.2</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>「拿出证据才算完成」的工程技能：从规格到测试再到交付代码，逐条证明每个测试确实能抓住它守护的缺陷；另含测试用例生成与文档缺口评审。</p>
+          <div class="kw"><code>testing</code> <code>qa</code> <code>verification</code> <code>docs-review</code> <code>skills</code></div>
+          <div class="meta">
+            <span>proveit · xtieume</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/proveit" rel="noopener">仓库</a>
           </div>
         </li>
         <li>
@@ -199,10 +255,66 @@ footer a{color:var(--ink2)}
             <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/speccode" rel="noopener">仓库</a>
           </div>
         </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/superpowers-zh" rel="noopener">Superpowers 中文版</a>
+            <span class="badge">v1.9.1</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>superpowers 中文增强版：21 个技能（15 个翻译、4 个中国原创、2 个上游保留），覆盖头脑风暴、写计划、TDD、系统化调试与 Git 工作流；会话启动时通过钩子自动注入技能索引。</p>
+          <div class="kw"><code>workflow</code> <code>tdd</code> <code>debugging</code> <code>skills</code> <code>hooks</code></div>
+          <div class="meta">
+            <span>superpowers-zh · jnMetaCode</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/superpowers-zh" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/t-tools" rel="noopener">DDD 全栈技能集</a>
+            <span class="badge">v1.0.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>DDD 驱动的全栈开发技能：面向 Rust、React、微信小程序、Flutter、Chrome 扩展与 Shopify 应用，覆盖决策、设计、文档与交付工作流。</p>
+          <div class="kw"><code>ddd</code> <code>rust</code> <code>react</code> <code>flutter</code> <code>miniapp</code></div>
+          <div class="meta">
+            <span>t-tools · T Team</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/t-tools" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/tui-design" rel="noopener">TUI 界面设计</a>
+            <span class="badge">v0.2.1</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>设计并实现精致的终端用户界面（TUI），提供 Bubble Tea、Textual、Ratatui 与 Ink 的生产级模式。</p>
+          <div class="kw"><code>tui</code> <code>terminal</code> <code>cli</code> <code>design</code> <code>skills</code></div>
+          <div class="meta">
+            <span>tui-design · pageton</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/tui-design" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/ui-ux-pro-max" rel="noopener">UI/UX 设计智囊</a>
+            <span class="badge">v2.15.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>UI/UX 设计智囊：可检索的本地数据库，含 80 种风格、194 套配色、74 组字体搭配、25 种图表与 23 个技术栈（React、Next.js、Vue、Svelte、Tailwind、Flutter 等）。设计、构建或评审界面时使用：页面、组件、配色、字体、布局、无障碍、动效与数据可视化。需要 Python 3，无第三方依赖。</p>
+          <div class="kw"><code>ui</code> <code>ux</code> <code>design-system</code> <code>color-palette</code> <code>typography</code></div>
+          <div class="meta">
+            <span>ui-ux-pro-max · nextlevelbuilder</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/ui-ux-pro-max" rel="noopener">仓库</a>
+          </div>
+        </li>
     </ul>
   </section>
   <section class="cat" id="cat-productivity">
-    <h2>效率<small>4 插件</small></h2>
+    <h2>效率<small>5 插件</small></h2>
     <ul class="grid">
         <li>
           <div class="card-top">
@@ -248,6 +360,20 @@ footer a{color:var(--ink2)}
         </li>
         <li>
           <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/vibe-helper" rel="noopener">产品需求交付包</a>
+            <span class="badge">v0.5.0</span>
+            <span class="chip">效率</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>从一句话产品想法到可直接开工的交付包：一个全流程编排器加 5 个产品经理技能，覆盖产品 Brief、竞品调研、用户声音、需求分层与技术框架，支持证据分级与决策面板。</p>
+          <div class="kw"><code>product-management</code> <code>prd</code> <code>requirements</code> <code>competitive-analysis</code> <code>skills</code></div>
+          <div class="meta">
+            <span>vibe-helper · 3091485956-png</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/vibe-helper" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-auto-resume" rel="noopener">自动恢复</a>
             <span class="badge">v0.1.0</span>
             <span class="chip">效率</span>
@@ -263,8 +389,22 @@ footer a{color:var(--ink2)}
     </ul>
   </section>
   <section class="cat" id="cat-utilities">
-    <h2>实用工具<small>2 插件</small></h2>
+    <h2>实用工具<small>3 插件</small></h2>
     <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/awesome-chatgpt" rel="noopener">AI 开源仓库检索</a>
+            <span class="badge">v1.0.0</span>
+            <span class="chip">实用工具</span>
+            <span class="chip">社区</span>
+          </div>
+          <p>从内置索引中离线检索 2500+ 精选的 ChatGPT / 大模型开源仓库，支持按分类与编程语言筛选。</p>
+          <div class="kw"><code>chatgpt</code> <code>llm</code> <code>search</code> <code>awesome-list</code> <code>offline</code></div>
+          <div class="meta">
+            <span>awesome-chatgpt · taishi-i</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/awesome-chatgpt" rel="noopener">仓库</a>
+          </div>
+        </li>
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-beautify" rel="noopener">壁纸美化</a>

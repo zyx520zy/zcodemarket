@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - dev
+  pull_request:
+
+jobs:
+  method-pack-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install benchmark verification dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap ripgrep
+
+      - name: Setup Node for executable skill examples
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate artifact schema fixtures
+        run: bash tests/e2e/artifact-schema-check.sh
+
+      - name: Verify scoped npm distribution artifact
+        run: python tests/helpers/test_npm_distribution.py
+
+      - name: Validate method-pack boundary
+        run: bash tests/e2e/boundary-compliance-check.sh
+
+      - name: Run OpenCode base compatibility suite
+        run: bash tests/opencode/run-tests.sh
+
+      - name: Run Codex plugin sync regression
+        run: bash tests/codex-plugin-sync/test-sync-to-codex-plugin.sh
+
+      - name: Validate benchmark rendering and README installation flow
+        run: bash tests/e2e/agentic-benchmark-render-check.sh
+
+      - name: Run static E2E aggregate
+        # Live Codex host smoke requires a configured Codex CLI; keep default CI host-neutral.
+        run: bash tests/e2e/run-all.sh --full --host-profile none
+
+      - name: Setup Python 3.10 for updater compatibility
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Check updater and workspace helper on Python 3.10
+        run: python -m unittest tests.helpers.test_aegis_update tests.helpers.test_aegis_copy tests.helpers.test_workspace_text_write_compat tests.helpers.test_workspace_evidence_convergence

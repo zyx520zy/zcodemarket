@@ -1,0 +1,45 @@
+{
+  "statusline": {
+    // Shown in this order; available: branch, model, fiveHour, week, context, directory, outputSpeed
+    // outputSpeed: estimated output speed (tok/s).
+    "fields": ["branch", "model", "fiveHour", "week"],
+    "showProviderUsage": true, // false: hide the gateway usage block
+    "separator": " | ",
+    "symbols": {
+      "branch": "⎇",
+      "reset": "⟳",
+      "empty": "–",
+      "fiveHour": "5h",
+      "week": "w",
+      "context": "ctx"
+    }
+  },
+  "providerUsage": {
+    "outputSpeed": false, // true: show estimated output speed (tok/s)
+    "days": 30,     // recent days of spend to count
+    "debug": false  // true: log probes to ~/.agent-tools/logs/usage-debug.log
+  },
+  // log capability: AI session work log; see the extras doc for details.
+  "log": {
+    "enabled": true,                            // false: pause recording without uninstalling
+    "output": "~/.agent-tools/logs/ai-log",     // detailed: one <date>.md file per day; daily: one file
+    "language": "zh",                           // zh | en (detailed report headings)
+    "format": "detailed",                       // detailed | daily
+    "projects": [                               // record only these; empty: record everything
+      // "C:\\projects\\project-a"
+    ]
+  }
+
+  // Optional blocks below: uncomment every line of a block, including its leading comma.
+
+  // at-self-eval, at-daily-log: default projects (otherwise just the current repo).
+  // , "workProjects": [
+  //   "C:\\projects\\project-a",
+  //   "C:\\projects\\project-b"
+  // ]
+
+  // at-daily-log: default file when asked to record; at-self-eval reads it as fallback
+  // , "dailyLog": {
+  //   "output": "C:\\logs\\daily-log.md"
+  // }
+}

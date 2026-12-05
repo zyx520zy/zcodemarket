@@ -1,0 +1,177 @@
+{
+  "$comment": [
+    "记录本 fork 上一次完成上游同步时对齐到的 upstream commit。",
+    "为什么需要它：audit 对已翻译文件只比「标题数」，正文改多少行都看不见 ——",
+    "上游 v6.3.0 给 subagent-driven-development 加了 113 行，我们这边一声不吭。",
+    "有了基线，audit 才能算出「自上次同步以来上游改了哪些文件、各多少行」。",
+    "同步完成后更新 commit / version / date 三个字段。"
+  ],
+  "upstream": "https://github.com/obra/superpowers",
+  "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+  "version": "v7.0.2",
+  "date": "2026-11-16",
+  "evidence": "上游 v7.0.1 / v7.0.2 代码同步完成，保留中文 fork 差异；rc.2 Linux、Windows、Pi、网站构建 CI 全部通过，官方 npm 包下载校验与运行版本检查通过。完整原生宿主会话与跨模型验收单列，不等同代码同步基线。见 docs/evals/upstream-v7.0.2-sync.json 和 docs/evals/release-acceptance-2026-11-15.json。",
+  "trackedPaths": [
+    "skills",
+    "hooks",
+    ".opencode/plugins",
+    ".pi/extensions",
+    ".hermes-plugin",
+    ".muse-plugin",
+    ".antigravity-plugin",
+    ".devin-plugin",
+    "scripts/package-codex-plugin.sh",
+    "scripts/sync-to-codex-plugin.sh"
+  ],
+  "previousPendingSync": {
+    "version": "v7.0.1",
+    "date": "2026-10-28",
+    "status": "implementation-complete-validation-limited",
+    "implemented": [
+      "brainstorming行为翻译及中文语境保留",
+      "SDD/writing-skills按需拆分与executing-plans重复示例移除",
+      "诊断报告及贡献模板配套",
+      "20000 UTF-8字节预算与8项边界回归"
+    ],
+    "intentionalDifferences": [
+      "references沿用中文内容与本fork拆分布局，不声称与上游逐文件相同",
+      "保留中文fork贡献目标与政策，不机械采用上游dev分支或禁止代修他人issue政策"
+    ],
+    "evidence": [
+      "docs/evals/brainstorming-v7.0.1.json",
+      "docs/evals/skill-splitting-v7.0.1.json",
+      "docs/evals/diagnosis-report-v7.0.1.json"
+    ],
+    "remainingVerification": [
+      "当前环境不能git fetch，尚未做基线以来完整远端文件diff，故不推进commit/version全局完成基线",
+      "本机禁止本地监听，brainstorm server网络及停止场景未全通过",
+      "独立Codex代理测试不等同Codex CLI或Claude压缩运行时验收"
+    ]
+  },
+  "previousBaseline": {
+    "version": "v7.0.0",
+    "commit": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+    "date": "2026-10-19",
+    "evidence": "上游 v7.0.0 对齐完成：brainstorming 按 v7 从头重译（先判断知道多少、一次一个开放问题、分块复述、意图清楚后再定规模、builder check 取代 spec 审查，新增 builder-check-prompt.md、删除 spec-document-reviewer-prompt.md）；hooks/session-start 与 run-hook.cmd（空 PATH、反斜杠路径、Windows bash 查找与退出码）；task-done 静默成功记账；sdd-workspace 仅首次创建 .gitignore 与 Windows 路径归一化；server.cjs 字面插入；requesting-code-review 的 BASE_SHA 改用 cut；systematic-debugging 示例只报告变量是否设置。有意保留的分歧：brainstorming 译文补充了中文语境说明——跳过提问须对方明确接受，“你看着办/你定吧”是请你拿主意、应提方案而非跳过流程（eval 中 after 版两次把“你看着办”当成跳过提问并提前构建，补充后复测未再出现）；skills/writing-skills/render-graphs.js 仍为 CJS；subagent-driven-development/scripts/task-brief 额外识别「任务 N」标题。"
+  },
+  "acceptance": {
+    "status": "core-regressions-verified-native-sessions-pending",
+    "ci": "https://github.com/jnMetaCode/superpowers-zh/actions/runs/43664176554",
+    "nativeValidator": "Antigravity CLI 1.5.7: 21 skills, zero errors, three documented cross-harness warnings",
+    "evidence": [
+      "docs/evals/upstream-v7.0.2-sync.json",
+      "docs/evals/brainstorming-v7.0.2.json",
+      "docs/evals/upstream-skill-audit-v7.0.2.json",
+      "docs/evals/brainstorming-v7.0.2-samples.json",
+      "docs/evals/brainstorming-why-contract.json",
+      "docs/evals/release-acceptance-2026-11-15.json",
+      "docs/evals/antigravity-native-validation-2026-11-15.json"
+    ],
+    "remaining": [
+      "Four native harness clean-session transcripts",
+      "Broader cross-model multi-turn behavioral evaluations",
+      "Real agents/openai.yaml metadata before dedicated Codex portal publication"
+    ],
+    "intentionalDifferences": [
+      "task-start calls task-brief and task-done calls sdd-workspace via Bash; both validated with stripped execution bits in real packed installer test"
+    ]
+  },
+  "forkAudit": {
+    "hooks/session-start": {
+      "runtime": true,
+      "reason": "Chinese fork must bootstrap superpowers-zh:using-superpowers (#124), not the upstream plugin namespace.",
+      "upstreamSha256": "38fdeed045b28b62034a809e45602e33358573acbc23c83787d76d449cb89902",
+      "forkSha256": "8474095c426e722401b72e28834c9e076b94e2baf7a12704cf8932e8d531198f"
+    },
+    "skills/executing-plans/scripts/task-start": {
+      "runtime": true,
+      "reason": "Invoke task-brief through Bash; installed archive regression reproduced exit 126 when executable bits were stripped.",
+      "upstreamSha256": "4ae7ce3b6777c3240af786197836a6b4bbf3b0ee831c25f147c149ea8db54a21",
+      "forkSha256": "e8806b46963077a69c7e84bb8a8cbc32c95531a9b6e704210c03257fee6ffc76"
+    },
+    "skills/executing-plans/scripts/task-done": {
+      "runtime": true,
+      "reason": "Invoke sdd-workspace through Bash; installed archive regression reproduced exit 126 when executable bits were stripped.",
+      "upstreamSha256": "ac0b5ebafc7d471507b7e94d88da77a11f187ba277c8d48fefaf8ff3e4fee50e",
+      "forkSha256": "5eb8669a2ff24e89c675e4b65e17f703e4f0f235341e5cd13ed267e7b8b27ed8"
+    },
+    "skills/subagent-driven-development/SKILL.md": {
+      "headingDelta": 2,
+      "reason": "Retained Chinese layout: split Finish and Example Workflow headings; setup/resuming/preflight merged in a mandatory-read reference, batching remains inline.",
+      "targets": [
+        "skills/subagent-driven-development/references/preflight-and-resuming.md",
+        "skills/subagent-driven-development/references/report-handling.md",
+        "skills/subagent-driven-development/references/final-review.md",
+        "skills/subagent-driven-development/references/finishing.md"
+      ],
+      "upstreamSha256": "1baf70e307bde682c462513c86116333f1f066168c6710f45145bf5f0b00828d",
+      "forkSha256": "bfc58538752c3a9200b4a2ba5717885e43692e7b04b5216d5896fefda1082754",
+      "identifiers": [
+        "scripts/sdd-workspace",
+        "/progress.md",
+        "references/resuming.md",
+        "references/preflight.md",
+        "references/batching.md",
+        "references/handling-reports.md",
+        "references/cannot-verify.md"
+      ],
+      "targetSha256": {
+        "skills/subagent-driven-development/references/preflight-and-resuming.md": "5de92a3ce58112b13d6f361a026d2ab4bcf53a16abb544e1e382e47fbfc17660",
+        "skills/subagent-driven-development/references/report-handling.md": "5846a977fa03995a850f95428d0f71e0f50965b6b31c2c5ea38ae57837d04225",
+        "skills/subagent-driven-development/references/final-review.md": "1dcad16a5cffd77a014b9c959e56734ae8b1a4e08bb5f1775a1cf7c4892ccaae",
+        "skills/subagent-driven-development/references/finishing.md": "7115f36092168d513a1eb27e88b9cd721df05aabc52959b7817f01dce665f257"
+      }
+    },
+    "skills/writing-skills/SKILL.md": {
+      "headingDelta": 1,
+      "reason": "Chinese SDO heading retained; existing root Anthropic/reference documents retained instead of relocated upstream paths.",
+      "targets": [
+        "skills/writing-skills/anthropic-best-practices.md",
+        "skills/writing-skills/testing-skills-with-subagents.md"
+      ],
+      "upstreamSha256": "8cb3ac68c6d8c4bb46886b998b09af7989643cab8bd0e46ee86dd62e64546bbe",
+      "forkSha256": "3f19c64688cc1edc82485cc9faf6875654483c665dc28e545ef21d8cf687c877",
+      "identifiers": [
+        "references/anthropic-best-practices.md",
+        "references/testing-skills-with-subagents.md"
+      ],
+      "targetSha256": {
+        "skills/writing-skills/anthropic-best-practices.md": "0b5c85d5b2ae26ac3a27ca7238f588ce2e078c1dc4cfa2359b2702d6eb3a2c52",
+        "skills/writing-skills/testing-skills-with-subagents.md": "eb13ee27f429599912737ec7e9a411caacaab276fa179b109f6c6592da6eebd5"
+      }
+    },
+    "skills/subagent-driven-development/references/final-review.md": {
+      "reason": "Chinese final-review/finishing split and in-text model-selection/breaker guidance; the containing skill and fix-loop reference remain present.",
+      "targets": [
+        "skills/subagent-driven-development/SKILL.md",
+        "skills/subagent-driven-development/references/fix-loop.md",
+        "skills/subagent-driven-development/references/finishing.md"
+      ],
+      "upstreamSha256": "6c9e12093e46c4ad0a203bc07709c17e3470f855f1b78e55c5e7b722a012a32c",
+      "forkSha256": "1dcad16a5cffd77a014b9c959e56734ae8b1a4e08bb5f1775a1cf7c4892ccaae",
+      "identifiers": [
+        "SKILL.md",
+        "references/fix-loop.md"
+      ],
+      "targetSha256": {
+        "skills/subagent-driven-development/SKILL.md": "bfc58538752c3a9200b4a2ba5717885e43692e7b04b5216d5896fefda1082754",
+        "skills/subagent-driven-development/references/fix-loop.md": "804704987563ec3a6cf45af37f05158c7fe3b10a1fc7fdbd98594f72faa73c2f",
+        "skills/subagent-driven-development/references/finishing.md": "7115f36092168d513a1eb27e88b9cd721df05aabc52959b7817f01dce665f257"
+      }
+    },
+    "skills/subagent-driven-development/references/fix-loop.md": {
+      "reason": "Chinese model-selection reference uses section name rather than the literal containing SKILL.md filename.",
+      "targets": [
+        "skills/subagent-driven-development/SKILL.md"
+      ],
+      "upstreamSha256": "1938ce707915efc44021e563ebc29666329e20ad861b6c50b89f305b8f4e8d8b",
+      "forkSha256": "804704987563ec3a6cf45af37f05158c7fe3b10a1fc7fdbd98594f72faa73c2f",
+      "identifiers": [
+        "SKILL.md"
+      ],
+      "targetSha256": {
+        "skills/subagent-driven-development/SKILL.md": "bfc58538752c3a9200b4a2ba5717885e43692e7b04b5216d5896fefda1082754"
+      }
+    }
+  }
+}

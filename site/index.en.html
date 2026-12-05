@@ -88,19 +88,47 @@ footer a{color:var(--ink2)}
 <div class="head">
   <h1>ZCode plugin marketplace</h1>
   <p>A GitHub-based plugin marketplace for ZCode. Add this repo as a marketplace source to install the plugins below; this page offers browsing and live filtering, generated from marketplace.json.</p>
-  <div class="stats"><span>13 plugins</span><span>3 categories</span><span>7 third-party sources</span></div>
+  <div class="stats"><span>23 plugins</span><span>3 categories</span><span>7 third-party sources</span></div>
   <div class="addbox">Add marketplace: Plugin Marketplace → Add → Add Plugin Marketplace, paste <code>zyx520zy/zcodemarket</code></div>
-  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>7</small></button> <button data-target="#cat-productivity">Productivity<small>4</small></button> <button data-target="#cat-utilities">Utilities<small>2</small></button></nav>
+  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>15</small></button> <button data-target="#cat-productivity">Productivity<small>5</small></button> <button data-target="#cat-utilities">Utilities<small>3</small></button></nav>
   <div class="filterrow">
     <input id="filter" class="filter" type="search" placeholder="Filter plugins (name / description / keyword)…" aria-label="Filter plugins (name / description / keyword)…" autocomplete="off">
-    <span class="count" id="count" aria-live="polite">13 plugins</span>
+    <span class="count" id="count" aria-live="polite">23 plugins</span>
   </div>
 </div>
 
 <main>
   <section class="cat" id="cat-developer-tools">
-    <h2>Developer tools<small>7 plugins</small></h2>
+    <h2>Developer tools<small>15 plugins</small></h2>
     <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/aegis" rel="noopener">Aegis</a>
+            <span class="badge">v2.16.1</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Core skills library for coding agents: first-principles review, planning, TDD, systematic debugging, parallel subagents and code review, plus a session-start hook that injects its compact hot path.</p>
+          <div class="kw"><code>skills</code> <code>tdd</code> <code>debugging</code> <code>workflow</code> <code>hooks</code></div>
+          <div class="meta">
+            <span>aegis · Aegis Maintainers</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/aegis" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/agent-tools" rel="noopener">Agent Tools</a>
+            <span class="badge">v0.32.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Git-based engineering workflow skills: Conventional Commits from staged changes, daily work logs from Git history, code review of diffs and PRs, simplification refactors, self-evaluation write-ups and ZenTao bug/task handling.</p>
+          <div class="kw"><code>git</code> <code>commit</code> <code>code-review</code> <code>workflow</code> <code>zentao</code></div>
+          <div class="meta">
+            <span>agent-tools · kairyou</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/agent-tools" rel="noopener">repo</a>
+          </div>
+        </li>
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/commit-writer" rel="noopener">Commit Writer</a>
@@ -159,6 +187,20 @@ footer a{color:var(--ink2)}
         </li>
         <li>
           <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/go-ultimate" rel="noopener">Go Ultimate</a>
+            <span class="badge">v0.15.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Opinionated Go development skill: architecture, conventions, production readiness, repo and CI hygiene, review and MCP/agent patterns, plus six language-agnostic companions: minimal-change mode, code review, audits, PR simplification and technical documentation.</p>
+          <div class="kw"><code>go</code> <code>golang</code> <code>code-review</code> <code>architecture</code> <code>skills</code></div>
+          <div class="meta">
+            <span>go-ultimate · Djarvur</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/go-ultimate" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">Plugin Scaffold</a>
             <span class="badge">v0.1.0</span>
             <span class="chip">Developer tools</span>
@@ -169,6 +211,20 @@ footer a{color:var(--ink2)}
           <div class="meta">
             <span>plugin-scaffold · zcodemarket</span>
             <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/plugin-scaffold" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/proveit" rel="noopener">Prove It</a>
+            <span class="badge">v2.1.2</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Agent skills that won&#x27;t call work done until a check proves it: spec to tests to shipped code, every test shown to catch the bug it guards, test-case generation and documentation gap review.</p>
+          <div class="kw"><code>testing</code> <code>qa</code> <code>verification</code> <code>docs-review</code> <code>skills</code></div>
+          <div class="meta">
+            <span>proveit · xtieume</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/proveit" rel="noopener">repo</a>
           </div>
         </li>
         <li>
@@ -199,10 +255,66 @@ footer a{color:var(--ink2)}
             <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/speccode" rel="noopener">repo</a>
           </div>
         </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/superpowers-zh" rel="noopener">Superpowers 中文版</a>
+            <span class="badge">v1.9.1</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Chinese-enhanced edition of superpowers: 21 skills (15 translated, 4 original, 2 kept from upstream) for brainstorming, planning, TDD, systematic debugging and Git workflow, plus a session-start hook that injects the skill index.</p>
+          <div class="kw"><code>workflow</code> <code>tdd</code> <code>debugging</code> <code>skills</code> <code>hooks</code></div>
+          <div class="meta">
+            <span>superpowers-zh · jnMetaCode</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/superpowers-zh" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/t-tools" rel="noopener">T Tools</a>
+            <span class="badge">v1.0.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>DDD-driven development skills for Rust, React, WeChat mini-program, Flutter, Chrome Extension and Shopify App projects: decision, design, documentation and delivery workflows with sub-agents.</p>
+          <div class="kw"><code>ddd</code> <code>rust</code> <code>react</code> <code>flutter</code> <code>miniapp</code></div>
+          <div class="meta">
+            <span>t-tools · T Team</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/t-tools" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/tui-design" rel="noopener">TUI Design</a>
+            <span class="badge">v0.2.1</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Design and build polished terminal user interfaces (TUI) with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink.</p>
+          <div class="kw"><code>tui</code> <code>terminal</code> <code>cli</code> <code>design</code> <code>skills</code></div>
+          <div class="meta">
+            <span>tui-design · pageton</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/tui-design" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/ui-ux-pro-max" rel="noopener">UI UX Pro Max</a>
+            <span class="badge">v2.15.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">community</span>
+          </div>
+          <p>UI/UX design intelligence with a searchable local database: 80 styles, 194 palettes, 74 font pairings, 25 charts and 23 stacks (React, Next.js, Vue, Svelte, Tailwind, Flutter and more). Use when designing, building or reviewing UI: pages, components, color schemes, typography, layout, accessibility, animation or data visualization. Needs Python 3; no third-party packages.</p>
+          <div class="kw"><code>ui</code> <code>ux</code> <code>design-system</code> <code>color-palette</code> <code>typography</code></div>
+          <div class="meta">
+            <span>ui-ux-pro-max · nextlevelbuilder</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/ui-ux-pro-max" rel="noopener">repo</a>
+          </div>
+        </li>
     </ul>
   </section>
   <section class="cat" id="cat-productivity">
-    <h2>Productivity<small>4 plugins</small></h2>
+    <h2>Productivity<small>5 plugins</small></h2>
     <ul class="grid">
         <li>
           <div class="card-top">
@@ -248,6 +360,20 @@ footer a{color:var(--ink2)}
         </li>
         <li>
           <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/vibe-helper" rel="noopener">Vibe Helper</a>
+            <span class="badge">v0.5.0</span>
+            <span class="chip">Productivity</span>
+            <span class="chip">community</span>
+          </div>
+          <p>From a one-sentence product idea to a development-ready delivery package: one orchestrator plus five PM skills covering product brief, competitive research, user voice, requirements layering and technical framework, with evidence grading and decision panels.</p>
+          <div class="kw"><code>product-management</code> <code>prd</code> <code>requirements</code> <code>competitive-analysis</code> <code>skills</code></div>
+          <div class="meta">
+            <span>vibe-helper · 3091485956-png</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/vibe-helper" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-auto-resume" rel="noopener">Auto Resume</a>
             <span class="badge">v0.1.0</span>
             <span class="chip">Productivity</span>
@@ -263,8 +389,22 @@ footer a{color:var(--ink2)}
     </ul>
   </section>
   <section class="cat" id="cat-utilities">
-    <h2>Utilities<small>2 plugins</small></h2>
+    <h2>Utilities<small>3 plugins</small></h2>
     <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/awesome-chatgpt" rel="noopener">Awesome ChatGPT Search</a>
+            <span class="badge">v1.0.0</span>
+            <span class="chip">Utilities</span>
+            <span class="chip">community</span>
+          </div>
+          <p>Search 2500+ curated ChatGPT and LLM open-source repositories from a bundled index, offline, with category and language filters.</p>
+          <div class="kw"><code>chatgpt</code> <code>llm</code> <code>search</code> <code>awesome-list</code> <code>offline</code></div>
+          <div class="meta">
+            <span>awesome-chatgpt · taishi-i</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/awesome-chatgpt" rel="noopener">repo</a>
+          </div>
+        </li>
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-beautify" rel="noopener">ZCode Beautify</a>

@@ -82,6 +82,41 @@ def check_frontmatter(md_path: Path) -> tuple[str | None, bool]:
     return fm_name, bool(desc)
 
 
+def validate_component_dir(entry_name: str, mlabel: str, key: str, comp: str, src_dir: Path, src_root: Path) -> None:
+    """Check one skills/commands path from the manifest: inside the plugin, present, non-empty."""
+    comp_dir = (src_dir / comp).resolve()
+    if comp_dir == src_root or not inside(src_root, comp_dir):
+        err(f"{mlabel}: {key} path {comp!r} escapes the plugin root")
+        return
+    if comp_dir.is_file():
+        # A listed path may be a single command file.
+        if key == "commands" and comp_dir.suffix == ".md":
+            return
+        err(f"{mlabel}: {key} path {comp!r} is a file, expected a directory")
+        return
+    if not comp_dir.is_dir():
+        err(f"{mlabel}: {key} directory not found: {comp!r}")
+        return
+    if key == "skills":
+        # The path is either one skill directory or a root holding <name>/ ones.
+        skill_dirs = ([comp_dir] if (comp_dir / "SKILL.md").is_file() else
+                      [sub for sub in sorted(comp_dir.iterdir()) if sub.is_dir() and (sub / "SKILL.md").exists()])
+        if not skill_dirs:
+            err(f"{mlabel}: skills directory {comp!r} contains no <name>/SKILL.md")
+        for sub in skill_dirs:
+            sk = sub / "SKILL.md"
+            fm_name, has_desc = check_frontmatter(sk)
+            # Upstream authors commonly namespace the frontmatter
+            # name differently from the folder (e.g. pstack-*), so
+            # a mismatch is a warning, not a rejection.
+            if fm_name is not None and fm_name != sub.name:
+                warn(f"{rel(sk)}: frontmatter name {fm_name!r} != directory name {sub.name!r}")
+            if not has_desc:
+                err(f"{rel(sk)}: frontmatter is missing a description")
+    elif not any(comp_dir.rglob("*.md")):
+        err(f"{mlabel}: commands directory {comp!r} contains no .md file")
+
+
 def validate_local_plugin(entry_name: str, src_dir: Path):
     manifest_path = src_dir / ".zcode-plugin" / "plugin.json"
     if not manifest_path.exists():
@@ -111,37 +146,14 @@ def validate_local_plugin(entry_name: str, src_dir: Path):
         comp = manifest.get(key)
         if comp is None:
             continue
-        if not isinstance(comp, str):
-            err(f"{mlabel}: {key} must be a relative directory path")
+        # ZCode takes a directory, a list of directories/files, or an inline
+        # definition; only the first two name paths on disk.
+        items = comp if isinstance(comp, list) else [comp]
+        if not items or not all(isinstance(item, str) and item for item in items):
+            err(f"{mlabel}: {key} must be a relative directory path or a list of them")
             continue
-        comp_dir = (src_dir / comp).resolve()
-        if comp_dir == src_root or not inside(src_root, comp_dir):
-            err(f"{mlabel}: {key} path {comp!r} escapes the plugin root")
-            continue
-        if not comp_dir.is_dir():
-            err(f"{mlabel}: {key} directory not found: {comp!r}")
-            continue
-        if key == "skills":
-            found = False
-            for sub in sorted(comp_dir.iterdir()):
-                if not sub.is_dir():
-                    continue
-                sk = sub / "SKILL.md"
-                if sk.exists():
-                    found = True
-                    fm_name, has_desc = check_frontmatter(sk)
-                    # Upstream authors commonly namespace the frontmatter
-                    # name differently from the folder (e.g. pstack-*), so
-                    # a mismatch is a warning, not a rejection.
-                    if fm_name is not None and fm_name != sub.name:
-                        warn(f"{rel(sk)}: frontmatter name {fm_name!r} != directory name {sub.name!r}")
-                    if not has_desc:
-                        err(f"{rel(sk)}: frontmatter is missing a description")
-            if not found:
-                err(f"{mlabel}: skills directory {comp!r} contains no <name>/SKILL.md")
-        else:
-            if not any(p.suffix == ".md" for p in comp_dir.iterdir()):
-                err(f"{mlabel}: commands directory {comp!r} contains no .md file")
+        for item in items:
+            validate_component_dir(entry_name, mlabel, key, item, src_dir, src_root)
 
     hooks = manifest.get("hooks")
     if isinstance(hooks, str):

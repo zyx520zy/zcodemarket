@@ -1,0 +1,27 @@
+{
+  "name": "proveit",
+  "description": "Agent skills that won't call work done until a check proves it: spec to tests to shipped code, and every test shown to catch the bug it guards.",
+  "version": "2.1.2",
+  "author": {
+    "name": "xtieume"
+  },
+  "homepage": "https://github.com/xtieume/proveit",
+  "repository": "https://github.com/xtieume/proveit",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "testing",
+    "test-cases",
+    "qa",
+    "quality-assurance",
+    "docs-review",
+    "documentation",
+    "notion",
+    "markdown",
+    "export",
+    "playwright",
+    "browser-automation"
+  ],
+  "skills": "./.agents/skills",
+  "skillInstructions": "Load skills with the native Skill tool. When a skill requests an independent implementer or reviewer, use Agent with subagent_type coder; use explore for read-only codebase discovery. Map general-purpose subagents to these supported types. Use TodoList for task tracking and AskUserQuestion for clarification when available."
+}

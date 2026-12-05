@@ -163,6 +163,222 @@
       ]
     },
     {
+      "name": "ui-ux-pro-max",
+      "source": "./plugins/ui-ux-pro-max",
+      "version": "2.15.0",
+      "displayName": "UI UX Pro Max",
+      "displayName_i18n": {
+        "en": "UI UX Pro Max",
+        "zh-CN": "UI/UX 设计智囊"
+      },
+      "description": "UI/UX design intelligence with a searchable local database: 80 styles, 194 palettes, 74 font pairings, 25 charts and 23 stacks (React, Next.js, Vue, Svelte, Tailwind, Flutter and more). Use when designing, building or reviewing UI: pages, components, color schemes, typography, layout, accessibility, animation or data visualization. Needs Python 3; no third-party packages.",
+      "description_i18n": {
+        "en": "UI/UX design intelligence with a searchable local database: 80 styles, 194 palettes, 74 font pairings, 25 charts and 23 stacks (React, Next.js, Vue, Svelte, Tailwind, Flutter and more). Use when designing, building or reviewing UI: pages, components, color schemes, typography, layout, accessibility, animation or data visualization. Needs Python 3; no third-party packages.",
+        "zh-CN": "UI/UX 设计智囊：可检索的本地数据库，含 80 种风格、194 套配色、74 组字体搭配、25 种图表与 23 个技术栈（React、Next.js、Vue、Svelte、Tailwind、Flutter 等）。设计、构建或评审界面时使用：页面、组件、配色、字体、布局、无障碍、动效与数据可视化。需要 Python 3，无第三方依赖。"
+      },
+      "author": {
+        "name": "nextlevelbuilder",
+        "url": "https://github.com/nextlevelbuilder"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "ui",
+        "ux",
+        "design-system",
+        "color-palette",
+        "typography"
+      ]
+    },
+    {
+      "name": "superpowers-zh",
+      "source": "./plugins/superpowers-zh",
+      "version": "1.9.1",
+      "displayName": "Superpowers 中文版",
+      "displayName_i18n": {
+        "en": "Superpowers 中文版",
+        "zh-CN": "Superpowers 中文版"
+      },
+      "description": "Chinese-enhanced edition of superpowers: 21 skills (15 translated, 4 original, 2 kept from upstream) for brainstorming, planning, TDD, systematic debugging and Git workflow, plus a session-start hook that injects the skill index.",
+      "description_i18n": {
+        "en": "Chinese-enhanced edition of superpowers: 21 skills (15 translated, 4 original, 2 kept from upstream) for brainstorming, planning, TDD, systematic debugging and Git workflow, plus a session-start hook that injects the skill index.",
+        "zh-CN": "superpowers 中文增强版：21 个技能（15 个翻译、4 个中国原创、2 个上游保留），覆盖头脑风暴、写计划、TDD、系统化调试与 Git 工作流；会话启动时通过钩子自动注入技能索引。"
+      },
+      "author": {
+        "name": "jnMetaCode",
+        "url": "https://github.com/jnMetaCode"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "workflow",
+        "tdd",
+        "debugging",
+        "skills",
+        "hooks"
+      ]
+    },
+    {
+      "name": "aegis",
+      "source": "./plugins/aegis",
+      "version": "2.16.1",
+      "displayName": "Aegis",
+      "displayName_i18n": {
+        "en": "Aegis",
+        "zh-CN": "Aegis 工程技能库"
+      },
+      "description": "Core skills library for coding agents: first-principles review, planning, TDD, systematic debugging, parallel subagents and code review, plus a session-start hook that injects its compact hot path.",
+      "description_i18n": {
+        "en": "Core skills library for coding agents: first-principles review, planning, TDD, systematic debugging, parallel subagents and code review, plus a session-start hook that injects its compact hot path.",
+        "zh-CN": "面向编码智能体的核心技能库：第一性原理评审、规划、TDD、系统化调试、并行子代理与代码评审，会话启动时通过钩子注入精简的热路径指引。"
+      },
+      "author": {
+        "name": "Aegis Maintainers",
+        "url": "https://github.com/GanyuanRan"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "skills",
+        "tdd",
+        "debugging",
+        "workflow",
+        "hooks"
+      ]
+    },
+    {
+      "name": "agent-tools",
+      "source": "./plugins/agent-tools",
+      "version": "0.32.0",
+      "displayName": "Agent Tools",
+      "displayName_i18n": {
+        "en": "Agent Tools",
+        "zh-CN": "研发工作流技能"
+      },
+      "description": "Git-based engineering workflow skills: Conventional Commits from staged changes, daily work logs from Git history, code review of diffs and PRs, simplification refactors, self-evaluation write-ups and ZenTao bug/task handling.",
+      "description_i18n": {
+        "en": "Git-based engineering workflow skills: Conventional Commits from staged changes, daily work logs from Git history, code review of diffs and PRs, simplification refactors, self-evaluation write-ups and ZenTao bug/task handling.",
+        "zh-CN": "基于 Git 的研发工作流技能：从暂存改动生成 Conventional Commits 提交信息、按 Git 历史汇总日报、评审 diff 与 PR、简化重构、生成述职自评，以及禅道 Bug/任务处理。"
+      },
+      "author": {
+        "name": "kairyou",
+        "url": "https://github.com/kairyou"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "git",
+        "commit",
+        "code-review",
+        "workflow",
+        "zentao"
+      ]
+    },
+    {
+      "name": "t-tools",
+      "source": "./plugins/t-tools",
+      "version": "1.0.0",
+      "displayName": "T Tools",
+      "displayName_i18n": {
+        "en": "T Tools",
+        "zh-CN": "DDD 全栈技能集"
+      },
+      "description": "DDD-driven development skills for Rust, React, WeChat mini-program, Flutter, Chrome Extension and Shopify App projects: decision, design, documentation and delivery workflows with sub-agents.",
+      "description_i18n": {
+        "en": "DDD-driven development skills for Rust, React, WeChat mini-program, Flutter, Chrome Extension and Shopify App projects: decision, design, documentation and delivery workflows with sub-agents.",
+        "zh-CN": "DDD 驱动的全栈开发技能：面向 Rust、React、微信小程序、Flutter、Chrome 扩展与 Shopify 应用，覆盖决策、设计、文档与交付工作流。"
+      },
+      "author": {
+        "name": "T Team",
+        "url": "https://github.com/timzaak"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "ddd",
+        "rust",
+        "react",
+        "flutter",
+        "miniapp"
+      ]
+    },
+    {
+      "name": "go-ultimate",
+      "source": "./plugins/go-ultimate",
+      "version": "0.15.0",
+      "displayName": "Go Ultimate",
+      "displayName_i18n": {
+        "en": "Go Ultimate",
+        "zh-CN": "Go 开发技能"
+      },
+      "description": "Opinionated Go development skill: architecture, conventions, production readiness, repo and CI hygiene, review and MCP/agent patterns, plus six language-agnostic companions: minimal-change mode, code review, audits, PR simplification and technical documentation.",
+      "description_i18n": {
+        "en": "Opinionated Go development skill: architecture, conventions, production readiness, repo and CI hygiene, review and MCP/agent patterns, plus six language-agnostic companions: minimal-change mode, code review, audits, PR simplification and technical documentation.",
+        "zh-CN": "观点鲜明的 Go 开发技能：架构、约定、生产就绪、仓库与 CI 规范、评审、MCP/Agent 模式；另附 6 个通用伴生技能：最小改动模式、代码评审、审计、PR 简化与技术文档。"
+      },
+      "author": {
+        "name": "Djarvur",
+        "url": "https://github.com/Djarvur"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "go",
+        "golang",
+        "code-review",
+        "architecture",
+        "skills"
+      ]
+    },
+    {
+      "name": "proveit",
+      "source": "./plugins/proveit",
+      "version": "2.1.2",
+      "displayName": "Prove It",
+      "displayName_i18n": {
+        "en": "Prove It",
+        "zh-CN": "证据驱动交付"
+      },
+      "description": "Agent skills that won't call work done until a check proves it: spec to tests to shipped code, every test shown to catch the bug it guards, test-case generation and documentation gap review.",
+      "description_i18n": {
+        "en": "Agent skills that won't call work done until a check proves it: spec to tests to shipped code, every test shown to catch the bug it guards, test-case generation and documentation gap review.",
+        "zh-CN": "「拿出证据才算完成」的工程技能：从规格到测试再到交付代码，逐条证明每个测试确实能抓住它守护的缺陷；另含测试用例生成与文档缺口评审。"
+      },
+      "author": {
+        "name": "xtieume",
+        "url": "https://github.com/xtieume"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "testing",
+        "qa",
+        "verification",
+        "docs-review",
+        "skills"
+      ]
+    },
+    {
+      "name": "tui-design",
+      "source": "./plugins/tui-design",
+      "version": "0.2.1",
+      "displayName": "TUI Design",
+      "displayName_i18n": {
+        "en": "TUI Design",
+        "zh-CN": "TUI 界面设计"
+      },
+      "description": "Design and build polished terminal user interfaces (TUI) with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink.",
+      "description_i18n": {
+        "en": "Design and build polished terminal user interfaces (TUI) with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink.",
+        "zh-CN": "设计并实现精致的终端用户界面（TUI），提供 Bubble Tea、Textual、Ratatui 与 Ink 的生产级模式。"
+      },
+      "author": {
+        "name": "pageton",
+        "url": "https://github.com/pageton"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "tui",
+        "terminal",
+        "cli",
+        "design",
+        "skills"
+      ]
+    },
+    {
       "name": "meow-memorycarry-zcode",
       "source": "./plugins/meow-memorycarry-zcode",
       "version": "0.1.5",
@@ -265,6 +481,33 @@
       ]
     },
     {
+      "name": "vibe-helper",
+      "source": "./plugins/vibe-helper",
+      "version": "0.5.0",
+      "displayName": "Vibe Helper",
+      "displayName_i18n": {
+        "en": "Vibe Helper",
+        "zh-CN": "产品需求交付包"
+      },
+      "description": "From a one-sentence product idea to a development-ready delivery package: one orchestrator plus five PM skills covering product brief, competitive research, user voice, requirements layering and technical framework, with evidence grading and decision panels.",
+      "description_i18n": {
+        "en": "From a one-sentence product idea to a development-ready delivery package: one orchestrator plus five PM skills covering product brief, competitive research, user voice, requirements layering and technical framework, with evidence grading and decision panels.",
+        "zh-CN": "从一句话产品想法到可直接开工的交付包：一个全流程编排器加 5 个产品经理技能，覆盖产品 Brief、竞品调研、用户声音、需求分层与技术框架，支持证据分级与决策面板。"
+      },
+      "author": {
+        "name": "3091485956-png",
+        "url": "https://github.com/3091485956-png"
+      },
+      "category": "productivity",
+      "keywords": [
+        "product-management",
+        "prd",
+        "requirements",
+        "competitive-analysis",
+        "skills"
+      ]
+    },
+    {
       "name": "zcode-tokenspeed",
       "source": "./plugins/zcode-tokenspeed",
       "version": "0.6.23",
@@ -315,6 +558,33 @@
         "theme",
         "beautify",
         "monet"
+      ]
+    },
+    {
+      "name": "awesome-chatgpt",
+      "source": "./plugins/awesome-chatgpt",
+      "version": "1.0.0",
+      "displayName": "Awesome ChatGPT Search",
+      "displayName_i18n": {
+        "en": "Awesome ChatGPT Search",
+        "zh-CN": "AI 开源仓库检索"
+      },
+      "description": "Search 2500+ curated ChatGPT and LLM open-source repositories from a bundled index, offline, with category and language filters.",
+      "description_i18n": {
+        "en": "Search 2500+ curated ChatGPT and LLM open-source repositories from a bundled index, offline, with category and language filters.",
+        "zh-CN": "从内置索引中离线检索 2500+ 精选的 ChatGPT / 大模型开源仓库，支持按分类与编程语言筛选。"
+      },
+      "author": {
+        "name": "taishi-i",
+        "url": "https://github.com/taishi-i"
+      },
+      "category": "utilities",
+      "keywords": [
+        "chatgpt",
+        "llm",
+        "search",
+        "awesome-list",
+        "offline"
       ]
     },
     {

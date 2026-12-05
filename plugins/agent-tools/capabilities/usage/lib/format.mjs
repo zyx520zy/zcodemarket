@@ -1,0 +1,377 @@
+// Turns gateway payloads into the compact one-line usage message.
+// Lines carry no branding prefix; each display surface adds its own context
+// (hook name, statusline position, toast title) if it needs any.
+
+import { newApiQuotaScale, providerUsageDays } from "./config.mjs";
+
+const ONE_API_HARD_LIMIT_SENTINEL_USD = 1_000_000;
+
+const RESET_TIME_FIELDS = Object.freeze({
+  // Sub2API rate-limit entries returned alongside quota usage.
+  SUB2API_RATE_LIMIT: "reset_at",
+  // Sub2API /v1/usage response: subscription weekly-window anchor.
+  SUB2API_SUBSCRIPTION_WEEKLY_START: "weekly_window_start",
+  // OpenRouter /api/v1/key response: absolute key-limit reset.
+  OPENROUTER_KEY_LIMIT: "limit_reset",
+});
+
+export function pickNumber(obj, keys) {
+  for (const key of keys) {
+    const value = obj?.[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  }
+  return undefined;
+}
+
+export function formatMoney(value) {
+  return `$${value.toFixed(value >= 100 ? 0 : 1)}`;
+}
+
+function formatMaybeMoney(value, unit = "USD") {
+  if (unit === "USD" || unit === "$") return formatMoney(value);
+  return `${value.toLocaleString("en-US", { maximumFractionDigits: 1 })} ${unit}`;
+}
+
+async function formatNewApiQuota(value) {
+  const scale = await newApiQuotaScale();
+  if (Number.isFinite(scale) && scale > 0) return formatMoney(value / scale);
+  return value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+export function usageRoot(data) {
+  return data?.data && typeof data.data === "object" ? data.data : data;
+}
+
+function shortDate(value) {
+  if (!value) return "";
+  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return match ? `${match[2]}-${match[3]}` : "";
+}
+
+function timestampMs(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value < 1e12 ? value * 1000 : value;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function compactDurationUntil(value) {
+  const resetMs = timestampMs(value);
+  if (resetMs === undefined) return "";
+
+  const remainingMs = resetMs - Date.now();
+  if (remainingMs <= 0) return "";
+
+  let seconds = Math.floor(remainingMs / 1000);
+  if (seconds <= 0) return "0m";
+  const days = Math.floor(seconds / 86400);
+  seconds %= 86400;
+  const hours = Math.floor(seconds / 3600);
+  seconds %= 3600;
+  const minutes = Math.floor(seconds / 60);
+  if (days) return `${days}d${hours}h`;
+  if (hours) return `${hours}h${minutes}m`;
+  return `${minutes}m`;
+}
+
+function rateLimitResetAt(entry) {
+  const value = entry?.[RESET_TIME_FIELDS.SUB2API_RATE_LIMIT];
+  return timestampMs(value) === undefined ? undefined : value;
+}
+
+function weeklyResetAt(subscription) {
+  const startMs = timestampMs(
+    subscription?.[RESET_TIME_FIELDS.SUB2API_SUBSCRIPTION_WEEKLY_START]
+  );
+  return startMs === undefined ? undefined : startMs + 7 * 86400 * 1000;
+}
+
+function hasSubscriptionLimits(root) {
+  const sub = root?.subscription || {};
+  return [
+    "daily_limit_usd",
+    "weekly_limit_usd",
+    "monthly_limit_usd",
+    "daily_usage_usd",
+    "weekly_usage_usd",
+    "monthly_usage_usd",
+  ].some((key) => pickNumber(sub, [key]) !== undefined);
+}
+
+function isQuotaLimitedUsage(root) {
+  return root?.mode === "quota_limited" || root?.quota;
+}
+
+function isSubscriptionUsage(root) {
+  return hasSubscriptionLimits(root) || (root?.mode === "unrestricted" && root?.subscription);
+}
+
+function isWalletUsage(root) {
+  const planName = String(root?.planName || "");
+  return (
+    (root?.mode === "unrestricted" && !isSubscriptionUsage(root)) ||
+    planName.includes("钱包") ||
+    planName.toLowerCase().includes("wallet") ||
+    (pickNumber(root, ["balance"]) !== undefined && !hasSubscriptionLimits(root))
+  );
+}
+
+export function hasV1UsageFields(root) {
+  return (
+    hasSubscriptionLimits(root) ||
+    pickNumber(root, [
+      "balance",
+      "remaining",
+      "remain",
+      "available",
+      "hard_limit_usd",
+      "hard_limit",
+      "total_granted",
+      "quota",
+      "total_usage",
+      "used",
+      "usage",
+    ]) !== undefined ||
+    pickNumber(root?.quota, ["limit", "quota", "used", "quota_used", "remaining"]) !== undefined ||
+    pickNumber(root?.usage?.today, ["actual_cost", "cost"]) !== undefined ||
+    (Array.isArray(root?.daily_usage) && root.daily_usage.length > 0)
+  );
+}
+
+export async function formatQuota(data) {
+  const root = usageRoot(data);
+  const unit = root?.unit || "USD";
+  const remaining = pickNumber(root, ["remaining"]);
+  const hardLimit = pickNumber(root, ["hard_limit_usd", "hard_limit", "total_granted", "quota"]);
+  const used = pickNumber(root, ["total_usage", "used", "usage"]);
+  const balance = pickNumber(root, ["balance", "remaining", "remain", "available"]);
+
+  if (isQuotaLimitedUsage(root)) return formatQuotaLimitedLine(root);
+  if (isSubscriptionUsage(root)) return formatUsageLine(root);
+  if (isWalletUsage(root)) return await formatWalletLine(root);
+  if (remaining !== undefined) return formatUsageLine(root);
+  if (balance !== undefined) return `balance ${formatMaybeMoney(balance, unit)}`;
+  if (hardLimit !== undefined && used !== undefined) {
+    return `remaining ${formatMaybeMoney(Math.max(0, hardLimit - used), unit)}`;
+  }
+  if (hardLimit !== undefined) return `total ${formatMaybeMoney(hardLimit, unit)}`;
+
+  const keys = Object.keys(root || {}).slice(0, 4).join(", ");
+  return keys ? `received (${keys})` : `checked ${unit}`;
+}
+
+export function newApiTokenQuota(data) {
+  const root = usageRoot(data);
+  const unlimited = root?.unlimited_quota === true || root?.unlimitedQuota === true;
+  const quota = pickNumber(root, [
+    "quota",
+    "limit",
+    "total_quota",
+    "totalQuota",
+    "total_granted",
+    "totalGranted",
+  ]);
+  const used = pickNumber(root, ["used_quota", "usedQuota", "used", "total_used", "totalUsed"]);
+  let remaining = pickNumber(root, [
+    "remain_quota",
+    "remainQuota",
+    "remaining",
+    "balance",
+    "total_available",
+    "totalAvailable",
+  ]);
+  if (remaining === undefined && quota !== undefined && used !== undefined) {
+    remaining = Math.max(0, quota - used);
+  }
+  return { unlimited, quota, used, remaining };
+}
+
+export async function formatNewApiTokenLine(data) {
+  const { unlimited, quota, used, remaining } = newApiTokenQuota(data);
+
+  if (!unlimited && quota === undefined && used === undefined && remaining === undefined) {
+    throw new Error("NewAPI token usage payload has no quota fields");
+  }
+
+  const parts = [];
+  if (unlimited) parts.push("unlimited");
+  if (!unlimited && remaining !== undefined) parts.push(`balance ${await formatNewApiQuota(remaining)}`);
+  if (used !== undefined && quota !== undefined) {
+    parts.push(`used ${await formatNewApiQuota(used)}/${await formatNewApiQuota(quota)}`);
+  } else if (used !== undefined) {
+    parts.push(`used ${await formatNewApiQuota(used)}`);
+  }
+  return parts.join(" | ");
+}
+
+export function formatOpenRouterLine(data) {
+  const root = usageRoot(data);
+  const limit = pickNumber(root, ["limit", "limit_remaining", "total_credits"]);
+  const remaining = pickNumber(root, ["limit_remaining", "remaining_credits"]);
+  const used = pickNumber(root, ["usage", "total_usage", "spend"]);
+  const reset = compactDurationUntil(root?.[RESET_TIME_FIELDS.OPENROUTER_KEY_LIMIT]);
+  const parts = [];
+
+  if (remaining !== undefined) parts.push(`balance ${formatMoney(remaining)}`);
+  if (used !== undefined && limit !== undefined && limit !== remaining) {
+    parts.push(`used ${formatMoney(used)}/${formatMoney(limit)}`);
+  } else if (used !== undefined) {
+    parts.push(`used ${formatMoney(used)}`);
+  }
+  if (reset) parts.push(`⟳\u2009${reset}`);
+
+  if (parts.length === 0) throw new Error("OpenRouter payload has no usage fields");
+  return parts.join(" | ");
+}
+
+function formatCredits(value) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? value.toLocaleString("en-US", { maximumFractionDigits: 1 })
+    : "";
+}
+
+function formatCommandCodeWindow(label, window) {
+  if (!window || !Number.isFinite(window.used) || !Number.isFinite(window.cap)) return "";
+  const reset = window.resetAt ? compactDurationUntil(window.resetAt) : "";
+  return `${label} ${formatCredits(window.used)}/${formatCredits(window.cap)}${reset ? ` ⟳\u2009${reset}` : ""}`;
+}
+
+export function formatCommandCodeLine(data) {
+  const credits = data?.credits || {};
+  const limits = data?.windowLimits || {};
+  const parts = [];
+  if (Number.isFinite(credits.monthlyCredits)) parts.push(`credits ${formatCredits(credits.monthlyCredits)}`);
+  const fiveHour = formatCommandCodeWindow("5h", limits.fiveHour);
+  const weekly = formatCommandCodeWindow("W", limits.weekly);
+  if (fiveHour) parts.push(fiveHour);
+  if (weekly) parts.push(weekly);
+  if (parts.length === 0) throw new Error("Command Code billing payload has no usage fields");
+  return parts.join(" | ");
+}
+
+export function formatOneApiBillingLine(limit, used) {
+  if (!hasSpendableOneApiLimit(limit)) return `used ${formatMoney(used)}`;
+  return `balance ${formatMoney(Math.max(0, limit - used))} | used ${formatMoney(used)}/${formatMoney(limit)}`;
+}
+
+export function hasSpendableOneApiLimit(limit) {
+  return Number.isFinite(limit) && limit >= 0 && limit < ONE_API_HARD_LIMIT_SENTINEL_USD;
+}
+
+function effectiveClaudeCodeHubWindow(root, suffix) {
+  const keyLimit = pickNumber(root, [`keyLimit${suffix}Usd`]);
+  if (keyLimit !== undefined && keyLimit > 0) {
+    return { limit: keyLimit, used: pickNumber(root, [`keyCurrent${suffix}Usd`]) };
+  }
+  const userLimit = pickNumber(root, [`userLimit${suffix}Usd`]);
+  return {
+    limit: userLimit !== undefined && userLimit > 0 ? userLimit : undefined,
+    used: pickNumber(root, [`userCurrent${suffix}Usd`]),
+  };
+}
+
+function earliestDate(...values) {
+  return values
+    .map((value) => ({ value, time: Date.parse(value) }))
+    .filter((entry) => entry.value && Number.isFinite(entry.time))
+    .sort((left, right) => left.time - right.time)[0]?.value;
+}
+
+export function formatClaudeCodeHubLine(data) {
+  const root = usageRoot(data);
+  const windows = [
+    ["5h", "5h"],
+    ["D", "Daily"],
+    ["W", "Weekly"],
+    ["M", "Monthly"],
+    ["T", "Total"],
+  ];
+  const parts = [];
+
+  for (const [label, suffix] of windows) {
+    const { limit, used } = effectiveClaudeCodeHubWindow(root, suffix);
+    if (limit !== undefined && used !== undefined) {
+      parts.push(`${label} ${formatMoney(used)}/${formatMoney(limit)}`);
+    }
+  }
+
+  if (parts.length === 0) {
+    const totalUsed = pickNumber(root, ["keyCurrentTotalUsd", "userCurrentTotalUsd"]);
+    if (totalUsed !== undefined) parts.push(`used ${formatMoney(totalUsed)}`);
+  }
+
+  const expires = shortDate(earliestDate(root?.expiresAt, root?.userExpiresAt));
+  if (expires) parts.push(`Exp ${expires}`);
+  if (parts.length === 0) throw new Error("Claude Code Hub quota payload has no quota fields");
+  return parts.join(" | ");
+}
+
+function formatQuotaLimitedLine(root) {
+  const quota = root?.quota || {};
+  const limit = pickNumber(quota, ["limit", "quota"]);
+  const used = pickNumber(quota, ["used", "quota_used"]);
+  const remaining = pickNumber(quota, ["remaining"]) ?? pickNumber(root, ["remaining"]);
+  const parts = [];
+
+  if (limit !== undefined && used !== undefined) {
+    parts.push(`Q ${formatMoney(used)}/${formatMoney(limit)}`);
+  } else if (remaining !== undefined) {
+    parts.push(`remaining ${formatMoney(remaining)}`);
+  }
+
+  if (Array.isArray(root?.rate_limits) && root.rate_limits.length > 0) {
+    const rateParts = root.rate_limits
+      .map((entry) => {
+        const window = entry?.window;
+        const rateLimit = pickNumber(entry, ["limit"]);
+        const rateUsed = pickNumber(entry, ["used"]);
+        const reset = compactDurationUntil(rateLimitResetAt(entry));
+        return window && rateLimit !== undefined && rateUsed !== undefined
+          ? `${window} ${formatMoney(rateUsed)}/${formatMoney(rateLimit)}${reset ? ` ⟳\u2009${reset}` : ""}`
+          : "";
+      })
+      .filter(Boolean);
+    if (rateParts.length > 0) parts.push(rateParts.join(", "));
+  }
+
+  return parts.join(" | ");
+}
+
+async function formatWalletLine(root) {
+  const balance = pickNumber(root, ["balance", "remaining", "remain", "available"]);
+  const todayCost = pickNumber(root?.usage?.today, ["actual_cost", "cost"]);
+  const recentUsage = Array.isArray(root?.daily_usage)
+    ? root.daily_usage.reduce((sum, day) => sum + (pickNumber(day, ["actual_cost", "cost"]) || 0), 0)
+    : undefined;
+
+  const parts = [];
+  if (balance !== undefined) parts.push(`balance ${formatMoney(balance)}`);
+  if (todayCost !== undefined) parts.push(`today ${formatMoney(todayCost)}`);
+  if (recentUsage !== undefined && root.daily_usage.length > 0) {
+    parts.push(`${await providerUsageDays()}d ${formatMoney(recentUsage)}`);
+  }
+  return parts.join(" | ");
+}
+
+function formatUsageLine(root) {
+  const sub = root?.subscription || {};
+  const dailyLimit = pickNumber(sub, ["daily_limit_usd"]);
+  const dailyUsage = pickNumber(sub, ["daily_usage_usd"]);
+  const weeklyLimit = pickNumber(sub, ["weekly_limit_usd"]);
+  const weeklyUsage = pickNumber(sub, ["weekly_usage_usd"]);
+  const monthlyLimit = pickNumber(sub, ["monthly_limit_usd"]);
+  const monthlyUsage = pickNumber(sub, ["monthly_usage_usd"]);
+  const expires = shortDate(sub.expires_at);
+  const weeklyReset = compactDurationUntil(weeklyResetAt(sub));
+
+  const parts = [];
+  if (dailyLimit > 0 && dailyUsage !== undefined) parts.push(`D ${formatMoney(dailyUsage)}/${formatMoney(dailyLimit)}`);
+  if (weeklyLimit > 0 && weeklyUsage !== undefined) {
+    parts.push(`W ${formatMoney(weeklyUsage)}/${formatMoney(weeklyLimit)}${weeklyReset ? ` ⟳\u2009${weeklyReset}` : ""}`);
+  }
+  if (monthlyLimit > 0 && monthlyUsage !== undefined) parts.push(`M ${formatMoney(monthlyUsage)}/${formatMoney(monthlyLimit)}`);
+  if (expires) parts.push(`Exp ${expires}`);
+  return parts.join(" | ");
+}
