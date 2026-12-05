@@ -88,12 +88,12 @@ footer a{color:var(--ink2)}
 <div class="head">
   <h1>ZCode plugin marketplace</h1>
   <p>A GitHub-based plugin marketplace for ZCode. Add this repo as a marketplace source to install the plugins below; this page offers browsing and live filtering, generated from marketplace.json.</p>
-  <div class="stats"><span>23 plugins</span><span>3 categories</span><span>7 third-party sources</span></div>
+  <div class="stats"><span>26 plugins</span><span>4 categories</span><span>7 third-party sources</span></div>
   <div class="addbox">Add marketplace: Plugin Marketplace → Add → Add Plugin Marketplace, paste <code>zyx520zy/zcodemarket</code></div>
-  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>15</small></button> <button data-target="#cat-productivity">Productivity<small>5</small></button> <button data-target="#cat-utilities">Utilities<small>3</small></button></nav>
+  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>15</small></button> <button data-target="#cat-productivity">Productivity<small>6</small></button> <button data-target="#cat-utilities">Utilities<small>3</small></button> <button data-target="#cat-finance">Finance<small>2</small></button></nav>
   <div class="filterrow">
     <input id="filter" class="filter" type="search" placeholder="Filter plugins (name / description / keyword)…" aria-label="Filter plugins (name / description / keyword)…" autocomplete="off">
-    <span class="count" id="count" aria-live="polite">23 plugins</span>
+    <span class="count" id="count" aria-live="polite">26 plugins</span>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ footer a{color:var(--ink2)}
     </ul>
   </section>
   <section class="cat" id="cat-productivity">
-    <h2>Productivity<small>5 plugins</small></h2>
+    <h2>Productivity<small>6 plugins</small></h2>
     <ul class="grid">
         <li>
           <div class="card-top">
@@ -375,7 +375,7 @@ footer a{color:var(--ink2)}
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-auto-resume" rel="noopener">Auto Resume</a>
-            <span class="badge">v0.1.0</span>
+            <span class="badge">v0.1.1</span>
             <span class="chip">Productivity</span>
             <span class="chip">community</span>
           </div>
@@ -384,6 +384,20 @@ footer a{color:var(--ink2)}
           <div class="meta">
             <span>zcode-auto-resume · zcode-auto-resume contributors</span>
             <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-auto-resume" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-workbuddy-connect" rel="noopener">WorkBuddy for ZCode</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">Productivity</span>
+            <span class="chip">built-in</span>
+          </div>
+          <p>Connect ZCode to your own CodeBuddy / WorkBuddy credits: CN + global accounts, model catalog with multipliers, remaining credits, daily check-in, account pool and diagnostics. Zero-dependency stdio MCP server with an interactive control-center panel.</p>
+          <div class="kw"><code>workbuddy</code> <code>codebuddy</code> <code>credits</code> <code>check-in</code> <code>model-catalog</code> <code>account-pool</code> <code>mcp-app</code></div>
+          <div class="meta">
+            <span>zcode-workbuddy-connect · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-workbuddy-connect" rel="noopener">repo</a>
           </div>
         </li>
     </ul>
@@ -431,6 +445,39 @@ footer a{color:var(--ink2)}
           <div class="meta">
             <span>zcode-tokenspeed · c80361619</span>
             <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-tokenspeed" rel="noopener">repo</a>
+          </div>
+        </li>
+    </ul>
+  </section>
+  <section class="cat" id="cat-finance">
+    <h2>Finance<small>2 plugins</small></h2>
+    <ul class="grid">
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-aliyun-balance" rel="noopener">Aliyun Balance</a>
+            <span class="badge">v0.3.0</span>
+            <span class="chip">Finance</span>
+            <span class="chip">built-in</span>
+          </div>
+          <p>Aliyun balance &amp; cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer, 5-minute cache, optional SessionStart status line. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).</p>
+          <div class="kw"><code>aliyun</code> <code>balance</code> <code>billing</code> <code>cash-coupon</code> <code>finance</code> <code>multi-account</code></div>
+          <div class="meta">
+            <span>zcode-aliyun-balance · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-aliyun-balance" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-tokenbank" rel="noopener">TokenBank for ZCode</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">Finance</span>
+            <span class="chip">built-in</span>
+          </div>
+          <p>Connect ZCode to https://bank.skillpie.cn (TokenBank): pair-login, balance &amp; check-in, token trading, credential deposits, free models. Zero-dependency MCP server over stdio.</p>
+          <div class="kw"><code>tokenbank</code> <code>skillpie</code> <code>free-models</code> <code>api-key</code> <code>token-trading</code> <code>mcp</code></div>
+          <div class="meta">
+            <span>zcode-tokenbank · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-tokenbank" rel="noopener">repo</a>
           </div>
         </li>
     </ul>
