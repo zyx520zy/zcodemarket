@@ -57,7 +57,7 @@ def native(path: Path) -> str:
 class ZCode:
     """The plugin CLI that ships inside the desktop client."""
 
-    def __init__(self) -> None:
+    def __init__(self, home: Path) -> None:
         exe, cjs = os.environ.get("ZCODE_EXE"), os.environ.get("ZCODE_CJS")
         if exe:
             self.argv = [exe, cjs or str(Path(exe).parent / "resources" / "glm" / "zcode.cjs")]
@@ -67,9 +67,19 @@ class ZCode:
         else:
             sys.exit("set ZCODE_EXE (path to the ZCode desktop executable) "
                      "or ZCODE_CJS (its resources/glm/zcode.cjs)")
+        # ZCode keeps a global cli directory beside the storage, so a shared
+        # real home makes parallel clients race on it and turns a clean
+        # install into a spurious "not enabled". Keep the whole home private.
+        self.home = home
+        self.appdata = home / "AppData" / "Roaming"
+        self.localappdata = home / "AppData" / "Local"
+        for path in (self.appdata, self.localappdata):
+            path.mkdir(parents=True, exist_ok=True)
 
     def run(self, storage: Path, *args: str, timeout: int = 300) -> tuple[int, str, str]:
-        env = dict(os.environ, **self.env, ZCODE_STORAGE_DIR=str(storage))
+        env = dict(os.environ, **self.env, ZCODE_STORAGE_DIR=str(storage),
+                   HOME=str(self.home), USERPROFILE=str(self.home),
+                   APPDATA=str(self.appdata), LOCALAPPDATA=str(self.localappdata))
         done = subprocess.run(self.argv + list(args), env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=timeout)
         return done.returncode, done.stdout, done.stderr
@@ -325,8 +335,8 @@ def main() -> int:
         sys.exit(f"not in marketplace.json: {', '.join(unknown)}")
     selected = args.plugins or list(catalog)
 
-    cli = ZCode()
     workdir = Path(tempfile.mkdtemp(prefix="zcodemarket-smoke-"))
+    cli = ZCode(workdir / "home")
     results = []
     try:
         code, out, _ = cli.run(workdir, "--version")

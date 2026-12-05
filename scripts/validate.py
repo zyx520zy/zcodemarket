@@ -158,13 +158,13 @@ def validate_local_plugin(entry_name: str, src_dir: Path):
     hooks = manifest.get("hooks")
     if isinstance(hooks, str):
         hooks_path = (src_dir / hooks).resolve()
-        # hooks may be a single file (hooks.json) or a directory of hook
-        # files, mirroring the ZCode plugin spec.
-        hooks_ok = hooks_path.is_file() or (
-            hooks_path.is_dir() and any(hooks_path.iterdir())
-        )
-        if hooks_path == src_root or not inside(src_root, hooks_path) or not hooks_ok:
-            err(f"{mlabel}: hooks path {hooks!r} not found inside the plugin root")
+        # ZCode reads a manifest's hooks string as a file path. A directory
+        # value makes every install report plugin_hook_read_failed; leaving
+        # the key out lets default discovery load hooks/hooks.json.
+        if hooks_path == src_root or not inside(src_root, hooks_path):
+            err(f"{mlabel}: hooks path {hooks!r} escapes the plugin root")
+        elif not hooks_path.is_file():
+            err(f"{mlabel}: hooks path {hooks!r} must be a file such as hooks/hooks.json")
 
     return manifest
 
