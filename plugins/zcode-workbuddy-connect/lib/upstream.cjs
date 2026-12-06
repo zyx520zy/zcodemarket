@@ -8,6 +8,7 @@
  *   credential's own domain; tokens are not interchangeable across brands)
  * Reference: dsh-connect-workbuddy src/upstream.ts (credits, billing headers).
  */
+const crypto = require('crypto')
 const { CN_BILLING_BASE, CN_CHAT_BASE, globalBase, regionOfDomain } = require('./region.cjs')
 
 const CLIENT_UA = 'CLI/2.63.2 CodeBuddy/2.63.2'
@@ -260,18 +261,285 @@ async function fetchCredits(credential, region, { cnBase = '' } = {}) {
   return { region, ...parseCreditAccounts(r, Date.now()) }
 }
 
-async function fetchCheckinStatus(credential, region) {
-  const r = await request(billingBase(credential, region) + '/v2/billing/meter/checkin-activity-status', {
-    method: 'POST', headers: billingHeaders(credential, { region }), body: {},
+/**
+ * `/v2/billing/meter/checkin-activity-status`：今天的签到状态（只读）。
+ * 字段名与上游一致（snake_case）；解析成 camelCase，另保留 raw。
+ */
+async function fetchCheckinStatus(credential, region, { cnBase = '' } = {}) {
+  const r = await request(billingBase(credential, region, cnBase) + '/v2/billing/meter/checkin-activity-status', {
+    method: 'POST', headers: billingHeaders(credential, { region, cnBase }), body: {},
   })
-  return r.data ?? r
+  const data = r.data && typeof r.data === 'object' ? r.data : {}
+  const n = (key) => (typeof data[key] === 'number' ? data[key] : 0)
+  return {
+    active: data.active === true,
+    todayCheckedIn: data.today_checked_in === true,
+    streakDays: n('streak_days'),
+    dailyCredit: n('daily_credit'),
+    todayCredit: n('today_credit'),
+    isStreakDay: data.is_streak_day === true,
+    nextStreakDay: n('next_streak_day'),
+    streakBonusDays: n('streak_bonus_days'),
+    streakBonusCredit: n('streak_bonus_credit'),
+    ...(typeof data.claim_button_text === 'string' && data.claim_button_text
+      ? { claimButtonText: data.claim_button_text } : {}),
+    raw: data,
+  }
 }
 
-async function dailyCheckin(credential, region) {
-  const r = await request(billingBase(credential, region) + '/v2/billing/meter/daily-checkin', {
-    method: 'POST', headers: billingHeaders(credential, { region }), body: {},
+/** `/v2/billing/meter/daily-checkin`：领取今日签到。 */
+async function dailyCheckin(credential, region, { cnBase = '' } = {}) {
+  const r = await request(billingBase(credential, region, cnBase) + '/v2/billing/meter/daily-checkin', {
+    method: 'POST', headers: billingHeaders(credential, { region, cnBase }), body: {},
   })
-  return r.data ?? r
+  const data = r.data && typeof r.data === 'object' ? r.data : {}
+  const n = (key) => (typeof data[key] === 'number' ? data[key] : 0)
+  return {
+    credit: n('credit'),
+    streakDays: n('streak_days'),
+    isStreakDay: data.is_streak_day === true,
+    raw: data,
+  }
+}
+
+/* ------------------------------------------------------------------------- *
+ * 成长中心（国内版/国际版共用，宿主跟凭证域走）
+ *   GET  /v2/activity/growth/heatmap   → data.today.{is_active,score,date,status_text}
+ *   GET  /activity/growth/streak       → data.{streak,makeup_cards,redemption_status}
+ *   POST /activity/growth/redeem       body {"tier":"7d"|"14d"|"28d","client_token":"<uuid>"}
+ * 读接口先试 /v2 前缀、404 再试裸路径；兑换（写）固定裸路径。
+ * ------------------------------------------------------------------------- */
+
+/** 读取一个成长中心只读接口；两种前缀都失败时返回 undefined。 */
+async function readGrowthData(credential, region, barePath, { cnBase = '', fetchImpl } = {}) {
+  const base = billingBase(credential, region, cnBase)
+  const doFetch = fetchImpl || fetch
+  for (const path of [`/v2${barePath}`, barePath]) {
+    let response
+    try {
+      response = await doFetch(base + path, {
+        method: 'GET',
+        headers: billingHeaders(credential, { region, cnBase }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      })
+    } catch { continue }
+    if (!response.ok) {
+      if (response.status === 404) continue
+      return undefined
+    }
+    let body
+    try { body = JSON.parse(await response.text()) } catch { return undefined }
+    if (!body || body.code !== 0) return undefined
+    return body.data && typeof body.data === 'object' ? body.data : {}
+  }
+  return undefined
+}
+
+/** 今天的活跃热力格：是否已活跃、得分。读不到返回 undefined。 */
+async function fetchGrowthToday(credential, region, opts = {}) {
+  const data = await readGrowthData(credential, region, '/activity/growth/heatmap', opts)
+  if (!data) return undefined
+  const today = data.today && typeof data.today === 'object' ? data.today : undefined
+  if (!today) return undefined
+  return {
+    date: typeof today.date === 'string' ? today.date : '',
+    isActive: today.is_active === true,
+    score: typeof today.score === 'number' ? today.score : 0,
+    ...(typeof today.status_text === 'string' && today.status_text ? { statusText: today.status_text } : {}),
+  }
+}
+
+/** 连签与可兑档位：availableTiers 只含上游标记为 available 的档位。 */
+async function fetchGrowthStreak(credential, region, opts = {}) {
+  const data = await readGrowthData(credential, region, '/activity/growth/streak', opts)
+  if (!data) return undefined
+  const streak = data.streak && typeof data.streak === 'object' ? data.streak : {}
+  const redemption = data.redemption_status && typeof data.redemption_status === 'object' ? data.redemption_status : {}
+  const cards = data.makeup_cards && typeof data.makeup_cards === 'object' ? data.makeup_cards : {}
+  const n = (obj, key) => (typeof obj[key] === 'number' ? obj[key] : 0)
+  const availableTiers = ['7d', '14d', '28d'].filter(tier => redemption[`tier_${tier}_status`] === 'available')
+  return {
+    days: n(streak, 'days'),
+    monthTotalDays: n(streak, 'month_total_days'),
+    monthConsumedDays: n(streak, 'month_consumed_days'),
+    ...(typeof streak.next_tier === 'string' && streak.next_tier ? { nextTier: streak.next_tier } : {}),
+    nextTierRemaining: n(streak, 'next_tier_remaining'),
+    availableTiers,
+    makeupCardBalance: n(cards, 'balance'),
+  }
+}
+
+/**
+ * 兑换一个连签档位。调用方只应传入上游标记 available 的档位。
+ * 必须带 client_token（幂等键）：没有它网关在参数校验阶段就 400，且不会真正兑换。
+ */
+async function redeemGrowthTier(credential, region, tier, { cnBase = '' } = {}) {
+  const r = await request(billingBase(credential, region, cnBase) + '/activity/growth/redeem', {
+    method: 'POST',
+    headers: billingHeaders(credential, { region, cnBase }),
+    body: { tier: String(tier), client_token: crypto.randomUUID() },
+  })
+  const data = r.data && typeof r.data === 'object' ? r.data : {}
+  const n = (key) => (typeof data[key] === 'number' ? data[key] : 0)
+  return {
+    tier: String(tier),
+    credit: n('credit_granted') || n('credit'),
+    energy: n('energy_granted') || n('energy'),
+    cards: n('cards_granted'),
+    chances: n('chances_granted'),
+    raw: data,
+  }
+}
+
+/** 把会话链接规范成 ACP 端点；已带 /acp 或 /api/v1/acp 时不重复追加。 */
+function resolveAcpEndpoint(link) {
+  const value = String(link || '').trim().replace(/^http:\/\//i, 'https://').replace(/\/+$/, '')
+  if (!value) return ''
+  if (/\/api\/v1\/acp$/.test(value) || /\/acp$/.test(value)) return value
+  return `${value}/api/v1/acp`
+}
+
+/** 从 SSE 文本里找指定 id 的 JSON-RPC 结果；有 error 则抛出。 */
+function rpcResultFromSse(text, id) {
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('data:')) continue
+    let message
+    try { message = JSON.parse(trimmed.slice(5).trim()) } catch { continue }
+    if (!message || typeof message !== 'object' || message.id !== id) continue
+    if (message.error !== undefined) throw new Error(`ACP RPC error: ${String(message.error).slice(0, 200)}`)
+    return message.result && typeof message.result === 'object' ? message.result : {}
+  }
+  return undefined
+}
+
+/**
+ * 通过控制台 ACP 会话发一条短对话，点亮「今日活跃」。
+ * 这是唯一被上游计为「真实对话」从而点亮热力图的通道；普通 /v2/chat 不计。
+ */
+async function sendAcpSession(credential, region, { cnBase = '', model, prompt = '你好', fetchImpl } = {}) {
+  const doFetch = fetchImpl || fetch
+  const host = billingBase(credential, region, cnBase)
+  const headers = (token) => ({
+    accept: 'application/json, text/plain, */*',
+    'content-type': 'application/json',
+    'x-codebuddy-request': '1',
+    'x-client-platform': 'web',
+    'user-agent': APP_UA,
+    authorization: `Bearer ${token}`,
+    origin: host,
+    referer: `${host}/`,
+  })
+
+  // 1) 创建会话。部分版本不接受 plugins 字段，400/404 时去掉重试一次。
+  let created
+  let lastError = ''
+  for (const withPlugins of [true, false]) {
+    const body = { prompt, model }
+    if (withPlugins) body.plugins = []
+    try {
+      const response = await doFetch(`${host}/console/as/conversations/`, {
+        method: 'POST', headers: headers(credential.accessToken), body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60000),
+      })
+      if (response.ok) {
+        let parsed
+        try { parsed = await response.json() } catch { parsed = undefined }
+        created = parsed && typeof parsed === 'object' ? parsed : undefined
+        break
+      }
+      lastError = `HTTP ${response.status}`
+      if (response.status !== 400 && response.status !== 404) break
+    } catch (e) { lastError = String(e && e.message || e); break }
+  }
+  if (!created) throw new Error(`ACP create conversation failed: ${lastError || 'unknown'}`)
+
+  const data = created.data && typeof created.data === 'object' ? created.data : created
+  const id = String(data.id ?? data.conversationId ?? (data.info && data.info.id) ?? '')
+  if (!id) throw new Error('ACP create response had no conversation id')
+
+  // 2) 创建响应没带 session 时，单独取一次。
+  let session = data.session && typeof data.session === 'object' ? data.session : undefined
+  if (!session || typeof session.link !== 'string' || typeof session.token !== 'string') {
+    const response = await doFetch(`${host}/console/as/conversations/${encodeURIComponent(id)}/session`, {
+      method: 'GET', headers: headers(credential.accessToken), signal: AbortSignal.timeout(60000),
+    })
+    if (!response.ok) throw new Error(`ACP fetch session failed: HTTP ${response.status}`)
+    const parsed = await response.json().catch(() => ({}))
+    session = parsed && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed
+  }
+
+  const link = resolveAcpEndpoint(session?.link ?? session?.endpoint ?? '')
+  const sessionToken = String(session?.token ?? session?.accessToken ?? '')
+  const sessionId = String(session?.sessionId ?? session?.session_id ?? '')
+  if (!link || !sessionToken || !sessionId) throw new Error('ACP session response missing link/token/sessionId')
+
+  // 3) 打开 SSE 连接，从响应头拿 acp-connection-id。
+  const openResponse = await doFetch(link, {
+    method: 'GET',
+    headers: { ...headers(sessionToken), accept: 'text/event-stream' },
+    signal: AbortSignal.timeout(60000),
+  })
+  const connectionId = openResponse.headers.get('acp-connection-id') || ''
+  try { await openResponse.body?.cancel() } catch { /* 只要响应头 */ }
+  if (!connectionId) throw new Error('ACP SSE response missing acp-connection-id')
+
+  // 4) initialize + session/prompt。
+  const rpc = async (method, params, rpcId) => {
+    const response = await doFetch(link, {
+      method: 'POST',
+      headers: { ...headers(sessionToken), accept: 'application/json, text/event-stream', 'acp-connection-id': connectionId },
+      body: JSON.stringify({ jsonrpc: '2.0', id: rpcId, method, params }),
+      signal: AbortSignal.timeout(60000),
+    })
+    if (!response.ok) throw new Error(`ACP RPC ${method} failed: HTTP ${response.status}`)
+    rpcResultFromSse(await response.text(), rpcId)
+  }
+  await rpc('initialize', {
+    protocolVersion: 1,
+    clientInfo: { name: 'zcode-workbuddy-connect', version: '0.4.1' },
+    clientCapabilities: {
+      fs: { readTextFile: false, writeTextFile: false },
+      _meta: { 'codebuddy.ai': { question: false, terminalOutput: false } },
+    },
+  }, 1)
+  await rpc('session/prompt', { sessionId, prompt: [{ type: 'text', text: prompt }] }, 2)
+
+  // 关闭连接是尽力而为：失败不能把一次已点亮的会话变失败。
+  try {
+    await doFetch(link, {
+      method: 'DELETE',
+      headers: { ...headers(sessionToken), 'acp-connection-id': connectionId },
+      signal: AbortSignal.timeout(10000),
+    })
+  } catch { /* ignore */ }
+
+  return id
+}
+
+/**
+ * 确保账号今天活跃。已活跃则不发会话；发完轮询热力图确认落库。
+ * 返回 { status: 'already-active'|'activated'|'failed', score?, conversationId?, reason? }。
+ */
+async function activateGrowth(credential, region, opts = {}) {
+  const { cnBase = '', model = 'wb-lite', prompt = '你好', fetchImpl, verifyAttempts = 3, verifyIntervalMs = 1500 } = opts
+  const sleep = opts.sleep || ((ms) => new Promise(resolve => setTimeout(resolve, ms)))
+  let before
+  try { before = await fetchGrowthToday(credential, region, { cnBase, fetchImpl }) } catch { before = undefined }
+  if (before && before.isActive === true) return { status: 'already-active', score: before.score }
+  let conversationId
+  try {
+    conversationId = await sendAcpSession(credential, region, { cnBase, model, prompt, fetchImpl })
+  } catch (e) {
+    return { status: 'failed', reason: String(e && e.message || e) }
+  }
+  for (let i = 0; i < Math.max(1, verifyAttempts); i += 1) {
+    if (i > 0) await sleep(verifyIntervalMs)
+    let now
+    try { now = await fetchGrowthToday(credential, region, { cnBase, fetchImpl }) } catch { now = undefined }
+    if (now && now.isActive === true) return { status: 'activated', score: now.score, conversationId }
+  }
+  return { status: 'failed', conversationId, reason: '会话已发送，但今日热力图仍显示未活跃' }
 }
 
 async function fetchBusy(credential, region, models = 'wb-lite') {
@@ -309,5 +577,7 @@ module.exports = {
   baseOf, billingBase, authHeaders, billingHeaders, request, envelope,
   fetchCatalog, normalizeModel, parseMultiplier, parseCreditAccounts,
   fetchCredits, fetchCheckinStatus, dailyCheckin, fetchBusy, chat, formatInstant,
+  fetchGrowthToday, fetchGrowthStreak, redeemGrowthTier,
+  resolveAcpEndpoint, rpcResultFromSse, sendAcpSession, activateGrowth,
   regionOfDomain, globalBase,
 }

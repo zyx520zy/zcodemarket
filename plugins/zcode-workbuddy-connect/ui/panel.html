@@ -50,6 +50,16 @@
   .modal .status-ok { color:var(--ok); }
   .modal .status-err { color:var(--err); }
   .account-active { border-left:3px solid var(--accent); }
+  .auto-item { padding:8px 0 9px; border-bottom:1px solid var(--line); }
+  .auto-item:last-of-type { border-bottom:0; }
+  .auto-head { display:flex; align-items:center; gap:8px; }
+  .auto-head strong { font-size:12.5px; }
+  .auto-head .badge { margin-left:0; }
+  .auto-head input { margin-left:auto; }
+  .auto-item .hint { margin-top:3px; }
+  .auto-item .status { margin-top:4px; font-size:11px; color:var(--muted); }
+  .auto-item .status.ok { color:var(--ok); }
+  .auto-item .status.pending { color:var(--warn); }
   .divider { height:1px; background:var(--line); margin:10px 0; }
 </style>
 </head>
@@ -121,6 +131,29 @@
   </section>
 
   <section data-view="pool" hidden>
+    <div class="card">
+      <h2>自动任务</h2>
+      <div class="auto-item">
+        <div class="auto-head"><strong>启用账号池</strong><span class="badge">自动挑号</span><input id="dailyPool" type="checkbox" style="width:auto"></div>
+        <div class="hint">开启：由账号池为每次请求挑号；只有可换号的失败才换下一个——请求本身不合法、模型繁忙、平台排队、渠道校验这四类不换（换号只会为同一个拒绝白烧一次配额）。关闭：你选的账号服务每一次请求，失败如实报错。</div>
+      </div>
+      <div class="auto-item">
+        <div class="auto-head"><strong>每天自动签到</strong><input id="dailyCheckin" type="checkbox" style="width:auto"></div>
+        <div class="hint">开启：插件在后台为勾选进池的账号领取每日签到，一天一次。它先读状态、已签到的不重复领取，所以重启也不会多领。关闭：不点按钮就什么都不会发生。漏一天会断连签。仅国内版有签到。</div>
+        <div class="status" id="dailyCheckinStatus"></div>
+      </div>
+      <div class="auto-item">
+        <div class="auto-head"><strong>自动兑换成长奖励</strong><input id="dailyRedeem" type="checkbox" style="width:auto"></div>
+        <div class="hint">开启：插件每天为池内每个账号兑换上游标记为可领的连签档位，已锁的档位跳过，因此重复运行不会重复写。国内版与国际版均可用。</div>
+        <div class="status" id="dailyRedeemStatus"></div>
+      </div>
+      <div class="auto-item">
+        <div class="auto-head"><strong>自动点亮「今日活跃」</strong><input id="dailyActivate" type="checkbox" style="width:auto"></div>
+        <div class="hint">开启：插件每天通过控制台会话为池内每个账号发一条简短对话，点亮「今日活跃」。这会消耗少量积分；今日已活跃的账号不会发。国内版与国际版均可用。</div>
+        <div class="status" id="dailyActivateStatus"></div>
+      </div>
+      <div class="inline" style="margin-top:8px"><button id="dailyRun" class="primary">立即运行今日任务</button><span class="hint" id="dailyMeta"></span></div>
+    </div>
     <div class="card">
       <h2>账号池</h2>
       <div class="row"><span>区域</span><select id="poolRegion" style="width:120px"><option value="cn">国内版</option><option value="global">国际版</option></select></div>
@@ -249,7 +282,7 @@ const app = {
   getHostContext() { return hostCtx },
   async connect() {
     const init = request('ui/initialize', {
-      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.3.3' },
+      appInfo: { name: 'zcode-workbuddy-connect-panel', version: '0.4.1' },
       appCapabilities: {},
       protocolVersion: '2026-01-26',
     })
@@ -450,9 +483,67 @@ async function loadPool() {
 }
 async function loadProxy() { renderProxy(await call('workbuddy_proxy_status')) }
 
+/* ---------------- 自动任务（账号池 / 签到 / 成长奖励 / 今日活跃） ---------------- */
+function dailyLine(cap, st, enabled) {
+  if (!st) return ''
+  if (st.supported === false) return '该区域不支持'
+  if (st.idle) return enabled ? '今日尚未运行，等待首次执行' : '今日未运行'
+  const done = Number(st.done) || 0
+  const total = Number(st.total) || 0
+  const pending = Number(st.pending) || 0
+  let text
+  if (cap === 'checkin') text = pending === 0 && total > 0 ? `今日：${total} 个全部已签` : `今日：已签 ${done} / ${total}`
+  else if (cap === 'redeem') text = pending === 0 && total > 0 ? `已兑换 全部 ${total}` : `已兑换 ${done} / ${total}`
+  else text = pending === 0 && total > 0 ? `已点亮 全部 ${total}` : `已点亮 ${done} / ${total}`
+  if (st.credit) text += ` · +${Math.round(Number(st.credit) * 10) / 10}`
+  if (st.lastError) text += ` · 上次失败：${st.lastError}`
+  return text
+}
+
+function dailyStatusText(cap, daily, enabled) {
+  const counts = (daily && daily.accounts) || {}
+  const parts = []
+  for (const region of ['cn', 'global']) {
+    if (cap === 'checkin' && region !== 'cn') continue
+    if (!counts[region]) continue
+    const st = daily.regions && daily.regions[region] && daily.regions[region][cap]
+    if (!st) continue
+    parts.push((region === 'global' ? '国际 ' : '国内 ') + dailyLine(cap, st, enabled))
+  }
+  return parts.length ? parts.join(' · ') : '账号池为空'
+}
+
+function setDailyStatus(id, text, ok) {
+  const el = $(id)
+  el.textContent = text
+  el.className = 'status' + (ok ? ' ok' : '')
+}
+
+async function loadDaily() {
+  const d = await call('workbuddy_daily_status')
+  const s = d.settings || {}
+  $('dailyPool').checked = !!s.pool
+  $('dailyCheckin').checked = !!s.checkin
+  $('dailyRedeem').checked = !!s.redeem
+  $('dailyActivate').checked = !!s.activate
+  for (const [cap, id] of [['checkin', 'dailyCheckinStatus'], ['redeem', 'dailyRedeemStatus'], ['activate', 'dailyActivateStatus']]) {
+    let allDone = false
+    const counts = d.accounts || {}
+    for (const region of ['cn', 'global']) {
+      if (cap === 'checkin' && region !== 'cn') continue
+      if (!counts[region]) continue
+      const st = d.regions && d.regions[region] && d.regions[region][cap]
+      if (st && !st.idle && st.total > 0 && st.pending === 0) allDone = true
+    }
+    setDailyStatus(id, dailyStatusText(cap, d, s[cap]), allDone)
+  }
+  $('dailyMeta').textContent = d.running && d.running.length ? '任务运行中…' : (d.updatedAt ? '上次更新 ' + new Date(d.updatedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '')
+}
+
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t))
   document.querySelectorAll('section[data-view]').forEach(s => { s.hidden = s.dataset.view !== t.dataset.tab })
+  if (t.dataset.tab === 'pool') loadDaily().catch(() => {})
 })
 
 $('loginBtn').onclick = async () => {
@@ -498,6 +589,33 @@ $('poolBulkAdd').onclick = async () => {
   catch (e) { msg(e.message) }
 }
 $('poolResetRt').onclick = async () => { try { await call('workbuddy_pool_reset_runtime'); await loadPool(); msg('已重置限流记录') } catch (e) { msg(e.message) } }
+
+const DAILY_KEYS = [['dailyPool', 'pool'], ['dailyCheckin', 'checkin'], ['dailyRedeem', 'redeem'], ['dailyActivate', 'activate']]
+for (const [id, key] of DAILY_KEYS) $(id).onchange = async () => {
+  const value = $(id).checked
+  const label = { pool: '账号池自动挑号', checkin: '每天自动签到', redeem: '自动兑换成长奖励', activate: '自动点亮今日活跃' }[key]
+  try {
+    await call('workbuddy_daily_toggle', { key, value })
+    await loadDaily()
+    msg(`已${value ? '开启' : '关闭'}「${label}」`)
+  } catch (e) {
+    msg('设置失败：' + e.message)
+    await loadDaily().catch(() => {})
+  }
+}
+$('dailyRun').onclick = async () => {
+  $('dailyRun').disabled = true
+  msg('正在运行今日任务（签到 / 兑换 / 点亮）…')
+  try {
+    const d = await call('workbuddy_daily_run', {})
+    const rows = (d.results || []).flatMap(r => r.rows || [])
+    const busy = (d.results || []).some(r => r && r.busy)
+    const failed = rows.filter(r => r.status === 'failed')
+    await loadDaily()
+    if (busy) msg('已有任务在后台运行，进度稍后自动刷新')
+    else msg(rows.length ? `今日任务完成：${rows.length} 个账号${failed.length ? `，${failed.length} 个失败` : '，全部成功'}` : '今天没有需要运行的账号')
+  } catch (e) { msg('运行失败：' + e.message) } finally { $('dailyRun').disabled = false }
+}
 
 $('proxyOpen').onclick = async () => { try { await loadProxy(); msg('代理状态已刷新') } catch (e) { msg(e.message) } }
 $('proxyStart').onclick = async () => { try { const d = await call('workbuddy_proxy_start'); msg('代理启动中 PID ' + d.pid); setTimeout(async () => { await loadProxy(); }, 1500) } catch (e) { msg(e.message) } }
@@ -559,6 +677,7 @@ app.connect().then(() => {
   loadStatus().catch(e => msg('加载状态失败：' + e.message))
   loadCredits().catch(() => {})
   loadPool().catch(() => {})
+  loadDaily().catch(() => {})
   loadProxy().catch(() => {})
   loadConfig().catch(() => {})
 }).catch(e => msg('连接失败：' + e.message))

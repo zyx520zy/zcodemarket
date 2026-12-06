@@ -1,6 +1,6 @@
 # WorkBuddy Connector for ZCode
 
-> 模仿 [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy)（v5.38.1）的功能设计，为 ZCode 实现的零依赖插件。使用你自己的 CodeBuddy / WorkBuddy 账号与额度。
+> 模仿 [dsh-connect-workbuddy](https://github.com/dingminhua/dsh-connect-workbuddy)（v5.38.2）的功能设计，为 ZCode 实现的零依赖插件。使用你自己的 CodeBuddy / WorkBuddy 账号与额度。
 
 ## 功能对照
 
@@ -9,7 +9,9 @@
 | 国内/国际双区登录与凭证发现 | ✅ 环境变量 → 插件私有存储 → 桌面端凭证只读发现 | `workbuddy_status` / `workbuddy_doctor` / `workbuddy_login` |
 | 模型目录、倍率、活动、新模型 | ✅ 拉取 `/v3/config` 并缓存；面板展示倍率/图片/视频能力 | `workbuddy_models` / 面板「模型」 |
 | 剩余积分与加量包 | ✅ 个人/企业两种账单接口；按 `CycleCapacityRemain`/`*Precise` 解析月度与赠送包，已过期或耗尽的赠送包自动剔除 | `workbuddy_credits` / 面板 |
-| 每日签到、签到状态 | ✅ CN/Global 签到接口 | `workbuddy_checkin` / `workbuddy_checkin_status` |
+| 每日签到、签到状态 | ✅ CN 签到接口；支持后台自动签到（默认关） | `workbuddy_checkin` / `workbuddy_checkin_status` / `workbuddy_daily_*` |
+| 账号池自动挑号 | ✅ 只对可换号的失败换下一个；模型繁忙/平台排队/渠道校验/请求不合法四类不换 | 面板「自动任务」/ 聊天栏徽标 |
+| 自动兑换成长奖励、自动点亮「今日活跃」 | ✅ 连签档位只兑 `available`、今日已活跃不重发；国内版与国际版均可用 | `workbuddy_daily_run` / 面板 / 聊天栏徽标 |
 | 模型繁忙程度 | ✅ `/v2/chat/busy` | `workbuddy_busy` |
 | 账号池、批量签到 | ✅ 本地 vault + 顺序 + 批量签到 + **一键切换当前账号** | `workbuddy_pool_*` / 面板「账号池」 |
 | 扫码登录 / 网页登录（DSH `OAuthSignIn`） | ✅ MCP 原生 `login_start` / `login_poll`；国内版扫码、国际版网页登录，成功后自动入池并设为当前账号 | `workbuddy_login_start` / `workbuddy_login_poll` / `workbuddy_login_cancel` / 面板「扫码登录」 |
@@ -46,7 +48,7 @@ node scripts/inject-provider.cjs --remove
 - 代理强制 `stream:true`（上游拒绝非流式），补齐官方客户端 headers（会话三件套、X-Product/X-IDE-Name 等），SSE 帧原样透传。
 - 生效配置根由 `~/.zcode/v2/setting.json` 的 `dataBaseDir` 决定（本机为 `D:\Zcode-market\.zcode\v2`），脚本会同时镜像到 `~/.zcode/v2/`，并打印生成的 API Key。
 - **自动启动（v0.3.2 起默认开启）**：注入 provider 后，`SessionStart` 钩子会自动拉起本地代理——打开 ZCode 即可在下拉框选用免费模型，无需再进配置页手动启动或点「启动代理」。代理随 ZCode 会话运行、退出时结束，下次打开自动重建。可在「控制中心 → 设置 → 开机自动启动免费模型代理」关闭（关闭后恢复手动 `node scripts/proxy.cjs --port 8787`）。若注入的 key 与端口上旧代理不一致，会自动替换，避免 `invalid API key`。
-- 上游限流（429）时代理会轮换账号，属正常行为。
+- 上游限流（429）时代理会轮换账号，属正常行为；轮换遵循「自动挑号」规则：只有额度耗尽、限流、登录失效、账号受限会换下一个，模型繁忙 / 平台排队 / 渠道校验 / 请求不合法四类不换号。关闭「启用账号池」后只用你选中的账号，失败如实报错。
 
 ### 最简单：扫码登录 / 网页登录（推荐）
 
@@ -70,16 +72,37 @@ node scripts/inject-provider.cjs --remove
 4. 「免费模型」标签 →「🔄 扫描并导入免费模型」：遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型去重（国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
 5. 之后在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的模型即可，请求经本地代理自动选用可用账号、限流自动切换，无需再手动管理。
 
-### 聊天栏快捷切换账号（v0.3.3）
+### 聊天栏快捷切换 + 今日任务 + 积分（v0.4.1）
 
-插件会在聊天输入框上方注入一个轻量账号徽标，直接显示当前 WorkBuddy 账号昵称；点击即可在账号池中快速切换，不必打开控制中心。切换在下一次免费模型请求时生效。
+插件会在聊天输入框上方注入一个轻量徽标：显示当前 WorkBuddy 账号昵称、剩余积分与今日自动任务进度（`✓` 表示全部完成，`2/3` 表示还剩账号）。点击展开后：
 
-- 需要 ZCode 以 `--remote-debugging-port=9222` 启动；否则徽标不会出现，但会话与免费模型不受影响。
+- **账号区**：点一行即切换当前账号，下一次免费模型请求生效；每行右侧显示该账号的剩余积分。
+- **积分**：胶囊上的数字是当前账号剩余积分，弹层标题显示池内全部账号的合计；后台每 5 分钟刷新一次，切号或执行每日任务后立即刷新。某个账号读取失败时沿用上次成功值（淡色显示）。
+- **日常任务区**：四个开关——启用账号池（自动挑号）、每天自动签到、自动兑换成长奖励、自动点亮「今日活跃」；每个开关下方直接显示今日完成度（如「今日：3 个全部已签」）。
+- **「立即运行今日任务」**：不管自动开关是否开启，立刻为池内尚未完成的账号执行一轮。
+
+- 需要 ZCode 以 `--remote-debugging-port=9222` 启动；否则徽标不会出现，但会话、每日任务与免费模型不受影响。
 - 默认开启。可在控制中心「行为」区关闭「聊天栏显示账号快捷切换」，或调用 `workbuddy_config_set` 设置 `showSwitch: false`。
-- 徽标使用独立 Shadow DOM 与控制端口 `57322`，与阿里云余额徽标并存不冲突；渲染数据只包含账号 ID、昵称与状态，不含令牌。
-- 也可手动运行 `node scripts/switch-badge.cjs start|ensure|stop|status|inject` 管理该控件，通常由 SessionStart 钩子自动拉起。
+- 徽标使用独立 Shadow DOM 与控制端口 `57322`，与阿里云余额徽标并存不冲突；渲染数据只包含账号 ID、昵称、状态、积分与任务进度，不含令牌。
+- 积分显示复用控制中心的「展示积分」开关（`showCredits`）：关闭后胶囊与弹层都不再显示积分，也不再后台请求账单接口。
+- 也可手动运行 `node scripts/switch-badge.cjs start|ensure|stop|status|daily|inject` 管理该控件与每日任务，通常由 SessionStart 钩子自动拉起。
 
-对应工具：`workbuddy_login_start` / `login_poll` / `login_cancel`、`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_activate`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`、`workbuddy_config_set`。
+### 四项自动任务（v0.4.0，默认全部关闭）
+
+| 开关 | 开启后做什么 | 范围 |
+| --- | --- | --- |
+| 启用账号池（自动挑号） | 由账号池为每次请求挑号；只对**可换号**的失败换下一个——请求本身不合法、模型繁忙、平台排队、渠道校验四类不换（换号只会为同一个拒绝白烧一次配额）。关闭：你选的账号服务每一次请求，失败如实报错。 | 国内/国际 |
+| 每天自动签到 | 后台为池内账号领取每日签到，一天一次；先读状态，已签到不重复领取，重启也不会多领。漏一天会断连签。 | 仅国内版 |
+| 自动兑换成长奖励 | 每天为池内每个账号兑换上游标记为可领的连签档位（7d/14d/28d），已锁档位跳过，重复运行不重复写。 | 国内/国际 |
+| 自动点亮「今日活跃」 | 每天通过控制台 ACP 会话为池内每个账号发一条简短对话点亮热力图；今日已活跃的账号不发。会消耗少量积分。 | 国内/国际 |
+
+- 进度落在 `<dataDir>/daily-status.json`（只有账号 ID/昵称/结果，无令牌），控制中心「账号池 → 自动任务」与聊天栏徽标读取同一份状态。
+- 失败按账号记录并在当天按退避重试（30s → 1m → 2m → 5m → 15m → 每 30m），成功/已处理/无档位会结清该账号。
+- 任务随 ZCode 会话在后台运行：SessionStart 会拉起守护进程；即使关闭了聊天栏徽标（`showSwitch: false`），只要任一自动任务开着，进程仍会保留并执行任务，只是不注入 UI。
+- 立即执行：`workbuddy_daily_run`，或 `/workbuddy daily run`，或 `node scripts/switch-badge.cjs daily`。
+- 工具：`workbuddy_daily_status`、`workbuddy_daily_toggle`、`workbuddy_daily_run`。
+
+对应工具：`workbuddy_login_start` / `login_poll` / `login_cancel`、`workbuddy_pool_import`、`workbuddy_pool_from_desktop`、`workbuddy_pool_test`、`workbuddy_pool_enable`、`workbuddy_pool_activate`、`workbuddy_pool_reset_runtime`、`workbuddy_free_models_refresh`、`workbuddy_proxy_status`、`workbuddy_proxy_start`、`workbuddy_config_set`、`workbuddy_daily_status`、`workbuddy_daily_toggle`、`workbuddy_daily_run`。
 
 ## 安装
 
@@ -127,7 +150,7 @@ node scripts/proxy.cjs --port 8787
 ## 风险提示
 
 - 这是非官方接口，端点、字段与可用性随时可能变化；可能受网络区域限制。
-- `workbuddy_chat`、签到、账号池操作使用你自己的账号，可能消耗真实积分或触发风控。
+- `workbuddy_chat`、签到、账号池操作使用你自己的账号，可能消耗真实积分或触发风控。自动签到 / 自动兑换成长奖励 / 自动点亮「今日活跃」都是**写入**操作，默认关闭，只有你显式打开才会执行。
 - 不要把令牌贴进对话或日志；`workbuddy_doctor` / `workbuddy_status` 已脱敏。
 
 ## 目录结构
@@ -137,13 +160,16 @@ plugins/zcode-workbuddy-connect/
 ├── .zcode-plugin/plugin.json     # 清单：MCP server、UI surface、skills/commands/hooks/userConfig
 ├── mcp/server.cjs                # stdio MCP：workbuddy_* 工具 + UI 资源
 ├── ui/panel.html                 # MCP App 控制中心（账号池 + 免费模型自动导入）
-├── lib/upstream.cjs              # WorkBuddy CN/Global HTTP 契约（零依赖）
+├── lib/upstream.cjs              # WorkBuddy CN/Global HTTP 契约（零依赖；含成长中心与 ACP）
 ├── lib/region.cjs                # 域名 → 区域、国际网关选择
 ├── lib/store.cjs                 # 凭证/账号池/配置本地存储
 ├── lib/pool.cjs                  # 账号池轮用/冷却/耗尽状态管理
+├── lib/failures.cjs              # 失败分类与「可换号」判定（四类不换）
+├── lib/queue.cjs                 # 模型排队 6020/6021/6022 识别
+├── lib/daily.cjs                 # 每日自动任务：签到 / 成长奖励 / 今日活跃
 ├── lib/actions.cjs               # 统一动作分发（MCP/CLI/hook 共用）
 ├── lib/oauth.cjs                 # 扫码/网页登录（移植自 DSH，MIT 归属见文件头）
-├── scripts/workbuddy.cjs         # CLI status/doctor/logout/credits/models/checkin/help
+├── scripts/workbuddy.cjs         # CLI status/doctor/logout/credits/models/checkin/daily*/help
 ├── tests/selftest.cjs            # 区域过滤、账单头、积分解析、扫码登录与账号切换回归测试
 ├── scripts/proxy.cjs             # 本地 OpenAI 兼容桥接代理（免费模型注入）
 ├── scripts/inject-provider.cjs   # 自动注入/撤销 ZCode 自定义 provider 配置（含备份）

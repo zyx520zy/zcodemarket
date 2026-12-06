@@ -1,6 +1,6 @@
 ---
 name: zcode-workbuddy-connect
-description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内版/国际版），查询积分、模型倍率、签到、账号池，扫码登录/网页登录添加账号、一键切换当前账号（含聊天栏快捷切换徽标），或通过 WorkBuddy 发起一次对话；也可把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用。当用户提到 WorkBuddy、CodeBuddy、wb-lite、免费模型注入、积分、签到、模型倍率、扫码登录、切换账号、聊天栏账号徽标或 workbuddy_connect 工具时触发。
+description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内版/国际版），查询积分、模型倍率、签到、账号池，扫码登录/网页登录添加账号、一键切换当前账号（含聊天栏快捷切换与今日任务进度），配置账号池自动挑号、每天自动签到、自动兑换成长奖励、自动点亮「今日活跃」，或通过 WorkBuddy 发起一次对话；也可把 WorkBuddy 免费模型注入 ZCode 模型下拉框直接选用。当用户提到 WorkBuddy、CodeBuddy、wb-lite、免费模型注入、积分、签到、成长奖励、今日活跃、自动任务、模型倍率、扫码登录、切换账号、聊天栏账号徽标或 workbuddy_connect 工具时触发。
 ---
 
 # WorkBuddy 连接技能
@@ -31,6 +31,9 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 | `workbuddy_pool_import` / `pool_from_desktop` | 批量导入账号（粘贴令牌或导入桌面端所有账号）。 |
 | `workbuddy_pool_enable` / `pool_test` / `pool_overview` / `pool_reset_runtime` | 启停账号、逐个测试积分、总览、清空限流记录。 |
 | `workbuddy_pool_activate` | 一键切换当前账号：传入 accountId，免费模型代理下一次请求即生效。 |
+| `workbuddy_daily_status` | 查看四项自动任务的开关与今日进度（账号池自动挑号 / 签到 / 成长奖励 / 今日活跃）。 |
+| `workbuddy_daily_toggle` | 开关自动任务：`key` 取 `pool` / `checkin` / `redeem` / `activate`，`value` 为布尔值。签到/兑换/点亮会写入用户账号，开启前说明后果。 |
+| `workbuddy_daily_run` | 立即执行今日任务（可指定 `checkin` / `redeem` / `activate`），不受自动开关影响；只处理今天尚未完成的账号。 |
 | `workbuddy_free_models_refresh` | 扫描所有账号的免费模型并更新 ZCode 下拉框（加新账号后必调）。 |
 | `workbuddy_proxy_status` / `proxy_start` | 查看/启动本地免费模型代理。 |
 | `workbuddy_config_get` / `config_set` | 查看/修改插件配置。 |
@@ -52,14 +55,33 @@ description: 使用你自己的 CodeBuddy / WorkBuddy 额度与账号（国内�
 
 `workbuddy_pool_activate({ region, accountId })` 把指定账号设为该区域的当前账号。账号池排序会把当前账号排到第一位，因此免费模型代理的下一次请求就使用它；面板账号池每行「使用」按钮即调用此工具，当前账号高亮。切换后如下拉框没有新账号的免费模型，再调一次 `workbuddy_free_models_refresh`。
 
-### 聊天栏快捷切换账号（v0.3.3）
+### 聊天栏快捷切换与今日任务（v0.4.1）
 
-插件会在聊天输入框上方注入一个轻量账号徽标，显示当前 WorkBuddy 账号昵称；点击后列出账号池账号，点其中一行即切换（下一次免费模型请求生效）。
+插件会在聊天输入框上方注入一个轻量徽标，显示当前 WorkBuddy 账号昵称、剩余积分与今日自动任务进度（`✓` 全部完成，`2/3` 还剩账号）。点击后：
 
-- 需要 ZCode 以 `--remote-debugging-port=9222` 启动；缺少 CDP 端口时徽标不会出现，但会话与免费模型不受影响。
-- 默认开启（配置项 `showSwitch`）。可在控制中心「行为」区关闭，或调用 `workbuddy_config_set({ showSwitch: false })`；重新开启设为 `true`。
-- 徽标使用独立 Shadow DOM、localStorage 位置键与控制端口 `57322`，与阿里云余额徽标并存；渲染数据只有账号 ID / 昵称 / 状态，不含令牌，切换由本地控制端调用 `pool_activate` 完成。
-- 手动管理：`node scripts/switch-badge.cjs start|ensure|stop|status|inject`；通常由 SessionStart 钩子 `ensure` 自动拉起，不必手动运行。
+- 点击账号即切换（下一次免费模型请求生效）；每个账号一行显示各自剩余积分，标题显示池内合计。
+- 胶囊上的积分是当前账号剩余积分，后台每 5 分钟刷新，切号或执行每日任务后立即刷新；失败时沿用上次值（淡色）。
+- 「日常任务」区有四个开关：账号池自动挑号、每天自动签到、自动兑换成长奖励、自动点亮「今日活跃」；每个开关下直接显示今日完成度。
+- 「立即运行今日任务」立即为池内尚未完成的账号执行一轮。
+
+- 需要 ZCode 以 `--remote-debugging-port=9222` 启动；缺少 CDP 端口时徽标不出现，但会话、每日任务与免费模型不受影响。
+- 默认开启（配置项 `showSwitch`）。可在控制中心「行为」区关闭，或调用 `workbuddy_config_set({ showSwitch: false })`。
+- 徽标使用独立 Shadow DOM、localStorage 位置键与控制端口 `57322`，与阿里云余额徽标并存；渲染数据只有账号 ID / 昵称 / 状态 / 任务进度，不含令牌。
+- 手动管理：`node scripts/switch-badge.cjs start|ensure|stop|status|daily|inject`；通常由 SessionStart 钩子 `ensure` 自动拉起。
+
+### 四项自动任务（默认全部关闭）
+
+| key | 名称 | 行为 | 范围 |
+| --- | --- | --- | --- |
+| `pool` | 启用账号池（自动挑号） | 由池为每次请求挑号；只对额度耗尽/限流/登录失效/账号受限换下一个，模型繁忙 / 平台排队 / 渠道校验 / 请求不合法四类不换。关闭时只用当前账号，失败如实报错。 | 国内/国际 |
+| `checkin` | 每天自动签到 | 后台领取每日签到；先读状态、已签不重复领取。漏一天会断连签。 | 仅国内版 |
+| `redeem` | 自动兑换成长奖励 | 只兑换上游标记 `available` 的连签档位（7d/14d/28d），已锁档位跳过，重复运行不重复写。 | 国内/国际 |
+| `activate` | 自动点亮「今日活跃」 | 通过控制台 ACP 会话为每个账号发一条简短对话点亮热力图；今日已活跃不发。会消耗少量积分。 | 国内/国际 |
+
+- 进度写入 `<dataDir>/daily-status.json`（无令牌）；控制中心「账号池 → 自动任务」与聊天栏徽标读取同一份状态。
+- 失败按账号记录并按退避重试（30s → 1m → 2m → 5m → 15m → 每 30m）；「立即运行」不受自动开关影响，但同样只处理今天未完成的账号。
+- 自动任务随 ZCode 会话运行；即使关闭聊天栏徽标，只要任一自动任务开启，守护进程仍会保留并执行。
+- 常见调用：`workbuddy_daily_status` 查看 → 用户同意后 `workbuddy_daily_toggle({ key, value: true })` 开启 → `workbuddy_daily_run` 立即跑一次。
 
 扫码登录流程移植自 DSH `dsh-connect-workbuddy` v5.38.1（`src/oauth.ts`，MIT，Copyright (c) 2026 LaoDing）。
 

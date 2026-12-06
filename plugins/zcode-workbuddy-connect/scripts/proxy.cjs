@@ -22,6 +22,7 @@ const path = require('path')
 const S = require('../lib/store.cjs')
 const U = require('../lib/upstream.cjs')
 const P = require('../lib/pool.cjs')
+const F = require('../lib/failures.cjs')
 
 /* ------------------------------- config ------------------------------- */
 const argv = process.argv.slice(2)
@@ -98,17 +99,7 @@ function prepareMessages(messages) {
   return out
 }
 
-function errorKind(status, code, msg) {
-  const text = String(msg || '')
-  if (code === 14018 || /credits? (exhausted|not enough)/i.test(text)) return { http: 402, type: 'hard_credit', code: 'hard_credit' }
-  if (code === 14003 || /busy/i.test(text)) return { http: 429, type: 'model_busy', code: 'model_busy' }
-  if (status === 429 || code === 6004 || /rate.?limit|频率限制/i.test(text)) return { http: 429, type: 'quota_exceeded', code: 'quota_exceeded' }
-  if (code === 11128 || /unapproved channel|渠道校验|conversation id/i.test(text)) return { http: 400, type: 'channel_reject', code: 'channel_reject' }
-  if (code === 11140 || /account restricted|账号受限/i.test(text)) return { http: 403, type: 'account_restricted', code: 'account_restricted' }
-  if (/policy|策略|reject/i.test(text)) return { http: 403, type: 'policy_reject', code: 'policy_reject' }
-  if (status === 401 || /auth|token|登录/i.test(text)) return { http: 401, type: 'session_dead', code: 'session_dead' }
-  return { http: 502, type: 'server', code: 'server' }
-}
+function errorKind(status, code, msg, parsed) { return F.errorKind(status, code, msg, parsed) }
 
 function sendError(res, status, type, code, message, extra = {}) {
   if (res.headersSent) { try { res.end() } catch {} ; return }
@@ -156,12 +147,35 @@ async function handleModels(req, res) {
 
 /**
  * Build an ordered list of credentials to try for a request.
- * Pool accounts come first (so accounts added in the settings panel are used
- * automatically), followed by the desktop/env credential. For a global model
- * with no genuine global credential, CN candidates are appended because most
- * "global free" models are credit=0 on the CN endpoint too.
+ *
+ * 账号池「自动挑号」开启时（state.pool.enabled === true），池内账号按顺序轮用，
+ * 失败时只对可换号的失败切下一个（见 lib/failures.cjs）。
+ *
+ * 关闭时，只用用户选中的那个账号（activeAccounts）——池里第一个作为未选时的
+ * 默认，再退到桌面端/环境变量凭证；不轮用、不换号，失败如实回报。
  */
+function chosenCandidate(region) {
+  const state = S.readState()
+  const active = String(state.activeAccounts?.[region] || '')
+  const members = P.poolAccounts(region)
+  const chosen = (active && members.find(a => String(a.accountId) === active)) || members[0]
+  if (chosen) {
+    const cred = S.normalizeCred(chosen, region) || chosen
+    if (cred && cred.accessToken) {
+      return { credential: cred, source: `pool:${chosen.accountId}`, owned: true, accountId: String(chosen.accountId), effectiveRegion: region }
+    }
+  }
+  const found = S.resolveCredential(region)
+  if (found && found.credential && found.credential.accessToken) return { ...found, effectiveRegion: region }
+  return null
+}
+
 function candidatesFor(region, model) {
+  const state = S.readState()
+  if (state.pool?.enabled !== true) {
+    const chosen = chosenCandidate(region) || (region === 'global' ? chosenCandidate('cn') : null)
+    return chosen ? [chosen] : []
+  }
   const out = []
   const pushPool = r => {
     for (const a of P.poolAccounts(r)) {
@@ -186,19 +200,8 @@ function candidatesFor(region, model) {
   return out.filter(c => { const t = c.credential.accessToken; if (seen.has(t)) return false; seen.add(t); return true })
 }
 
-// An account-switch can fix these; a malformed request or channel rejection cannot.
-const SWITCHABLE = new Set(['hard_credit', 'quota_exceeded', 'session_dead', 'account_restricted', 'model_busy'])
-
-function cooldownFor(kind, parsed) {
-  if (kind === 'hard_credit' || kind === 'session_dead' || kind === 'account_restricted') return 0 // mark exhausted
-  if (kind === 'model_busy') return 60
-  if (kind === 'quota_exceeded') {
-    const resetAt = Number(parsed?.data?.resetAt || parsed?.resetAt || 0)
-    if (resetAt) return Math.max(30, Math.min(86400, Math.ceil((resetAt * 1000 - Date.now()) / 1000)))
-    return 300
-  }
-  return 60
-}
+// 自动挑号只对「换一个账号就可能成功」的失败生效；模型繁忙、平台排队、
+// 渠道校验、请求不合法四类不换号（见 lib/failures.cjs 的判定表）。
 
 async function handleChat(req, res) {
   let body
@@ -253,10 +256,10 @@ async function handleChat(req, res) {
         msg = parsed.msg || parsed.message || parsed.error?.message || msg
         code = Number(parsed.code || 0) || 0
       } catch {}
-      const k = errorKind(upstream.status, code, msg)
+      const k = errorKind(upstream.status, code, msg, parsed)
       lastErr = { http: k.http, type: k.type, code: k.code, message: msg }
-      if (cand.accountId && SWITCHABLE.has(k.type)) {
-        const secs = cooldownFor(k.type, parsed)
+      if (cand.accountId && F.isSwitchable(k.type)) {
+        const secs = F.cooldownFor(k.type, parsed)
         if (secs === 0) P.markExhausted(cand.accountId); else P.markCooldown(cand.accountId, secs)
         if (process.env.PROXY_DEBUG) console.error(`[bridge] account ${cand.accountId} ${k.type}; trying next (${candidates.length} candidates)`)
         continue

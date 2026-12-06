@@ -256,6 +256,10 @@ function readState() {
     autoStartProxy: true,
     // Show the click-to-switch account badge above the chat composer.
     showSwitch: true,
+    // 每日自动任务（写入用户账号，全部默认关闭，由用户显式开启）。
+    autoCheckin: false,
+    autoRedeemGrowth: false,
+    autoActivateToday: false,
     pool: { enabled: false, memberAccountIds: [], orderAccountIds: [], autoCheckin: false },
     activeAccounts: { cn: '', global: '' },
     catalog: {}, lastRefresh: {},

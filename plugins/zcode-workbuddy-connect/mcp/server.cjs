@@ -8,7 +8,7 @@ const fs = require('fs')
 const path = require('path')
 const { dispatch } = require('../lib/actions.cjs')
 
-const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.3.3' }
+const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.4.1' }
 const PANEL_URI = 'ui://zcode-workbuddy-connect/panel.html'
 const PANEL_MIME = 'text/html;profile=mcp-app'
 const PANEL_FILE = path.join(__dirname, '..', 'ui', 'panel.html')
@@ -89,6 +89,15 @@ const TOOLS = [
   tool('workbuddy_pool_activate', '一键切换当前使用的账号（免费模型代理下一次请求即生效）。', {
     ...regionProps(), accountId: { type: 'string', description: '账号池中要启用为当前账号的 accountId' },
   }, ['region', 'accountId']),
+  tool('workbuddy_daily_status', '查看四项自动任务的开关与今日进度：账号池自动挑号、每天自动签到、自动兑换成长奖励、自动点亮「今日活跃」。不输出令牌。', {}),
+  tool('workbuddy_daily_toggle', '开启或关闭一项自动任务。pool=账号池自动挑号；checkin=每天自动签到（仅国内版）；redeem=自动兑换成长奖励；activate=自动点亮「今日活跃」。签到/兑换/点亮会写入你的账号，默认全部关闭。', {
+    key: { type: 'string', enum: ['pool', 'checkin', 'redeem', 'activate'] },
+    value: { type: 'boolean' },
+  }, ['key', 'value']),
+  tool('workbuddy_daily_run', '立即执行每日任务，不受自动开关影响；只处理今天尚未完成的账号，重复运行不会重复写。', {
+    capability: { type: 'string', enum: ['checkin', 'redeem', 'activate'] },
+    ...regionProps(),
+  }),
   tool('workbuddy_free_models_refresh', '扫描所有账号的免费模型（倍率=0），更新 ZCode 模型下拉框中的免费模型列表。添加新账号后调用它即可自动导入新账号的免费模型。', {}),
   tool('workbuddy_proxy_status', '查看本地免费模型代理的运行状态、API Key 和可用模型。', {}),
   tool('workbuddy_proxy_start', '启动本地免费模型代理（若未运行）。', { port: { type: 'number' } }),
@@ -97,6 +106,8 @@ const TOOLS = [
     cnBase: { type: 'string' }, showCredits: { type: 'boolean' },
     autoRefreshMultipliers: { type: 'boolean' }, multiplierRefreshHours: { type: 'number' },
     imageToolEnabled: { type: 'boolean' }, videoToolEnabled: { type: 'boolean' },
+    autoCheckin: { type: 'boolean' }, autoRedeemGrowth: { type: 'boolean' }, autoActivateToday: { type: 'boolean' },
+    autoStartProxy: { type: 'boolean' }, showSwitch: { type: 'boolean' },
   }),
 ]
 

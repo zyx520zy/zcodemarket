@@ -13,14 +13,19 @@ const path = require('path')
 const http = require('http')
 const { spawn } = require('child_process')
 const { dispatch } = require('../lib/actions.cjs')
+const S = require('../lib/store.cjs')
 
 const HERE = __dirname
 const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
-const RENDERER_VERSION = 1
+const RENDERER_VERSION = 3
+/** 守护进程协议版本：与旧版（0.3.3 及以前）不同，ensure 会替换旧进程。 */
+const DAEMON_VERSION = '0.4.1'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
+/** 积分后台刷新间隔：不要太勤，账单网关按账号计时。 */
+const CREDITS_REFRESH_MS = 5 * 60 * 1000
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback)
@@ -155,9 +160,33 @@ async function pushUi (cdp, payload) {
 
 // ---------- 数据 ----------
 
-/** dispatch('pool_overview') 是 token-free 的账号视图，直接给渲染进程用。 */
+/** 积分快照缓存：按账号存剩余积分，最后成功值在失败时保留。 */
+function creditsPath () { return path.join(S.dataDir(), 'credits-cache.json') }
+function readCreditsCache () {
+  const raw = S.readJson(creditsPath(), {}) || {}
+  const accounts = raw.accounts && typeof raw.accounts === 'object' ? raw.accounts : {}
+  return {
+    at: Number(raw.at) || 0,
+    accounts: {
+      cn: accounts.cn && typeof accounts.cn === 'object' ? accounts.cn : {},
+      global: accounts.global && typeof accounts.global === 'object' ? accounts.global : {},
+    },
+  }
+}
+function writeCreditsCache (cache) {
+  S.writeJson(creditsPath(), { version: 1, at: cache.at, accounts: cache.accounts })
+}
+
+/** dispatch('pool_overview') + dispatch('daily_status') + 积分缓存，全部 token-free。 */
 async function snapshot () {
   const data = await dispatch('pool_overview', {})
+  let daily = null
+  try {
+    const d = await dispatch('daily_status', {})
+    daily = { settings: d.settings, regions: d.regions, accounts: d.accounts, running: d.running, updatedAt: d.updatedAt }
+  } catch { /* 日常任务不可用时徽标仍要显示账号 */ }
+  const credits = readCreditsCache()
+  const state = S.readState()
   return {
     regions: {
       cn: (data.cn || []).map((a) => ({
@@ -169,6 +198,9 @@ async function snapshot () {
         exhausted: !!a.exhausted, cooldownRemainingMs: a.cooldownRemainingMs || 0,
       })),
     },
+    daily,
+    credits: { at: credits.at, accounts: credits.accounts },
+    showCredits: state.showCredits !== false,
     generatedAt: Date.now(),
   }
 }
@@ -228,7 +260,8 @@ function spawnDaemon ({ httpPort, cdpPort, intervalMs }) {
 
 async function startDaemon ({ httpPort, cdpPort, intervalMs, quiet }) {
   const running = await daemonHealth(httpPort)
-  if (running) return { started: false, health: running }
+  if (running && running.version === DAEMON_VERSION) return { started: false, health: running }
+  if (running) await stopDaemon(httpPort) // 旧版守护进程：先停再起，避免继续服务旧 payload
   spawnDaemon({ httpPort, cdpPort, intervalMs })
   for (let i = 0; i < 20; i++) {
     await sleep(250)
@@ -250,7 +283,7 @@ async function stopDaemon (port) {
   return true
 }
 
-/** 开关优先级：插件 state.showSwitch（面板/配置写入）> 默认开启。 */
+/** 聊天栏控件开关：state.showSwitch（面板/配置写入）> 默认开启。 */
 async function switchEnabled () {
   try {
     const cfg = await dispatch('config_get', {})
@@ -258,10 +291,28 @@ async function switchEnabled () {
   } catch { return true }
 }
 
+/**
+ * 守护进程是否该存在：聊天栏控件开着，或任一每日自动任务开着。
+ * 每日任务不依赖 CDP，因此控件关闭时进程仍要活着跑任务。
+ */
+async function daemonWanted () {
+  try {
+    const cfg = await dispatch('config_get', {})
+    const s = cfg.state || {}
+    const pool = s.pool || {}
+    return s.showSwitch !== false
+      || s.autoCheckin === true || pool.autoCheckin === true
+      || s.autoRedeemGrowth === true
+      || s.autoActivateToday === true
+  } catch { return true }
+}
+
 async function cmdEnsure (args) {
   try {
-    if (!await switchEnabled()) return 0
-    if (await daemonHealth(args.httpPort)) return 0
+    if (!await daemonWanted()) return 0
+    const health = await daemonHealth(args.httpPort)
+    if (health && health.version === DAEMON_VERSION) return 0
+    if (health) await stopDaemon(args.httpPort) // 旧版：让新进程接管，否则聊天栏还是旧控件
     spawnDaemon(args) // 钩子只负责拉起，不等健康检查结果，避免拖慢会话启动
   } catch { /* 钩子失败不能阻塞会话 */ }
   return 0
@@ -278,6 +329,11 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
   let loopBusy = false
   let forceNext = false
   let shuttingDown = false
+  let dailyBusy = false
+  let lastDailyError = ''
+  let lastDailyAt = 0
+  let creditsBusy = false
+  let lastCreditsError = ''
 
   const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -300,7 +356,12 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     try { payload = body ? JSON.parse(body) : {} } catch { payload = {} }
 
     if (url.pathname === '/health') {
-      return reply(200, { ok: true, service: 'workbuddy-switch-badge', pid: process.pid, since: startedAt, cdp: !!cdp, injected: !!(cdp && latest), lastOkAt, lastError })
+      return reply(200, {
+        ok: true, service: 'workbuddy-switch-badge', version: DAEMON_VERSION, pid: process.pid, since: startedAt,
+        cdp: !!cdp, injected: !!(cdp && latest), lastOkAt, lastError,
+        dailyBusy, lastDailyAt, lastDailyError,
+        creditsBusy, creditsAt: readCreditsCache().at, lastCreditsError,
+      })
     }
     if (url.pathname === '/accounts') {
       if (!latest) return reply(503, { ok: false, error: lastError || '还没有数据' })
@@ -314,6 +375,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
         const result = await dispatch('pool_activate', { region, accountId })
         forceNext = true
         void loop(true)
+        void refreshCredits(true) // 切号后尽快让胶囊显示新账号的积分
         return reply(200, { ok: true, region, activeAccountId: result.activeAccountId })
       } catch (err) {
         return reply(400, { ok: false, error: String((err && err.message) || err).slice(0, 200) })
@@ -322,7 +384,40 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     if (url.pathname === '/refresh' && req.method === 'POST') {
       forceNext = true
       void loop(true)
+      void maybeRefreshCredits() // 只在超过刷新间隔时重新取，避免频繁打账单接口
       return reply(202, { ok: true, refreshing: true })
+    }
+    if (url.pathname === '/toggle' && req.method === 'POST') {
+      const key = String(payload.key || '')
+      try {
+        const result = await dispatch('daily_toggle', { key, value: payload.value !== false })
+        forceNext = true
+        void loop(true)
+        // 刚打开一个每日任务：立刻尝试一次，不用等到下一个轮询周期。
+        if (payload.value !== false && key !== 'pool') void dailyTick()
+        return reply(200, { ok: true, key: result.key, value: result.value, settings: result.settings })
+      } catch (err) {
+        return reply(400, { ok: false, error: String((err && err.message) || err).slice(0, 200) })
+      }
+    }
+    if (url.pathname === '/daily/run' && req.method === 'POST') {
+      const capability = String(payload.capability || '') || undefined
+      const region = payload.region === 'global' ? 'global' : payload.region === 'cn' ? 'cn' : undefined
+      reply(202, { ok: true, started: true, capability, region })
+      ;(async () => {
+        try {
+          await dispatch('daily_run', { capability, region })
+          lastDailyError = ''
+        } catch (err) {
+          lastDailyError = String((err && err.message) || err).slice(0, 200)
+        } finally {
+          lastDailyAt = Date.now()
+          forceNext = true
+          void loop(true)
+          void refreshCredits(true) // 签到/兑换/点亮会改变积分
+        }
+      })()
+      return
     }
     if (url.pathname === '/shutdown' && req.method === 'POST') {
       reply(200, { ok: true, stopping: true })
@@ -344,8 +439,8 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
   }).then(async (state) => {
     if (state === 'busy') {
       const health = await daemonHealth(httpPort)
-      if (health && health.service === 'workbuddy-switch-badge') process.exit(0)
-      process.stderr.write(`端口 ${httpPort} 已被占用，且不是 WorkBuddy 账号切换控件（可用 --port 换一个）\n`)
+      if (health && health.service === 'workbuddy-switch-badge' && health.version === DAEMON_VERSION) process.exit(0)
+      process.stderr.write(`端口 ${httpPort} 已被占用，且不是当前版本的 WorkBuddy 账号切换控件（可用 --port 换一个）\n`)
       process.exit(3)
     }
   })
@@ -365,30 +460,99 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     if (cdp && !cdp.closed) return cdp
     try { cdp && cdp.close() } catch { /* noop */ }
     cdp = null
-    const found = await findChatPage(cdpPort)
+    let found = null
+    try { found = await findChatPage(cdpPort) } catch { found = null }
     if (!found) return null
     cdp = found.cdp
     cdp.ws.addEventListener('close', () => { cdp = null })
     return cdp
   }
 
+  /**
+   * 账号池积分快照：5 分钟一次。上次失败时保留每个账号最后一次成功值，
+   * 避免一次网络抖动把胶囊上的数字抹掉。
+   */
+  async function refreshCredits (force = false) {
+    if (creditsBusy || shuttingDown) return
+    if (S.readState().showCredits === false) return
+    const cache = readCreditsCache()
+    if (!force && Date.now() - cache.at < CREDITS_REFRESH_MS) return
+    creditsBusy = true
+    try {
+      const out = await dispatch('credit_snapshot', {})
+      const merged = { cn: {}, global: {} }
+      for (const region of ['cn', 'global']) {
+        const prev = cache.accounts[region] || {}
+        const fresh = out.accounts && out.accounts[region] ? out.accounts[region] : {}
+        for (const [id, value] of Object.entries(fresh)) {
+          if (value && typeof value.total === 'number') merged[region][id] = value
+          else if (prev[id] && typeof prev[id].total === 'number') merged[region][id] = { ...prev[id], stale: true }
+        }
+      }
+      writeCreditsCache({ at: Date.now(), accounts: merged })
+      lastCreditsError = ''
+      forceNext = true
+      void loop(true)
+    } catch (err) {
+      lastCreditsError = String((err && err.message) || err).slice(0, 200)
+    } finally {
+      creditsBusy = false
+    }
+  }
+
+  async function maybeRefreshCredits () {
+    if (creditsBusy || shuttingDown) return
+    if (S.readState().showCredits === false) return
+    if (Date.now() - readCreditsCache().at >= CREDITS_REFRESH_MS) void refreshCredits(false)
+  }
+
+  /**
+   * 每日自动任务：与 CDP 无关，即使聊天栏控件关闭、ZCode 没开调试端口，
+   * 只要任一自动任务开启，也会按重试节奏在后台执行。
+   */
+  async function dailyTick () {
+    if (dailyBusy || shuttingDown) return
+    dailyBusy = true
+    try {
+      const out = await dispatch('daily_run', { auto: true })
+      lastDailyAt = Date.now()
+      lastDailyError = ''
+      const ran = Array.isArray(out.results) && out.results.some((r) => r && !r.reason && !r.busy && !r.error && Array.isArray(r.rows) && r.rows.length > 0)
+      if (ran) { forceNext = true; void loop(true); void refreshCredits(true) }
+    } catch (err) {
+      lastDailyError = String((err && err.message) || err).slice(0, 200)
+    } finally {
+      dailyBusy = false
+    }
+  }
+
   const loop = async (force = false) => {
     if (loopBusy || shuttingDown) return
     loopBusy = true
     try {
+      void dailyTick()
+      void maybeRefreshCredits()
+      // 数据快照先算好：即使没有 CDP（徽标不出现），/accounts 与控制中心仍能
+      // 读到账号与今日任务进度。
+      try {
+        latest = await snapshot()
+        lastOkAt = Date.now()
+      } catch (err) { setError(err); return }
+      // 聊天栏控件关闭时，进程仍要活着跑每日任务，但不注入 UI。
+      if (!await switchEnabled()) {
+        lastError = ''
+        return
+      }
       const conn = await connect()
       if (!conn) {
         lastError = `连不上 ZCode 调试端口 127.0.0.1:${cdpPort}（需要以 --remote-debugging-port=${cdpPort} 启动）`
         return
       }
-      const payload = await snapshot()
       forceNext = false
-      latest = payload
-      lastOkAt = Date.now()
       lastError = ''
       try {
         await ensureUi(conn, httpPort)
-        await pushUi(conn, payload)
+        await pushUi(conn, latest)
       } catch (err) { setError(err) }
     } catch (err) { setError(err) } finally { loopBusy = false }
   }
@@ -417,7 +581,8 @@ function usage () {
   start                 启动账号切换控件守护进程（已在跑则复用）
   ensure                钩子用：没在跑就在后台拉起，立即返回
   stop                  停止守护进程
-  status                查看守护进程与当前账号
+  status                查看守护进程、当前账号与今日任务进度
+  daily                 立即执行一次已开启的每日任务（签到/兑换/点亮）
   inject                只注入一次并刷新（不常驻），用于验证位置
   help                  显示本帮助
 
@@ -439,11 +604,23 @@ async function cmdStatus (args, out) {
   }
   if (args.json) { out(JSON.stringify({ running: !!health, health, data }, null, 2)); return 0 }
   if (!health) { out('账号切换控件未运行（用 node switch-badge.cjs start 启动）'); return 0 }
-  out(`账号切换控件运行中 · PID ${health.pid} · CDP ${health.cdp ? '已连接' : '未连接'} · 最近成功 ${health.lastOkAt ? new Date(health.lastOkAt).toLocaleString('zh-CN', { hour12: false }) : '—'}`)
+  out(`账号切换控件运行中 · v${health.version || '?'} · PID ${health.pid} · CDP ${health.cdp ? '已连接' : '未连接'} · 最近成功 ${health.lastOkAt ? new Date(health.lastOkAt).toLocaleString('zh-CN', { hour12: false }) : '—'}`)
   if (health.lastError) out(`最近错误：${health.lastError}`)
+  if (health.lastDailyError) out(`每日任务错误：${health.lastDailyError}`)
   if (data) {
     for (const [region, list] of Object.entries(data.regions || {})) {
       for (const a of list) out(`  - [${region}] ${a.nickname || a.accountId.slice(0, 8)}${a.active ? '（使用中）' : ''}${a.exhausted ? '（已耗尽）' : ''}`)
+    }
+    const daily = data.daily
+    if (daily && daily.settings) {
+      const s = daily.settings
+      out(`日常任务：账号池 ${s.pool ? '开' : '关'} · 签到 ${s.checkin ? '开' : '关'} · 兑换 ${s.redeem ? '开' : '关'} · 点亮 ${s.activate ? '开' : '关'}`)
+      for (const [region, caps] of Object.entries(daily.regions || {})) {
+        for (const [cap, st] of Object.entries(caps)) {
+          if (!st || st.supported === false || st.idle) continue
+          out(`  - [${region}] ${cap}：${st.done}/${st.total}${st.lastError ? ` · 上次失败：${st.lastError}` : ''}`)
+        }
+      }
     }
   }
   return 0
@@ -482,6 +659,14 @@ async function run (argv, { stdout = console.log, stderr = console.error } = {})
         return 0
       }
       case 'status': return await cmdStatus(args, stdout)
+      case 'daily': {
+        const result = await dispatch('daily_run', { auto: true })
+        if (args.json) { stdout(JSON.stringify(result, null, 2)); return 0 }
+        const rows = (result.results || []).flatMap((r) => r.rows || [])
+        if (!rows.length) stdout('没有到期的每日任务（或全部已完成）。')
+        for (const row of rows) stdout(`- ${row.accountName || row.accountId}: ${row.status}${row.credit ? ` +${row.credit}` : ''}${row.message ? ` · ${row.message}` : ''}`)
+        return 0
+      }
       case 'inject': return await cmdInject(args, stdout)
       case 'daemon': await runDaemon(args); return 0
       case 'help':

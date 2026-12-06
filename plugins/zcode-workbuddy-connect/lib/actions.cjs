@@ -9,6 +9,7 @@ const U = require('./upstream.cjs')
 const S = require('./store.cjs')
 const P = require('./pool.cjs')
 const O = require('./oauth.cjs')
+const D = require('./daily.cjs')
 
 function keyHash(value) {
   return crypto.createHash('sha256').update(String(value || '')).digest('hex').slice(0, 12)
@@ -105,7 +106,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.3', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.1', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -123,7 +124,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.3.3',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.1',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -225,6 +226,31 @@ async function dispatch(action, args = {}) {
       const credits = await U.fetchCredits(found.credential, region, { cnBase })
       S.writeState({ lastRefresh: { ...state.lastRefresh, [`credits.${region}`]: Date.now() } })
       return ok(credits)
+    }
+
+    /**
+     * 账号池里每个账号的剩余积分快照（聊天栏徽标用）。
+     * 单个账号失败只记在该账号上，不影响其它账号；串行 + 小间隔，避免同时打账单网关。
+     */
+    case 'credit_snapshot': {
+      const at = Date.now()
+      const accounts = { cn: {}, global: {} }
+      let fetched = 0
+      for (const r of ['cn', 'global']) {
+        for (const a of P.poolAccounts(r)) {
+          if (fetched > 0) await sleep(150)
+          fetched += 1
+          const credential = S.normalizeCred(a, r) || a
+          const id = String(a.accountId)
+          try {
+            const c = await U.fetchCredits(credential, r, { cnBase })
+            accounts[r][id] = { total: c.total, packages: c.packages.length, at: Date.now() }
+          } catch (e) {
+            accounts[r][id] = { error: String((e && e.message) || e).slice(0, 160), at: Date.now() }
+          }
+        }
+      }
+      return ok({ schemaVersion: 1, at, accounts })
     }
 
     case 'checkin_status': {
@@ -446,6 +472,32 @@ async function dispatch(action, args = {}) {
       runtime: P.readRuntime(), pool: state.pool || {},
     })
 
+    /** 四个自动任务的开关与今日进度（令牌无关），控制中心与聊天栏徽标共用。 */
+    case 'daily_status': return ok(D.statusSnapshot())
+
+    case 'daily_toggle': {
+      const key = String(args.key || '').trim()
+      if (!D.TOGGLE_KEYS.includes(key)) {
+        throw new Error(`key 必须是 ${D.TOGGLE_KEYS.join(' / ')}（pool=账号池自动挑号，checkin=自动签到，redeem=自动兑换成长奖励，activate=自动点亮今日活跃）`)
+      }
+      const settings = D.toggle(key, args.value !== false)
+      return ok({ key, value: args.value !== false, settings, status: D.statusSnapshot() })
+    }
+
+    /**
+     * 执行每日任务。`auto: true` 只跑已开启且到了重试时间的（守护进程用）；
+     * 否则立即运行指定/全部能力，不受自动开关影响（面板与徽标的「立即运行」）。
+     */
+    case 'daily_run': {
+      const capability = String(args.capability || '').trim() || undefined
+      if (capability && !D.CAPS.includes(capability)) {
+        throw new Error(`capability 必须是 ${D.CAPS.join(' / ')}`)
+      }
+      const onlyRegion = args.region === 'cn' || args.region === 'global' ? args.region : undefined
+      const results = args.auto === true ? await D.runDue() : await D.runManual({ capability, region: onlyRegion })
+      return ok({ results, status: D.statusSnapshot() })
+    }
+
     case 'free_models_refresh': {
       // Walk all pool accounts + desktop credentials, discover every model
       // whose credit multiplier is exactly 0, and write them to free-models.json.
@@ -591,8 +643,13 @@ async function dispatch(action, args = {}) {
 
     case 'config_set': {
       const patch = {}
-      for (const key of ['cnBase', 'showCredits', 'autoRefreshMultipliers', 'multiplierRefreshHours', 'imageToolEnabled', 'videoToolEnabled', 'autoStartProxy', 'showSwitch']) {
+      for (const key of ['cnBase', 'showCredits', 'autoRefreshMultipliers', 'multiplierRefreshHours', 'imageToolEnabled', 'videoToolEnabled', 'autoStartProxy', 'showSwitch', 'autoCheckin', 'autoRedeemGrowth', 'autoActivateToday']) {
         if (args[key] !== undefined) patch[key] = args[key]
+      }
+      // 兼容旧字段：autoCheckin 必须同时写进 pool.autoCheckin，否则自动签到
+      // 判定（state.autoCheckin || pool.autoCheckin）会把关闭读成开启。
+      if (patch.autoCheckin !== undefined) {
+        patch.pool = { ...(state.pool || {}), autoCheckin: patch.autoCheckin === true }
       }
       S.writeState(patch)
       return ok({ region, updated: Object.keys(patch) })

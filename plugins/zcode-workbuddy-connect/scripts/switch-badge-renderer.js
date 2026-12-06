@@ -1,7 +1,7 @@
 // 注入到 ZCode 渲染进程的 WorkBuddy 账号切换控件（由 switch-badge.cjs 通过 CDP 注入，本身不直接运行）。
-// 约束：只读展示 + 点击切换，不碰 ZCode 的 React 树；节点挂在自己的 Shadow DOM 里，和阿里云余额悬浮窗互不干扰。
+// 约束：只读展示 + 点击切换/开关，不碰 ZCode 的 React 树；节点挂在自己的 Shadow DOM 里，和阿里云余额悬浮窗互不干扰。
 (() => {
-  const VERSION = 1
+  const VERSION = 3
   const HOST_ID = 'zcb-workbuddy-switch'
   const POS_KEY = 'zcb-workbuddy-switch-pos-v1'
   const API_BASE = 'http://127.0.0.1:__SWITCH_PORT__'
@@ -18,7 +18,7 @@
   const css = `
     .wrap { position:relative; display:flex; flex-direction:column; align-items:flex-end; pointer-events:none;
       font-family:ui-sans-serif,system-ui,"Segoe UI",sans-serif; font-size:12px; line-height:1.4; }
-    .pill { pointer-events:auto; display:inline-flex; align-items:center; gap:6px; height:26px; max-width:210px;
+    .pill { pointer-events:auto; display:inline-flex; align-items:center; gap:6px; height:26px; max-width:230px;
       padding:0 10px; border-radius:999px; cursor:default; user-select:none;
       color:var(--color-foreground,oklch(97% 0 0));
       background:var(--color-popover,rgba(18,18,22,.92));
@@ -36,11 +36,21 @@
       box-shadow:0 0 0 3px color-mix(in srgb,#71717a 18%,transparent); }
     .dot.err { background:var(--color-destructive,#ff5c5c);
       box-shadow:0 0 0 3px color-mix(in srgb,#ff5c5c 18%,transparent); }
-    .name { max-width:132px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+    .tasks { display:none; align-items:center; flex:none; font-size:9.5px; padding:1px 5px; border-radius:999px;
+      font-variant-numeric:tabular-nums; color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa));
+      background:var(--color-hover,#ffffff0d); }
+    .tasks.pending { color:var(--color-warning,#ff8a30); background:color-mix(in srgb,#ff8a30 12%,transparent); }
+    .tasks.done { color:var(--color-success,#46bf72); background:color-mix(in srgb,#46bf72 14%,transparent); }
+    .name { max-width:108px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
     .name.loading { font-weight:500; opacity:.75; }
+    .cred { display:inline-flex; align-items:center; flex:none; font-size:9.5px; padding:1px 5px; border-radius:999px;
+      font-variant-numeric:tabular-nums; color:oklch(82% .11 85);
+      background:color-mix(in srgb,oklch(82% .11 85) 13%,transparent); }
+    .cred.stale { opacity:.55; }
     .chev { opacity:.45; flex:none; transition:transform .16s ease; }
     .wrap.pinned .chev { transform:rotate(180deg); }
-    .pop { pointer-events:none; position:absolute; right:0; bottom:calc(100% + 8px); width:min(292px,calc(100vw - 32px));
+    .pop { pointer-events:none; position:absolute; right:0; bottom:calc(100% + 8px); width:min(306px,calc(100vw - 32px));
+      max-height:min(72vh,600px); overflow:auto; overscroll-behavior:contain;
       border-radius:14px; border:1px solid var(--color-popover-border,var(--color-border,#ffffff1a));
       background:var(--color-popover,rgba(18,18,22,.94)); color:var(--color-foreground,oklch(97% 0 0));
       box-shadow:0 16px 48px rgba(0,0,0,.45); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
@@ -77,6 +87,31 @@
     .err { margin:0 4px 7px; padding:7px 9px; border-radius:8px; font-size:10.5px; line-height:1.5;
       color:var(--color-destructive-surface-foreground,#ff8585);
       background:var(--color-destructive-surface,color-mix(in srgb,#ff5c5c 16%,transparent)); }
+    .sec { display:flex; align-items:baseline; gap:8px; margin:10px 4px 4px; padding-top:8px;
+      border-top:1px solid var(--color-border,#ffffff1a); }
+    .sec .t { font-size:10px; letter-spacing:.4px; text-transform:uppercase;
+      color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
+    .sec .s { margin-left:auto; font-size:9.5px;
+      color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
+    .drow { pointer-events:auto; display:flex; align-items:flex-start; gap:8px; width:100%; padding:6px 8px; margin:1px 0;
+      border:1px solid transparent; border-radius:8px; background:transparent; color:inherit; cursor:pointer;
+      font:inherit; text-align:left; }
+    .drow:hover { background:var(--color-hover,#ffffff0d); }
+    .drow .lbl { flex:1; min-width:0; }
+    .drow .lbl b { display:block; font-size:11.5px; font-weight:600; }
+    .drow .lbl small { display:block; font-size:9.5px; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+      color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
+    .sw { flex:none; width:24px; height:14px; margin-top:2px; border-radius:999px; position:relative;
+      background:var(--color-input-border,#ffffff26); transition:background .15s ease; }
+    .sw::after { content:""; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%;
+      background:#fff; transition:left .15s ease; }
+    .sw.on { background:oklch(78% .14 250); }
+    .sw.on::after { left:12px; }
+    .runbtn { pointer-events:auto; width:100%; margin-top:6px; padding:5px 8px; border-radius:8px; cursor:pointer;
+      border:1px solid var(--color-border,#ffffff1a); background:var(--color-hover,#ffffff0d); color:inherit;
+      font:inherit; font-size:10.5px; }
+    .runbtn:hover { border-color:var(--color-input-border-hover,#ffffff26); }
+    .runbtn:disabled { opacity:.5; cursor:default; }
   `
 
   let style = null
@@ -92,8 +127,8 @@
 
   shadow.innerHTML += `
     <div class="wrap">
-      <div class="pop" role="dialog" aria-label="WorkBuddy 账号切换"></div>
-      <button class="pill" type="button" title="WorkBuddy 当前账号 · 点击切换">
+      <div class="pop" role="dialog" aria-label="WorkBuddy 账号与日常任务"></div>
+      <button class="pill" type="button" title="WorkBuddy 当前账号 · 点击切换与查看今日任务">
         <span class="dot"></span>
         <svg class="plug" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -101,6 +136,8 @@
           <path d="M18 8v4a6 6 0 0 1-12 0V8z"/>
         </svg>
         <span class="name loading">账号读取中…</span>
+        <span class="cred" style="display:none"></span>
+        <span class="tasks"></span>
         <svg class="chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m18 15-6-6-6 6"/>
@@ -115,8 +152,10 @@
   const pill = shadow.querySelector('.pill')
   const nameEl = shadow.querySelector('.name')
   const dotEl = shadow.querySelector('.dot')
+  const tasksEl = shadow.querySelector('.tasks')
+  const credEl = shadow.querySelector('.cred')
 
-  let state = { status: 'loading', data: null, error: '', pending: '' }
+  let state = { status: 'loading', data: null, error: '', pending: '', pendingRun: false }
   let pinned = false
   let dragPos = readPos()
   let drag = null
@@ -124,6 +163,30 @@
 
   const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const shortId = (id) => String(id || '').slice(0, 8)
+  const round1 = (n) => Math.round(Number(n) * 10) / 10
+
+  function creditFor (data, region, accountId) {
+    if (!data || data.showCredits === false) return null
+    const row = data.credits && data.credits.accounts && data.credits.accounts[region]
+    const item = row && row[String(accountId)]
+    return item && typeof item.total === 'number' ? item : null
+  }
+  function creditTotal (data) {
+    if (!data || data.showCredits === false) return null
+    let total = 0, any = false
+    for (const region of ['cn', 'global']) {
+      for (const a of (data.regions && data.regions[region]) || []) {
+        const c = creditFor(data, region, a.accountId)
+        if (c) { total += Number(c.total) || 0; any = true }
+      }
+    }
+    return any ? total : null
+  }
+  function formatCredits (n) {
+    const v = Number(n)
+    if (!Number.isFinite(v)) return ''
+    return v.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
+  }
   function readPos () {
     try {
       const raw = localStorage.getItem(POS_KEY)
@@ -180,6 +243,77 @@
     return null
   }
 
+  /** 所有已开启任务的今日进度合计，用于胶囊上的小徽标。 */
+  function dailyTotals (data) {
+    const daily = data && data.daily
+    const settings = daily && daily.settings
+    if (!settings) return null
+    const enabled = ['checkin', 'redeem', 'activate'].filter((cap) => settings[cap])
+    if (!enabled.length) return null
+    let done = 0, total = 0, pendingCaps = 0
+    for (const cap of enabled) {
+      let capDone = 0, capTotal = 0
+      for (const region of ['cn', 'global']) {
+        const st = daily.regions && daily.regions[region] && daily.regions[region][cap]
+        if (!st || st.supported === false || st.idle) continue
+        capDone += Number(st.done) || 0
+        capTotal += Number(st.total) || 0
+      }
+      done += capDone
+      total += capTotal
+      if (!capTotal || capDone < capTotal) pendingCaps += 1
+    }
+    return { done, total, allDone: total > 0 && pendingCaps === 0, pendingCaps }
+  }
+
+  function dailyText (cap, st, enabled) {
+    if (st.pendingRun) return '运行中…'
+    if (st.idle) return enabled ? '等待首次运行' : '今日未运行'
+    const done = Number(st.done) || 0
+    const total = Number(st.total) || 0
+    const pending = Number(st.pending) || 0
+    const allLabel = cap === 'checkin' ? `全部已签 ${total}` : cap === 'redeem' ? `已兑换 全部 ${total}` : `已点亮 全部 ${total}`
+    const partLabel = cap === 'checkin' ? `已签 ${done}/${total}` : cap === 'redeem' ? `已兑换 ${done}/${total}` : `已点亮 ${done}/${total}`
+    let text = pending <= 0 && total > 0 ? allLabel : partLabel
+    if (st.credit) text += ` · +${round1(st.credit)}`
+    if (st.lastError) text += ` · 上次失败：${String(st.lastError).slice(0, 36)}`
+    return text
+  }
+
+  function dailyBlock (data) {
+    const daily = data && data.daily
+    const settings = daily && daily.settings
+    if (!settings) return ''
+    const counts = daily.accounts || { cn: 0, global: 0 }
+    const running = new Set(daily.running || [])
+    const rows = []
+    const drow = (key, label, on, sub) => `<button class="drow" type="button" data-toggle="${key}" role="switch" aria-checked="${on ? 'true' : 'false'}">
+      <span class="lbl"><b>${label}</b><small>${escapeHtml(sub)}</small></span>
+      <span class="sw ${on ? 'on' : ''}"></span>
+    </button>`
+    rows.push(drow('pool', '账号池自动挑号', settings.pool,
+      settings.pool ? '已启用 · 只有可换号的失败才换下一个' : '关闭 · 你选的账号失败如实报错'))
+    const caps = [['checkin', '每天自动签到'], ['redeem', '自动兑换成长奖励'], ['activate', '自动点亮「今日活跃」']]
+    for (const [cap, label] of caps) {
+      const parts = []
+      for (const region of ['cn', 'global']) {
+        if (cap === 'checkin' && region !== 'cn') continue
+        if (!counts[region]) continue
+        const st = daily.regions && daily.regions[region] && daily.regions[region][cap]
+        if (!st || st.supported === false) continue
+        if (state.pendingRun || running.has(`${cap}:${region}`)) parts.push('运行中…')
+        else parts.push(dailyText(cap, st, settings[cap]))
+      }
+      const sub = parts.length ? parts.join(' · ') : '账号池为空'
+      rows.push(drow(cap, label, settings[cap], sub))
+    }
+    const anyOn = settings.pool || settings.checkin || settings.redeem || settings.activate
+    return `<div class="sec"><span class="t">日常任务</span><span class="s">${anyOn ? '点击开关切换' : '全部关闭'}</span></div>`
+      + rows.join('')
+      + `<button class="runbtn" type="button" data-run="1" ${state.pendingRun ? 'disabled' : ''}>${state.pendingRun ? '任务运行中…' : '立即运行今日任务'}</button>`
+      + `<div class="note">自动任务随 ZCode 会话在后台执行；签到 / 兑换 / 点亮会写入你的账号，默认关闭。</div>`
+  }
+
   function render () {
     const d = state.data
     const active = activeEntry(d)
@@ -204,10 +338,32 @@
       nameEl.classList.remove('loading')
     }
 
+    const totals = dailyTotals(d)
+    if (!totals) {
+      tasksEl.style.display = 'none'
+    } else {
+      tasksEl.style.display = 'inline-flex'
+      if (totals.allDone) { tasksEl.className = 'tasks done'; tasksEl.textContent = '✓'; tasksEl.title = '今日自动任务已全部完成' }
+      else if (totals.total > 0) { tasksEl.className = 'tasks pending'; tasksEl.textContent = `${totals.done}/${totals.total}`; tasksEl.title = '今日自动任务进度' }
+      else { tasksEl.className = 'tasks pending'; tasksEl.textContent = '…'; tasksEl.title = '今日自动任务待运行' }
+    }
+
     const count = d ? ['cn', 'global'].reduce((n, r) => n + ((d.regions && d.regions[r]) || []).length, 0) : 0
+    // 胶囊上的积分：当前账号；未添加账号或积分不可用时隐藏。
+    const activeCredit = active ? creditFor(d, active.region, active.account.accountId) : null
+    if (activeCredit) {
+      credEl.style.display = 'inline-flex'
+      credEl.className = 'cred' + (activeCredit.stale ? ' stale' : '')
+      credEl.textContent = formatCredits(activeCredit.total)
+      credEl.title = activeCredit.stale ? '当前账号剩余积分（刷新失败，显示上次值）' : '当前账号剩余积分'
+    } else {
+      credEl.style.display = 'none'
+    }
+    const totalCredits = creditTotal(d)
+    const metaText = `${count} 个账号${totalCredits !== null ? ` · 合计 ${formatCredits(totalCredits)}` : ' · 点击即切换'}`
     const head = `<div class="head">
       <span class="title">WorkBuddy 账号</span>
-      <span class="meta">${isLoading ? '读取中' : isErr ? '不可用' : `${count} 个账号 · 点击即切换`}</span>
+      <span class="meta">${isLoading ? '读取中' : isErr ? '不可用' : metaText}</span>
     </div>`
 
     let body = ''
@@ -225,26 +381,39 @@
           const cls = ['row', a.active ? 'active' : '', state.pending === a.accountId ? 'busy' : ''].filter(Boolean).join(' ')
           const dot = warn ? 'warn' : a.active ? '' : 'off'
           const sub = warn ? `<small>${a.exhausted ? '已耗尽' : '限流冷却中'}</small>` : ''
+          const credit = creditFor(d, region, a.accountId)
+          const creditTag = credit
+            ? `<span class="cred${credit.stale ? ' stale' : ''}" title="${credit.stale ? '剩余积分（刷新失败，显示上次值）' : '剩余积分'}">${formatCredits(credit.total)}</span>`
+            : ''
           return `<button class="${cls}" type="button" data-account="${escapeHtml(a.accountId)}" data-region="${region}">
             <span class="badge ${dot}"></span>
             <span class="who">${escapeHtml(a.nickname || shortId(a.accountId))} ${sub}</span>
+            ${creditTag}
             <span class="tag">${a.active ? '使用中' : '切换'}</span>
           </button>`
         }).join('')
       }
       if (!count) body = '<div class="empty">还没有账号，打开控制中心扫码登录</div>'
       body += `<div class="note">点击账号即切换，下一次模型请求生效；拖动可移动，双击复位。</div>`
+      body += dailyBlock(d)
     }
     pop.innerHTML = head + body
   }
 
   function update (data) {
-    state = { status: 'ok', data, error: '', pending: '' }
+    state = { status: 'ok', data, error: '', pending: '', pendingRun: false }
     render()
   }
   function fail (message) {
-    state = { status: 'error', data: state.data, error: String(message || '切换控件连接失败'), pending: '' }
+    state = { status: 'error', data: state.data, error: String(message || '切换控件连接失败'), pending: '', pendingRun: false }
     render()
+  }
+
+  function flashError (message) {
+    state.error = String(message || '操作失败')
+    state.status = 'error'
+    render()
+    setTimeout(() => { if (state.status === 'error') { state.status = 'ok'; state.error = ''; render() } }, 4000)
   }
 
   async function switchTo (region, accountId) {
@@ -262,10 +431,50 @@
       await fetch(API_BASE + '/refresh', { method: 'POST' }).catch(() => {})
     } catch (e) {
       state.pending = ''
-      state.error = String((e && e.message) || e)
-      state.status = 'error'
-      render()
-      setTimeout(() => { if (state.status === 'error') { state.status = 'ok'; state.error = ''; render() } }, 4000)
+      flashError(String((e && e.message) || e))
+    }
+  }
+
+  async function toggleDaily (key) {
+    const daily = state.data && state.data.daily
+    if (!daily || !daily.settings || !key) return
+    const before = !!daily.settings[key]
+    daily.settings[key] = !before
+    render()
+    try {
+      const res = await fetch(API_BASE + '/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, value: !before }),
+      })
+      const out = await res.json().catch(() => ({}))
+      if (!res.ok || out.ok === false) throw new Error(out.error || ('HTTP ' + res.status))
+      if (out.settings) daily.settings = out.settings
+      await fetch(API_BASE + '/refresh', { method: 'POST' }).catch(() => {})
+    } catch (e) {
+      daily.settings[key] = before
+      flashError(String((e && e.message) || e))
+    }
+  }
+
+  async function runDaily () {
+    if (state.pendingRun) return
+    state.pendingRun = true
+    render()
+    try {
+      const res = await fetch(API_BASE + '/daily/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const out = await res.json().catch(() => ({}))
+      if (!res.ok || out.ok === false) throw new Error(out.error || ('HTTP ' + res.status))
+      await fetch(API_BASE + '/refresh', { method: 'POST' }).catch(() => {})
+      // 守护进程跑完会主动刷新；这里给一个保守的兜底，避免按钮永久禁用。
+      setTimeout(() => { if (state.pendingRun) { state.pendingRun = false; render() } }, 120000)
+    } catch (e) {
+      state.pendingRun = false
+      flashError(String((e && e.message) || e))
     }
   }
 
@@ -276,6 +485,18 @@
   })
   pop.addEventListener('click', (e) => {
     const path = e.composedPath ? e.composedPath() : []
+    const toggle = path.find((n) => n && n.dataset && n.dataset.toggle)
+    if (toggle) {
+      e.stopPropagation()
+      void toggleDaily(toggle.dataset.toggle)
+      return
+    }
+    const run = path.find((n) => n && n.dataset && n.dataset.run)
+    if (run) {
+      e.stopPropagation()
+      void runDaily()
+      return
+    }
     const btn = path.find((n) => n && n.dataset && n.dataset.account)
     if (!btn) return
     e.stopPropagation()
