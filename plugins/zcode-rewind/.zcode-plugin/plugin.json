@@ -1,0 +1,25 @@
+{
+  "name": "zcode-rewind",
+  "version": "0.1.0",
+  "description": "对话撤回并一并还原工作区：把对话回退到任意一条历史用户消息之前（原生 session.revert 掩码，消息永不删除），并可选把被跟踪的文件还原到那一刻。仿 dsh-rewind 设计，专为 ZCode 适配。",
+  "description_i18n": {
+    "en": "Conversation rewind with workspace restore for ZCode: rewind to any earlier user message using ZCode's native session.revert mask (never delete), and optionally restore tracked workspace files to that point. Adapted from dsh-rewind.",
+    "zh-CN": "对话撤回并一并还原工作区：把对话回退到任意一条历史用户消息之前（原生 session.revert 掩码，消息永不删除），并可选把被跟踪的文件还原到那一刻。仿 dsh-rewind 设计。"
+  },
+  "author": {
+    "name": "zcodemarket"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/SiriLee/dsh-rewind",
+  "category": "developer-tools",
+  "commands": "./commands",
+  "skills": "./skills",
+  "userConfig": {
+    "maxFileBytes": {
+      "type": "number",
+      "default": 8388608,
+      "title": "单文件快照上限(字节)",
+      "description": "超过此大小的文件不纳入快照（默认 8MiB，0 表示不限制）。"
+    }
+  }
+}

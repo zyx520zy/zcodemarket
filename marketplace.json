@@ -696,6 +696,33 @@
         "demo",
         "example"
       ]
+    },
+    {
+      "name": "zcode-rewind",
+      "source": "./plugins/zcode-rewind",
+      "version": "0.1.0",
+      "displayName": "ZCode Rewind",
+      "displayName_i18n": {
+        "en": "ZCode Rewind",
+        "zh-CN": "对话撤回与工作区还原"
+      },
+      "description": "Rewind a ZCode conversation to any earlier user message using the native session.revert mask (messages are never deleted), and optionally restore tracked workspace files to that moment. Adapted from dsh-rewind.",
+      "description_i18n": {
+        "en": "Rewind a ZCode conversation to any earlier user message using the native session.revert mask (messages are never deleted), and optionally restore tracked workspace files to that moment. Adapted from dsh-rewind.",
+        "zh-CN": "把对话回退到任意一条历史用户消息之前（原生 session.revert 掩码，消息永不删除），并可选把被跟踪的文件还原到那一刻。仿 dsh-rewind 设计。"
+      },
+      "author": {
+        "name": "zcodemarket"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "rewind",
+        "undo",
+        "conversation",
+        "workspace",
+        "restore",
+        "snapshot"
+      ]
     }
   ]
 }
