@@ -27,6 +27,11 @@ cases.push([brokenDir, "scene"]);
 const emptyDir = "./test/fixtures/_t1_empty";
 fs.mkdirSync(emptyDir, { recursive: true });
 
+// Animated GIFs are first-class image wallpapers (animated background layer).
+const gifFile = "./test/fixtures/_t1_anim.gif";
+fs.writeFileSync(gifFile, Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"));
+cases.push([gifFile, "image"]);
+
 let failed = 0;
 for (const [p, expected] of cases) {
   const got = detectWallpaperType(p);

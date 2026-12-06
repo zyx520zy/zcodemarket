@@ -97,10 +97,15 @@ export function getInstallGuide(missing: Array<"we" | "ffmpeg">): string {
       [
         "## Wallpaper Engine 未检测到",
         "",
+        "场景壁纸默认由插件内置的 WebGL 渲染器（WebWallGL）实时播放，通常不需要安装 Wallpaper Engine。",
+        "只有显式选择「录制为循环视频」这条路时才会用到它：",
+        "",
         "1. 通过 Steam 安装 Wallpaper Engine（商店页：https://store.steampowered.com/app/431960）。",
         "2. 启动一次 Wallpaper Engine，并至少订阅一个「场景（Scene）」类型壁纸。",
         "3. 如果安装在非默认 Steam 库，无需额外配置——插件会自动扫描所有 Steam 库。",
         "4. 安装完成后点击「已安装，重试」。",
+        "",
+        "不装 WE 的替代方式：直接导入视频壁纸（.mp4/.webm），或在面板里导入场景目录/.pkg（内置引擎会就地渲染）。",
       ].join("\n"),
     );
   }

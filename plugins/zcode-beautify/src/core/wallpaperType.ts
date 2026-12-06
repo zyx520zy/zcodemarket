@@ -19,7 +19,7 @@ import path from "node:path";
 
 export type WallpaperType = "image" | "scene" | "video" | "web" | "unknown";
 
-const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp"]);
+const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"]);
 const VIDEO_EXTENSIONS = new Set([".mp4", ".webm"]);
 const SCENE_ENTRY_EXTENSIONS = new Set([".pkg", ".json"]);
 

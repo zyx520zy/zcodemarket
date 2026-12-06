@@ -77,23 +77,69 @@ function baseConfig(opts: ApplyOptions, stored: Partial<BeautifyConfig>): Beauti
   };
 }
 
+export interface SceneApplyResult {
+  windows: number;
+  config: BeautifyConfig;
+  /** Capture-pipeline result; absent when the scene renders live. */
+  scene?: SceneImportResult;
+  /** Set when the scene is rendered live by the bundled WebGL engine. */
+  live?: { id: string; name: string };
+  served: boolean;
+}
+
 /**
  * Imports a Wallpaper Engine scene and applies it as an animated wallpaper.
- * The loop video is served from the serve-mode media endpoint; without a
- * running serve the poster frame is applied as a static wallpaper instead,
- * with an install hint rather than a silent failure.
+ * Without Wallpaper Engine installed the scene is rendered live by the
+ * bundled WebGL engine instead (serve must be running). With WE available the
+ * loop is captured once and served as a video.
  */
 export async function applySceneWallpaper(
   scenePath: string,
-  opts: ApplyOptions & { onProgress?: (stage: string, detail?: string) => void } = {},
-): Promise<{ windows: number; config: BeautifyConfig; scene: SceneImportResult; served: boolean }> {
+  opts: ApplyOptions & {
+    onProgress?: (stage: string, detail?: string) => void;
+    engine?: "auto" | "we" | "webgl";
+  } = {},
+): Promise<SceneApplyResult> {
   const abs = path.resolve(scenePath);
-  const { importScene } = await import("./scenePipeline.js");
+  const { importScene, resolveSceneInput } = await import("./scenePipeline.js");
+  const stored = loadConfig();
+  const apiPort = stored.apiPort ?? 9223;
+
+  // WE-free route: WebWallGL renders the scene in the ZCode renderer.
+  const { detectWallpaperType } = await import("./wallpaperType.js");
+  const resolved = path.resolve(resolveSceneInput(abs));
+  const type = detectWallpaperType(resolved);
+  const engine = opts.engine ?? "auto";
+  let noWallpaperEngine = false;
+  if (type === "scene" && engine !== "we") {
+    const { checkWallpaperEngine } = await import("./dependencyCheck.js");
+    noWallpaperEngine = !(await checkWallpaperEngine()).ok;
+  }
+  if (engine === "webgl" || (engine !== "we" && (type === "web" || (type === "scene" && noWallpaperEngine)))) {
+    const served = await isServeAlive(apiPort);
+    if (!served) {
+      throw new Error(
+        "实时渲染(无需 Wallpaper Engine)需要 serve 服务运行 — 先执行 `zcode-beautify serve --detach`",
+      );
+    }
+    const { registerLiveScene } = await import("./liveScenes.js");
+    const { entry } = registerLiveScene(resolved, type);
+    const config: BeautifyConfig = {
+      ...baseConfig(opts, stored),
+      mediaType: "scene-live",
+      liveSceneId: entry.id,
+      wallpaperPath: entry.path,
+      apiPort,
+      sceneHash: undefined,
+      sceneVideoUrl: undefined,
+    };
+    saveConfig(config);
+    const windows = await applyToZCode(config, await buildPayloadFromConfig(config));
+    return { windows, config, live: { id: entry.id, name: entry.name }, served };
+  }
 
   const scene = await importScene(abs, opts.onProgress ?? (() => undefined));
-  const stored = loadConfig();
   const config = baseConfig(opts, stored);
-  const apiPort = stored.apiPort ?? 9223;
   const sceneVideoUrl = `http://127.0.0.1:${apiPort}/media/scene/${scene.hash}.mp4`;
 
   // Serve must be reachable for the renderer to stream the loop; otherwise
@@ -104,6 +150,7 @@ export async function applySceneWallpaper(
     ...config,
     mediaType: "video",
     sceneHash: scene.hash,
+    liveSceneId: undefined,
     wallpaperPath: scene.loopPath,
     apiPort,
     ...(served ? { sceneVideoUrl } : {}),
@@ -144,6 +191,18 @@ export async function resetAppearance(port?: number): Promise<number> {
 }
 
 export async function buildPayloadFromConfig(config: BeautifyConfig): Promise<BuiltPayload> {
+  const apiPort = config.apiPort ?? 9223;
+  if (config.mediaType === "scene-live" && config.liveSceneId) {
+    // Rendered live by the vendored WebGL engine; Monet colors come from the
+    // workshop preview image (if any).
+    const { getLiveScene, previewImagePath } = await import("./liveScenes.js");
+    const entry = getLiveScene(config.liveSceneId);
+    const preview = entry ? previewImagePath(entry) : undefined;
+    const assets = preview ? await loadWallpaper(preview) : undefined;
+    return buildPayload(config, assets, {
+      liveSceneUrl: `http://127.0.0.1:${apiPort}/wwgl/view.html?id=${config.liveSceneId}`,
+    });
+  }
   let assets;
   if (config.mediaType === "video" && config.wallpaperPath && fs.existsSync(config.wallpaperPath)) {
     // Monet colors come from the poster frame; the loop video streams via HTTP.
@@ -151,7 +210,6 @@ export async function buildPayloadFromConfig(config: BeautifyConfig): Promise<Bu
     if (fs.existsSync(posterPath)) {
       assets = await loadWallpaper(posterPath);
     }
-    const apiPort = config.apiPort ?? 9223;
     if (!config.sceneVideoUrl && config.sceneHash) {
       config = { ...config, sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${config.sceneHash}.mp4` };
     }

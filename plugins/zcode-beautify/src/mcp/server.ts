@@ -64,7 +64,7 @@ bootstrapServe();
 
 const server = new McpServer({
   name: "zcode-beautify",
-  version: "0.3.2",
+  version: "0.3.3",
 });
 
 /** Registry of the tools this server exposes (used by tests / docs). */
@@ -92,19 +92,24 @@ server.registerTool(
   async ({ image_path, blur, dim }) => {
     try {
       const kind = detectWallpaperType(image_path);
-      const { windows } =
-        kind === "scene" || kind === "video"
-          ? await applySceneWallpaper(image_path, { blur, dim })
-          : await applyWallpaper(image_path, { blur, dim });
+      if (kind === "scene" || kind === "video") {
+        const { windows, live } = await applySceneWallpaper(image_path, { blur, dim });
+        return {
+          content: [{
+            type: "text",
+            text: live
+              ? `Scene registered for live rendering (${live.name}, no Wallpaper Engine needed) and applied to ${windows} window(s).`
+              : kind === "scene"
+                ? `Scene wallpaper imported and applied to ${windows} window(s). First import renders in real time; later imports are served from cache.`
+                : `Video wallpaper imported (trimmed and looped) and applied to ${windows} window(s).`,
+          }],
+        };
+      }
+      const { windows } = await applyWallpaper(image_path, { blur, dim });
       return {
         content: [{
           type: "text",
-          text:
-            kind === "scene"
-              ? `Scene wallpaper imported and applied to ${windows} window(s). First import renders in real time; later imports are served from cache.`
-              : kind === "video"
-                ? `Video wallpaper imported (trimmed and looped) and applied to ${windows} window(s).`
-                : `Wallpaper applied to ${windows} window(s) with Monet-adapted colors.`,
+          text: `Wallpaper applied to ${windows} window(s) with Monet-adapted colors.`,
         }],
       };
     } catch (err) {
@@ -128,13 +133,24 @@ server.registerTool(
   async ({ path: scenePath, blur, dim }) => {
     try {
       const stages: string[] = [];
-      const { windows, served, scene } = await applySceneWallpaper(scenePath, {
+      const { windows, served, scene, live } = await applySceneWallpaper(scenePath, {
         blur,
         dim,
         onProgress: (stage) => {
           if (stages[stages.length - 1] !== stage) stages.push(stage);
         },
       });
+      if (live) {
+        return {
+          content: [{
+            type: "text",
+            text: `Scene "${live.name}" is rendered live by the bundled WebGL engine (no Wallpaper Engine needed) and applied to ${windows} window(s).`,
+          }],
+        };
+      }
+      if (!scene) {
+        return { content: [{ type: "text", text: `Scene applied to ${windows} window(s).` }] };
+      }
       const notes = served
         ? "Loop is streaming from the serve media endpoint."
         : "serve is not running: the poster frame is applied as a static wallpaper. Run `zcode-beautify serve --detach`, then `refresh_theme`, to get motion.";

@@ -19,6 +19,16 @@ const MIME: Record<string, string> = {
   ".webp": "image/webp",
   ".bmp": "image/bmp",
   ".gif": "image/gif",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".pkg": "application/octet-stream",
+  ".tex": "application/octet-stream",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
 };
 
 /**

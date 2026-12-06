@@ -121,6 +121,12 @@ export interface InjectionPayload {
    * localStorage quota, so scene videos skip persistence entirely.
    */
   videoSrc?: string;
+  /**
+   * WE-free live scene: URL of the localhost engine page, embedded as a
+   * sandboxed cross-origin iframe over the wallpaper layer. SceneScript in the
+   * wallpaper runs in that iframe's origin, never in the ZCode renderer.
+   */
+  liveSceneSrc?: string;
   /** Unique-ish id so re-injection is idempotent. */
   marker?: string;
   /** "contain" additionally drives a blurred backdrop layer behind the image. */
@@ -154,15 +160,18 @@ export async function injectIntoTarget(
 export function buildBootstrapScript(payload: InjectionPayload): string {
   const marker = payload.marker ?? "zcode-beautify";
   const videoSrc = payload.videoSrc ?? "";
+  const liveSrc = payload.liveSceneSrc ?? "";
   return `(function(){
   var MARKER = ${JSON.stringify(marker)};
   if (!window.__zcodeBeautify) window.__zcodeBeautify = {};
   var VIDEO_SRC = ${JSON.stringify(videoSrc)};
+  var LIVE_SRC = ${JSON.stringify(liveSrc)};
   var WALLPAPER_SRC = ${JSON.stringify(payload.wallpaperDataUri ?? "")};
-  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC && window.__zcodeBeautify.wallpaperSrc === WALLPAPER_SRC) return;
+  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC && window.__zcodeBeautify.wallpaperSrc === WALLPAPER_SRC && window.__zcodeBeautify.liveSrc === LIVE_SRC) return;
   window.__zcodeBeautify.cssText = ${JSON.stringify(payload.css)};
   window.__zcodeBeautify.videoSrc = VIDEO_SRC;
   window.__zcodeBeautify.wallpaperSrc = WALLPAPER_SRC;
+  window.__zcodeBeautify.liveSrc = LIVE_SRC;
 
   var style = document.getElementById(MARKER + '-style');
   if (!style) {
@@ -173,7 +182,7 @@ export function buildBootstrapScript(payload: InjectionPayload): string {
   style.textContent = ${JSON.stringify(payload.css)};
 
   var wp = document.getElementById(MARKER + '-wallpaper');
-  if (${JSON.stringify(Boolean(payload.wallpaperDataUri))} || VIDEO_SRC) {
+  if (${JSON.stringify(Boolean(payload.wallpaperDataUri))} || VIDEO_SRC || LIVE_SRC) {
     if (!wp) {
       wp = document.createElement('div');
       wp.id = MARKER + '-wallpaper';
@@ -203,12 +212,40 @@ export function buildBootstrapScript(payload: InjectionPayload): string {
     if (vid) vid.remove();
     if (${JSON.stringify(Boolean(payload.wallpaperDataUri))}) {
       wp.style.backgroundImage = 'url(' + ${JSON.stringify(payload.wallpaperDataUri ?? "")} + ')';
-    } else if (wp) {
+    } else if (!LIVE_SRC && wp) {
       wp.remove();
     }
   }
 
+  // WE-free live scene: a sandboxed iframe on the wallpaper layer. It owns its
+  // own origin (localhost engine page) and never gets pointer events.
+  var live = document.getElementById(MARKER + '-live');
+  if (LIVE_SRC) {
+    if (!live) {
+      live = document.createElement('iframe');
+      live.id = MARKER + '-live';
+      live.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      live.setAttribute('allow', 'autoplay');
+      live.setAttribute('title', 'zcode-beautify live scene');
+      live.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;background:transparent';
+      wp.appendChild(live);
+    }
+    if (live.getAttribute('src') !== LIVE_SRC) live.setAttribute('src', LIVE_SRC);
+    wp.style.backgroundImage = 'none';
+  } else if (live) {
+    live.remove();
+  }
+
   var FIT = ${JSON.stringify(payload.fit ?? "cover")};
+  if (live) {
+    // fit is applied over postMessage so changing cover/contain never remounts
+    // (and re-parses) the scene.
+    var sendFit = function() {
+      try { live.contentWindow.postMessage({ __zcodeBeautify: true, type: 'wwgl-fit', fit: FIT }, '*'); } catch (e) {}
+    };
+    live.addEventListener('load', function() { setTimeout(sendFit, 0); });
+    sendFit();
+  }
   var bp = document.getElementById(MARKER + '-backdrop');
   if (FIT === 'contain' && ${JSON.stringify(Boolean(payload.wallpaperDataUri))}) {
     if (!bp) {
@@ -282,7 +319,8 @@ export function buildResetScript(marker = "zcode-beautify"): string {
   return `(function(){
   document.getElementById(${JSON.stringify(marker)} + '-style')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-wallpaper')?.remove();
+  document.getElementById(${JSON.stringify(marker)} + '-live')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-backdrop')?.remove();
-  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; window.__zcodeBeautify.wallpaperSrc = null; }
+  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; window.__zcodeBeautify.wallpaperSrc = null; window.__zcodeBeautify.liveSrc = null; }
 })();`;
 }

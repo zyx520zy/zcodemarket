@@ -1,6 +1,6 @@
 {
   "name": "zcode-beautify",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Open-source beautification plugin for the ZCode desktop client: dynamic wallpapers (Wallpaper Engine scenes / videos) as seamless looping backgrounds + Material Design 3 (Monet) dynamic theming via CDP injection, with a live settings panel.",
   "type": "module",
   "license": "MIT",
@@ -33,7 +33,8 @@
     "skills",
     ".zcode-plugin",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "vendor"
   ],
   "dependencies": {
     "@material/material-color-utilities": "^0.3.0",

@@ -8,7 +8,7 @@ Beautify the **ZCode desktop client**: use any image — or any **video / Wallpa
 
 ## Features
 
-- **Dynamic wallpapers** — import a Wallpaper Engine **scene** (`.pkg` or workshop directory) or a plain **video** (`.mp4`/`.webm`): scenes are rendered in a dedicated Wallpaper Engine window, captured through Desktop Duplication and processed into a perfectly seamless loop (first frame == last frame); long videos are trimmed to a middle segment. Loops are cached content-addressed and streamed to the renderer over HTTP — motion with no interaction and no sound.
+- **Dynamic wallpapers** — import a Wallpaper Engine **scene** (`.pkg` or workshop directory), a **web** wallpaper, or a plain **video** (`.mp4`/`.webm`). Scenes render **live inside the ZCode renderer through an embedded WebGL engine (WebWallGL)** — no Wallpaper Engine installation required; with WE installed you may still record a cached seamless loop instead. Long videos are trimmed to a middle segment and looped with ffmpeg. Captured loops are cached content-addressed and streamed to the renderer over HTTP — motion with no interaction and no sound.
 - **Wallpaper** — any local image becomes a fixed background layer behind the UI, with three framing modes: `cover` (fill and crop), `contain` (letterboxed over a blurred backdrop of the same picture), and `smart` — a local AI-style analysis that finds the salient subject and picks the best framing and focus point automatically.
 - **Monet theming** — a source color is extracted from the wallpaper with Google's official MD3 algorithm; light/dark palettes are mapped onto ZCode's semantic CSS variables (35+ tokens).
 - **Live settings panel** — a draggable panel inside ZCode with blur/dim sliders, Monet and wallpaper-visibility toggles, one-click wallpaper swap, a native file-picker import for dynamic wallpapers (with progress bar and dependency guidance), a grouped wallpaper library, and reset. Changes preview instantly and persist.
@@ -33,7 +33,7 @@ It never modifies ZCode's installation files, so ZCode upgrades are unaffected.
 
 - Node.js ≥ 20 available on your PATH.
 - ZCode desktop client (Windows / macOS / Linux).
-- For dynamic wallpapers (optional): **Wallpaper Engine** (Steam) and **ffmpeg ≥ 5.0** on PATH — both are auto-detected, and the panel shows install guidance when missing. Capture uses the Desktop Duplication API, so dynamic import is **Windows-only**; static image wallpapers work everywhere.
+- For video wallpapers: **ffmpeg ≥ 5.0** on PATH (auto-detected, with install guidance in the panel). **Wallpaper Engine is optional** — scenes render live in the renderer out of the box; installing WE only enables the alternative "record once into a cached loop" path. That capture path uses the Desktop Duplication API and is **Windows-only**; live WebGL scenes and static images work wherever ZCode runs.
 
 ## Two packages, both installable by handing an AI the link
 

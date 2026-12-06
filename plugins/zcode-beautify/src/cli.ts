@@ -104,7 +104,7 @@ async function main(): Promise<void> {
           return;
         }
         const { applySceneWallpaper } = await import("./core/session.js");
-        const { windows, served, scene } = await applySceneWallpaper(scenePath, {
+        const { windows, served, scene, live } = await applySceneWallpaper(scenePath, {
           port,
           blur: Number(flag("--blur") ?? 0),
           dim: Number(flag("--dim") ?? 25),
@@ -112,6 +112,16 @@ async function main(): Promise<void> {
           fit: flag("--fit") as ApplyOptions["fit"],
           onProgress: (stage, detail) => console.log(`  [${stage}]${detail ? ` ${detail}` : ""}`),
         });
+        if (live) {
+          console.log(
+            `Live scene "${live.name}" applied to ${windows} window(s) — rendered by the bundled WebGL engine (no Wallpaper Engine needed).`,
+          );
+          break;
+        }
+        if (!scene) {
+          console.log(`Scene applied to ${windows} window(s).`);
+          break;
+        }
         console.log(`Scene ${scene.fromCache ? "loaded from cache" : "imported"} (${scene.hash.slice(0, 8)}) and applied to ${windows} window(s).`);
         if (!served) {
           console.log("Motion requires the serve media endpoint: run `zcode-beautify serve --detach`, then `zcode-beautify colors`.");

@@ -12,6 +12,8 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -27,9 +29,24 @@ import { isAbortError } from "./abort.js";
 import { buildPanelScript } from "../panel/panelScript.js";
 import { dataDir, loadConfig, saveConfig } from "./launch.js";
 import { sendMediaFile } from "./media.js";
-import { importScene, MissingDependencyError, type SceneImportResult } from "./scenePipeline.js";
-import { getInstallGuide } from "./dependencyCheck.js";
+import { importScene, resolveSceneInput, MissingDependencyError, type SceneImportResult } from "./scenePipeline.js";
+import { checkWallpaperEngine, getInstallGuide } from "./dependencyCheck.js";
 import { scenesCacheRoot } from "./cacheManager.js";
+import { detectWallpaperType } from "./wallpaperType.js";
+import {
+  buildLiveSceneViewHtml,
+  findScenePreviewImage,
+  getLiveScene,
+  listLiveScenes,
+  liveProjectJson,
+  liveSceneViewUrl,
+  previewImagePath,
+  registerLiveScene,
+  removeLiveScene,
+  renameLiveScene,
+  resolveLiveAsset,
+  type LiveSceneEntry,
+} from "./liveScenes.js";
 
 const MAX_WALLPAPER_BYTES = 20 * 1024 * 1024;
 const MAX_BODY_BYTES = MAX_WALLPAPER_BYTES + 1024 * 1024;
@@ -61,15 +78,8 @@ let pendingAssets: {
 } | undefined;
 
 async function getAssets(config: BeautifyConfig): Promise<WallpaperAssets | undefined> {
-  const wallpaperPath = config.wallpaperPath;
-  if (!wallpaperPath || !fs.existsSync(wallpaperPath)) return undefined;
-  // Scene wallpaper: wallpaperPath is the loop VIDEO — jimp can't decode it.
-  // The poster frame next to the loop carries the Monet source colors.
-  const sourcePath =
-    config.mediaType === "video"
-      ? path.join(path.dirname(wallpaperPath), "poster.jpg")
-      : wallpaperPath;
-  if (!fs.existsSync(sourcePath)) return undefined;
+  const sourcePath = assetSourcePath(config);
+  if (!sourcePath || !fs.existsSync(sourcePath)) return undefined;
   const mtimeMs = fs.statSync(sourcePath).mtimeMs;
   if (cachedAssets?.file === sourcePath && cachedAssets.mtimeMs === mtimeMs) {
     return cachedAssets.assets;
@@ -103,12 +113,50 @@ async function getAssets(config: BeautifyConfig): Promise<WallpaperAssets | unde
  */
 function wallpaperMediaUrl(config: BeautifyConfig, apiPort: number): string | undefined {
   const p = config.wallpaperPath;
-  if (!p || config.mediaType === "video" || !fs.existsSync(p)) return undefined;
+  if (!p || config.mediaType === "video" || config.mediaType === "scene-live" || !fs.existsSync(p)) {
+    return undefined;
+  }
   try {
     return `http://127.0.0.1:${apiPort}/media/wallpaper?v=${Math.round(fs.statSync(p).mtimeMs)}`;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The still image used for Monet colors: the loop's poster for captured
+ * scenes, the workshop preview for WE-free live scenes, the image itself
+ * otherwise.
+ */
+function assetSourcePath(config: BeautifyConfig): string | undefined {
+  const p = config.wallpaperPath;
+  if (!p || !fs.existsSync(p)) return undefined;
+  if (config.mediaType === "scene-live") {
+    const entry = config.liveSceneId ? getLiveScene(config.liveSceneId) : undefined;
+    return entry ? previewImagePath(entry) : undefined;
+  }
+  // jimp can't decode a loop video; the poster frame next to it has the colors.
+  if (config.mediaType === "video") return path.join(path.dirname(p), "poster.jpg");
+  return p;
+}
+
+function liveSceneUrlFor(config: BeautifyConfig, apiPort: number): string | undefined {
+  if (config.mediaType !== "scene-live" || !config.liveSceneId) return undefined;
+  const entry = getLiveScene(config.liveSceneId);
+  return entry ? liveSceneViewUrl(entry, apiPort) : undefined;
+}
+
+/** vendor/webwallgl next to the plugin root (dist/cli.js → ../vendor). */
+function webwallglDir(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.join(here, "..", "vendor", "webwallgl"),
+    path.join(here, "..", "..", "vendor", "webwallgl"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, "webwallgl.global.min.js"))) return candidate;
+  }
+  return candidates[0];
 }
 
 function currentConfig(): BeautifyConfig {
@@ -135,6 +183,7 @@ function publicConfig(config: BeautifyConfig) {
     cdpPort: config.port,
     mediaType: config.mediaType ?? "image",
     sceneHash: config.sceneHash,
+    liveSceneId: config.liveSceneId,
   };
 }
 
@@ -158,7 +207,17 @@ interface ImportJob {
   detail?: string;
   error?: string;
   guide?: string;
-  result?: { loopPath: string; posterPath: string; hash: string; fromCache: boolean };
+  result?: {
+    loopPath: string;
+    posterPath: string;
+    hash: string;
+    fromCache: boolean;
+    /** "gif" / "video" / "image" when a workshop preview replaced a scene. */
+    preview?: string;
+    /** True when the scene is rendered live by the built-in WebGL engine. */
+    live?: boolean;
+    liveId?: string;
+  };
 }
 
 let importSeq = 0;
@@ -190,11 +249,15 @@ async function holdSession(
   const session: HeldSession = { conn };
 
   const assets = await getAssets(config);
-  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
+  const payload = buildPayload(config, assets, {
+    wallpaperUrl: wallpaperMediaUrl(config, apiPort),
+    liveSceneUrl: liveSceneUrlFor(config, apiPort),
+  });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
     videoSrc: payload.videoSrc,
+    liveSceneSrc: payload.liveSceneSrc,
     fit: payload.fit,
   });
   const { identifier } = await conn.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -217,11 +280,15 @@ async function pushConfigToSessions(
   opts: { skipAssets?: boolean } = {},
 ): Promise<number> {
   const assets = opts.skipAssets ? undefined : await getAssets(config);
-  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
+  const payload = buildPayload(config, assets, {
+    wallpaperUrl: wallpaperMediaUrl(config, apiPort),
+    liveSceneUrl: liveSceneUrlFor(config, apiPort),
+  });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
     videoSrc: payload.videoSrc,
+    liveSceneSrc: payload.liveSceneSrc,
     fit: payload.fit,
   });
   let ok = 0;
@@ -419,7 +486,7 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         // The old image's colors are stale; the push below repopulates them in
         // the worker while the renderer gets the new wallpaper URL.
         cachedAssets = undefined;
-        saveConfig(persisted({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: undefined, sceneVideoUrl: undefined }));
+        saveConfig(persisted({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: undefined, sceneVideoUrl: undefined, liveSceneId: undefined }));
         const windows = await pushFastThenColors(
           { ...config, wallpaperPath: dest, mediaType: "image", sceneHash: undefined, sceneVideoUrl: undefined },
           apiPort,
@@ -451,7 +518,7 @@ export async function startServe(opts: ServeOptions): Promise<void> {
             held.delete(id);
           }
         }
-        saveConfig({ ...stored, wallpaperPath: undefined, mediaType: undefined, sceneHash: undefined, sceneVideoUrl: undefined });
+        saveConfig({ ...stored, wallpaperPath: undefined, mediaType: undefined, sceneHash: undefined, sceneVideoUrl: undefined, liveSceneId: undefined });
         cachedAssets = undefined;
         sendJson(res, 200, { ok: true, hasBackup: true });
         return;
@@ -520,71 +587,204 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         }, IMPORT_TIMEOUT_MS);
 
         // Fire-and-forget: the panel polls /api/import-status for progress.
-        void importScene(
-          scenePath,
-          setStage,
-          {
-            signal: controller.signal,
-            // Unique per attempt: a stale window from an interrupted import
-            // must not be mistaken for this one (and not be captured instead).
-            title: `WE_Render_${process.pid.toString(36)}_${token}`,
-          },
-        )
-          .then(async (result: SceneImportResult) => {
-            if (importJob.token !== token || controller.signal.aborted) {
-              if (importTimeout) {
-                clearTimeout(importTimeout);
-                importTimeout = undefined;
+        const finishTimers = (): void => {
+          if (importTimeout) {
+            clearTimeout(importTimeout);
+            importTimeout = undefined;
+          }
+          if (importAbort === controller) importAbort = undefined;
+        };
+
+        const adoptLiveScene = (entry: LiveSceneEntry): void => {
+          const config = runtimeConfig();
+          const next: BeautifyConfig = {
+            ...config,
+            mediaType: "scene-live",
+            liveSceneId: entry.id,
+            wallpaperPath: entry.path,
+            sceneHash: undefined,
+            sceneVideoUrl: undefined,
+            apiPort,
+          };
+          saveConfig(persisted(next));
+          cachedAssets = undefined;
+          if (importJob.token === token) {
+            importJob = {
+              token,
+              running: false,
+              stage: "done",
+              result: {
+                loopPath: entry.path,
+                posterPath: previewImagePath(entry) ?? "",
+                hash: entry.id,
+                fromCache: false,
+                live: true,
+                liveId: entry.id,
+              },
+            };
+          }
+          finishTimers();
+          void pushFastThenColors(next, apiPort, runtimeConfig);
+        };
+
+        const adoptVideoScene = async (result: SceneImportResult): Promise<void> => {
+          if (importJob.token !== token || controller.signal.aborted) {
+            finishTimers();
+            return;
+          }
+          const config = runtimeConfig();
+          const next: BeautifyConfig = {
+            ...config,
+            mediaType: "video",
+            sceneHash: result.hash,
+            liveSceneId: undefined,
+            wallpaperPath: result.loopPath,
+            apiPort,
+            sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${result.hash}.mp4`,
+          };
+          saveConfig(persisted(next));
+          if (importJob.token === token) {
+            importJob = {
+              token,
+              running: false,
+              stage: "done",
+              result: {
+                loopPath: result.loopPath,
+                posterPath: result.posterPath,
+                hash: result.hash,
+                fromCache: result.fromCache,
+              },
+            };
+          }
+          finishTimers();
+          await pushFastThenColors(next, apiPort, runtimeConfig);
+        };
+
+        /** Last resort: a workshop preview still beats no wallpaper at all. */
+        const adoptPreviewImage = async (previewPath: string, kind: string): Promise<void> => {
+          const ext = path.extname(previewPath).toLowerCase();
+          let signature = previewPath;
+          try {
+            const st = fs.statSync(previewPath);
+            signature = `${previewPath}|${st.size}|${st.mtimeMs}`;
+          } catch {
+            /* use path as signature */
+          }
+          const previewId = crypto.createHash("md5").update(signature).digest("hex").slice(0, 10);
+          fs.mkdirSync(dataDir(), { recursive: true });
+          const dest = path.join(dataDir(), `preview-${previewId}${ext}`);
+          if (!fs.existsSync(dest)) fs.copyFileSync(previewPath, dest);
+          const config = runtimeConfig();
+          const next: BeautifyConfig = {
+            ...config,
+            wallpaperPath: dest,
+            mediaType: "image",
+            sceneHash: undefined,
+            sceneVideoUrl: undefined,
+            liveSceneId: undefined,
+          };
+          saveConfig(persisted(next));
+          cachedAssets = undefined;
+          if (importJob.token === token) {
+            importJob = {
+              token,
+              running: false,
+              stage: "done",
+              result: {
+                loopPath: dest,
+                posterPath: dest,
+                hash: previewId,
+                fromCache: false,
+                preview: kind,
+              },
+            };
+          }
+          finishTimers();
+          await pushFastThenColors(next, apiPort, runtimeConfig);
+        };
+
+        const engine = body?.engine === "we" || body?.engine === "webgl" ? body.engine : "auto";
+
+        void (async () => {
+          try {
+            setStage("detect", scenePath);
+            const resolved = path.resolve(resolveSceneInput(path.resolve(scenePath)));
+            const type = detectWallpaperType(resolved);
+            setStage("deps", type);
+
+            // Wallpaper Engine scenes render without WE through the bundled
+            // WebGL engine; video wallpapers keep the ffmpeg loop pipeline
+            // (nobody needs WE for those). "auto" prefers WE when installed.
+            let useWebgl = engine === "webgl" || type === "web";
+            if (!useWebgl && engine !== "we" && type === "scene") {
+              useWebgl = !(await checkWallpaperEngine()).ok;
+            }
+            if (useWebgl) {
+              if (type !== "scene" && type !== "web") {
+                throw new Error(`该路径不是场景/网页壁纸 (${type}) — 视频壁纸请直接选择 .mp4/.webm`);
               }
-              if (importAbort === controller) importAbort = undefined;
+              setStage("validating", resolved);
+              const { entry } = registerLiveScene(resolved, type);
+              adoptLiveScene(entry);
               return;
             }
-            // Adopt the imported scene as the current wallpaper right away.
-            const config = runtimeConfig();
-            const next: BeautifyConfig = {
-              ...config,
-              mediaType: "video",
-              sceneHash: result.hash,
-              wallpaperPath: result.loopPath,
-              apiPort,
-              sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${result.hash}.mp4`,
-            };
-            saveConfig(persisted(next));
-            if (importJob.token === token) {
-              importJob = {
-                token,
-                running: false,
-                stage: "done",
-                result: { loopPath: result.loopPath, posterPath: result.posterPath, hash: result.hash, fromCache: result.fromCache },
-              };
-            }
-            if (importTimeout) {
-              clearTimeout(importTimeout);
-              importTimeout = undefined;
-            }
-            if (importAbort === controller) importAbort = undefined;
-            await pushFastThenColors(next, apiPort, runtimeConfig);
-          })
-          .catch((err: Error) => {
+
+            const result = await importScene(scenePath, setStage, {
+              signal: controller.signal,
+              // Unique per attempt: a stale window from an interrupted import
+              // must not be mistaken for this one (and not be captured instead).
+              title: `WE_Render_${process.pid.toString(36)}_${token}`,
+            });
+            await adoptVideoScene(result);
+          } catch (err) {
             if (importJob.token !== token) return;
-            if (importTimeout) {
-              clearTimeout(importTimeout);
-              importTimeout = undefined;
-            }
-            if (importAbort === controller) importAbort = undefined;
             if (controller.signal.aborted || isAbortError(err)) {
+              finishTimers();
               // The cancel/timeout path already set the user-facing message.
               importJob = { ...importJob, running: false, stage: "error" };
               return;
             }
+            let failure: unknown = err;
+
+            // WE vanished between the check and the import: fall back to the
+            // built-in engine rather than showing an install guide.
+            if (err instanceof MissingDependencyError && err.missing.includes("we")) {
+              try {
+                const resolved = path.resolve(resolveSceneInput(path.resolve(scenePath)));
+                const type = detectWallpaperType(resolved);
+                if (type === "scene" || type === "web") {
+                  setStage("validating", "使用内置渲染器(无需 Wallpaper Engine)");
+                  const { entry } = registerLiveScene(resolved, type);
+                  adoptLiveScene(entry);
+                  return;
+                }
+              } catch (liveErr) {
+                failure = liveErr;
+              }
+            }
+
+            // Even a preview GIF/image is better than failing outright.
+            const preview = findScenePreviewImage(scenePath);
+            if (preview) {
+              try {
+                setStage("saving", "使用壁纸预览(无需 Wallpaper Engine)");
+                await adoptPreviewImage(preview.path, preview.animated ? "gif" : "image");
+                return;
+              } catch {
+                /* fall through to the original error */
+              }
+            }
+
+            finishTimers();
             importJob = {
               token,
               running: false,
               stage: "error",
-              error: err.message,
-              guide: err instanceof MissingDependencyError ? getInstallGuide(err.missing) : undefined,
+              error: failure instanceof Error ? failure.message : String(failure),
+              guide: failure instanceof MissingDependencyError ? getInstallGuide(failure.missing) : undefined,
             };
-          });
+          }
+        })();
         sendJson(res, 200, { ok: true, started: true });
         return;
       }
@@ -613,10 +813,29 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         return;
       }
 
-      // Apply an item from the library: image by path, scene by cache hash.
+      // Apply an item from the library: image by path, scene by cache hash, or a
+      // WE-free live scene by registry id.
       if (req.method === "POST" && url.pathname === "/api/apply-wallpaper") {
         const body = JSON.parse(await readBody(req));
         const config = runtimeConfig();
+        if (typeof body?.live === "string") {
+          const entry = getLiveScene(body.live);
+          if (!entry) throw new Error("unknown live scene");
+          const next: BeautifyConfig = {
+            ...config,
+            mediaType: "scene-live",
+            liveSceneId: entry.id,
+            wallpaperPath: entry.path,
+            sceneHash: undefined,
+            sceneVideoUrl: undefined,
+            apiPort,
+          };
+          saveConfig(persisted(next));
+          cachedAssets = undefined;
+          const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
+          sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
+          return;
+        }
         if (typeof body?.hash === "string") {
           const loopPath = path.join(scenesCacheRoot(), body.hash, "loop.mp4");
           if (!fs.existsSync(loopPath)) throw new Error("unknown scene hash");
@@ -624,11 +843,13 @@ export async function startServe(opts: ServeOptions): Promise<void> {
             ...config,
             mediaType: "video",
             sceneHash: body.hash,
+            liveSceneId: undefined,
             wallpaperPath: loopPath,
             apiPort,
             sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${body.hash}.mp4`,
           };
           saveConfig(persisted(next));
+          cachedAssets = undefined;
           const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
@@ -640,20 +861,23 @@ export async function startServe(opts: ServeOptions): Promise<void> {
             mediaType: "image",
             sceneHash: undefined,
             sceneVideoUrl: undefined,
+            liveSceneId: undefined,
           };
           saveConfig(persisted(next));
+          cachedAssets = undefined;
           const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
         }
-        throw new Error("provide hash or existing path");
+        throw new Error("provide live, hash or existing path");
       }
 
-      // Library listing for the panel: static images + cached scene loops.
+      // Library listing for the panel: static images + captured scene loops +
+      // WE-free live scenes.
       if (req.method === "GET" && url.pathname === "/api/library") {
         const images: Array<{ name: string; path: string }> = [];
         for (const f of fs.readdirSync(dataDir())) {
-          if (/\.(jpe?g|png|webp|bmp)$/i.test(f)) {
+          if (/\.(jpe?g|png|webp|bmp|gif)$/i.test(f)) {
             images.push({ name: f, path: path.join(dataDir(), f) });
           }
         }
@@ -678,7 +902,13 @@ export async function startServe(opts: ServeOptions): Promise<void> {
           /* no scenes dir yet */
         }
         scenes.sort((a, b) => b.mtimeMs - a.mtimeMs);
-        sendJson(res, 200, { images, scenes });
+        const lives = listLiveScenes().map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          path: entry.path,
+          type: entry.type,
+        }));
+        sendJson(res, 200, { images, scenes, lives });
         return;
       }
 
@@ -698,6 +928,12 @@ export async function startServe(opts: ServeOptions): Promise<void> {
           sendJson(res, 200, { ok: true });
           return;
         }
+        if (body?.kind === "live" && typeof body?.id === "string") {
+          const renamed = renameLiveScene(body.id, name);
+          if (!renamed) throw new Error("unknown live scene");
+          sendJson(res, 200, { ok: true });
+          return;
+        }
         if (body?.kind === "image" && typeof body?.path === "string") {
           const oldPath = path.resolve(body.path);
           const renamed = renameLibraryImage(oldPath, name);
@@ -707,7 +943,7 @@ export async function startServe(opts: ServeOptions): Promise<void> {
           sendJson(res, 200, { ok: true, path: renamed });
           return;
         }
-        throw new Error("kind must be scene (with hash) or image (with path)");
+        throw new Error("kind must be scene (with hash), live (with id) or image (with path)");
       }
 
       if (req.method === "POST" && url.pathname === "/api/library-delete") {
@@ -723,19 +959,95 @@ export async function startServe(opts: ServeOptions): Promise<void> {
           sendJson(res, 200, { ok: true });
           return;
         }
+        if (body?.kind === "live" && typeof body?.id === "string") {
+          if (config.liveSceneId === body.id) {
+            throw new Error("该壁纸正在使用中 — 先切换到其他壁纸再删除");
+          }
+          if (!removeLiveScene(body.id)) throw new Error("unknown live scene");
+          sendJson(res, 200, { ok: true });
+          return;
+        }
         if (body?.kind === "image" && typeof body?.path === "string") {
           const target = path.resolve(body.path);
           if (config.wallpaperPath === target) {
             throw new Error("该壁纸正在使用中 — 先切换到其他壁纸再删除");
           }
-          if (!isInsideDataDir(target) || !/\.(jpe?g|png|webp|bmp)$/i.test(target)) {
+          if (!isInsideDataDir(target) || !/\.(jpe?g|png|webp|bmp|gif)$/i.test(target)) {
             throw new Error("only plugin-managed wallpapers can be deleted here");
           }
           fs.rmSync(target, { force: true });
           sendJson(res, 200, { ok: true });
           return;
         }
-        throw new Error("kind must be scene (with hash) or image (with path)");
+        throw new Error("kind must be scene (with hash), live (with id) or image (with path)");
+      }
+
+      // --- WE-free live scenes (WebWallGL) ---------------------------------------
+      // The engine page is a normal http document in a cross-origin iframe; it
+      // fetches the wallpaper bytes (pkg / loose project files) below.
+      if (req.method === "GET" && url.pathname === "/wwgl/view.html") {
+        const body = buildLiveSceneViewHtml();
+        try {
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Access-Control-Allow-Origin": "*",
+          });
+          res.end(body);
+        } catch {
+          /* socket gone */
+        }
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/wwgl/webwallgl.global.min.js") {
+        const file = path.join(webwallglDir(), "webwallgl.global.min.js");
+        if (!sendMediaFile(req, res, file)) {
+          sendJson(res, 404, { error: "webwallgl bundle missing" });
+        }
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/media/wwgl/")) {
+        const match = /^\/media\/wwgl\/([a-f0-9]{8,32})\/(.+)$/.exec(url.pathname);
+        if (!match) {
+          sendJson(res, 400, { error: "bad live scene path" });
+          return;
+        }
+        const entry = getLiveScene(match[1]);
+        if (!entry) {
+          sendJson(res, 404, { error: "unknown live scene" });
+          return;
+        }
+        let rel: string;
+        try {
+          rel = decodeURIComponent(match[2]);
+        } catch {
+          sendJson(res, 400, { error: "bad live scene path" });
+          return;
+        }
+        // A bare .pkg has no project.json on disk; every WebWallGL source is
+        // fetched through project metadata, so synthesize one.
+        if (rel === "project.json") {
+          const real = resolveLiveAsset(entry, "project.json");
+          if (real && sendMediaFile(req, res, real)) return;
+          try {
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Access-Control-Allow-Origin": "*",
+            });
+            res.end(liveProjectJson(entry));
+          } catch {
+            /* socket gone */
+          }
+          return;
+        }
+        const file = resolveLiveAsset(entry, rel);
+        if (!file || !sendMediaFile(req, res, file)) {
+          sendJson(res, 404, { error: "live asset not found" });
+        }
+        return;
       }
 
       // Static wallpaper image for the injected background layer. Serving it over
@@ -821,7 +1133,7 @@ if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-O
 
 /** Renames a plugin-managed wallpaper image, keeping its extension. */
 function renameLibraryImage(oldPath: string, name: string): string {
-  if (!isInsideDataDir(oldPath) || !/\.(jpe?g|png|webp|bmp)$/i.test(oldPath)) {
+  if (!isInsideDataDir(oldPath) || !/\.(jpe?g|png|webp|bmp|gif)$/i.test(oldPath)) {
     throw new Error("only plugin-managed wallpapers can be renamed here");
   }
   const ext = path.extname(oldPath);

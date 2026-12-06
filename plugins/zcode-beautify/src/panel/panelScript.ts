@@ -116,11 +116,12 @@ export function buildPanelScript(apiPort: number): string {
     '    </div>' +
     '    <div class="zb-row"><label style="opacity:.85"><span>动态壁纸 (场景 / 视频)</span></label>' +
     '      <div class="zb-actions" style="margin:2px 0 6px">' +
-    '        <button class="zb-btn" id="zb-pick" title="打开文件选择器:选 .pkg(场景)或 .mp4(视频),或壁纸目录内任意文件(会自动定位),选完自动开始导入">选择并导入…</button>' +
+    '        <button class="zb-btn" id="zb-pick" title="打开文件选择器:选 .pkg(场景)、壁纸目录或 .mp4(视频),选完自动开始导入;场景由内置引擎实时渲染,无需 Wallpaper Engine">选择并导入…</button>' +
     '      </div>' +
+    '      <div class="zb-row" style="opacity:.55;font-size:10.5px;line-height:1.45">场景壁纸由内置 WebGL 引擎实时渲染,无需安装 Wallpaper Engine;视频壁纸只需要 ffmpeg</div>' +
     '      <input type="text" id="zb-scene-path" placeholder="或粘贴 .pkg / .mp4 / 壁纸目录完整路径…" spellcheck="false">' +
     '      <div class="zb-actions" style="margin-top:6px">' +
-    '        <button class="zb-btn" id="zb-import" title="渲染并录制场景壁纸,生成无缝循环动态背景">导入粘贴的路径</button>' +
+    '        <button class="zb-btn" id="zb-import" title="导入场景/视频/网页壁纸:场景由内置 WebGL 引擎实时渲染,无需 Wallpaper Engine">导入粘贴的路径</button>' +
     '      </div>' +
     '      <div id="zb-progress" hidden><div id="zb-progress-bar"></div><span>…</span></div>' +
     '      <div class="zb-actions" style="margin-top:6px"><button class="zb-btn" id="zb-cancel" hidden>取消导入</button></div>' +
@@ -274,8 +275,8 @@ export function buildPanelScript(apiPort: number): string {
   // --- scene wallpaper import ------------------------------------------------
   var STAGE_LABELS = {
     starting: '准备中', detect: '识别中', deps: '检查依赖', hash: '校验文件', opening: '渲染中',
-    'render-ready': '渲染中', recording: '录制中', closing: '录制中', analyzing: '分析中',
-    truncating: '截取中', processing: '处理中', poster: '处理中', saving: '保存中',
+    'render-ready': '渲染中', recording: '录制中', closing: '录制中', validating: '校验中',
+    analyzing: '分析中', truncating: '截取中', processing: '处理中', poster: '处理中', saving: '保存中',
     'cache-hit': '缓存命中', done: '完成', error: '失败'
   };
   var importTimer = null;
@@ -299,7 +300,7 @@ export function buildPanelScript(apiPort: number): string {
     }
     var label = STAGE_LABELS[stage] || stage || '…';
     // The pipeline stages advance in order; map them onto a smooth bar.
-    var order = ['starting', 'detect', 'deps', 'hash', 'opening', 'render-ready', 'recording', 'closing', 'analyzing', 'truncating', 'processing', 'poster', 'saving', 'done'];
+    var order = ['starting', 'detect', 'deps', 'hash', 'validating', 'opening', 'render-ready', 'recording', 'closing', 'analyzing', 'truncating', 'processing', 'poster', 'saving', 'done'];
     var pct = stage === 'done' ? 100 : (stage === 'cache-hit' ? 100 : 8 + 88 * Math.max(0, order.indexOf(stage)) / (order.length - 1));
     $('zb-progress-bar').style.width = pct + '%';
     var text = label + (stage === 'cache-hit' ? '(缓存)' : '');
@@ -389,7 +390,10 @@ export function buildPanelScript(apiPort: number): string {
         }
         if (!j.running && j.stage === 'done') {
           stopImportPolling();
-          status(j.result && j.result.fromCache ? '已从缓存载入' : '动态壁纸已应用');
+          var r = j.result || {};
+          if (r.live) status('场景已实时渲染(无需 Wallpaper Engine)');
+          else if (r.preview) status('未安装 Wallpaper Engine,已使用壁纸预览' + (r.preview === 'gif' ? '动图' : '图'));
+          else status(r.fromCache ? '已从缓存载入' : '动态壁纸已应用');
           refresh();
           loadLibrary();
         }
@@ -410,6 +414,15 @@ export function buildPanelScript(apiPort: number): string {
     $('zb-import').click();
   });
 
+  // The live-scene engine page reports mount failures from its iframe.
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.__zcodeBeautify !== true) return;
+    if (d.type === 'wwgl-error') {
+      status('场景渲染失败: ' + (d.message || '未知错误'));
+    }
+  });
+
   // --- library (static images + imported scene loops) ------------------------
   function loadLibrary() {
     fetch(API + '/api/library')
@@ -422,6 +435,10 @@ export function buildPanelScript(apiPort: number): string {
         el.appendChild(head1);
         (lib.scenes || []).forEach(function (s) {
           el.appendChild(libItem(s.name || ('场景 ' + s.hash.slice(0, 8)), { hash: s.hash }, s.hash, 'scene', s.hash));
+        });
+        (lib.lives || []).forEach(function (s) {
+          var liveName = s.name || ('实时场景 ' + s.id.slice(0, 8));
+          el.appendChild(libItem('⚡ ' + liveName, { live: s.id }, 'live:' + s.id, 'live', s.id));
         });
         var head2 = document.createElement('div');
         head2.className = 'zb-lib-head'; head2.textContent = '壁纸库 — 图片';
@@ -464,7 +481,7 @@ export function buildPanelScript(apiPort: number): string {
       input.focus(); input.select();
       var done = function (save) {
         if (save && input.value.trim() && input.value.trim() !== label) {
-          post('/api/library-rename', { kind: kind, hash: applyBody.hash, path: applyBody.path, name: input.value.trim() },
+          post('/api/library-rename', { kind: kind, hash: applyBody.hash, path: applyBody.path, id: applyBody.live, name: input.value.trim() },
             function (r) {
               if (r && r.error) { status(r.error); }
               loadLibrary();
@@ -495,7 +512,7 @@ export function buildPanelScript(apiPort: number): string {
         return;
       }
       clearTimeout(disarm);
-      post('/api/library-delete', { kind: kind, hash: applyBody.hash, path: applyBody.path }, function (r) {
+      post('/api/library-delete', { kind: kind, hash: applyBody.hash, path: applyBody.path, id: applyBody.live }, function (r) {
         if (r && r.error) { status(r.error); del.removeAttribute('data-armed'); del.textContent = '🗑'; return; }
         if (localStorage.getItem('zcode-beautify:current-key') === key) {
           try { localStorage.removeItem('zcode-beautify:current-key'); } catch (e) {}

@@ -23,9 +23,11 @@ export interface BeautifyConfig {
    */
   sceneVideoUrl?: string;
   /** "video" when the current wallpaper is an imported scene wallpaper. */
-  mediaType?: "image" | "video";
+  mediaType?: "image" | "video" | "scene-live";
   /** Cache hash of the imported scene (loop at scenes/<hash>/loop.mp4). */
   sceneHash?: string;
+  /** Registry id of a WE-free live scene rendered by WebWallGL. */
+  liveSceneId?: string;
   /** Serve API port used to derive sceneVideoUrl (default 9223). */
   apiPort?: number;
 }
@@ -45,6 +47,8 @@ export interface BuiltPayload {
   wallpaperDataUri?: string;
   /** Set for scene wallpapers: the loop video URL for the <video> layer. */
   videoSrc?: string;
+  /** Set for WE-free live scenes: the localhost engine-page URL for the iframe. */
+  liveSceneSrc?: string;
   /** How the wallpaper layer is framed; "contain" adds a blurred backdrop. */
   fit: "cover" | "contain";
   /** Normalized focus point for background-position. */
@@ -61,6 +65,8 @@ export interface PayloadOptions {
    * It also keeps the wallpaper visible when Monet extraction failed.
    */
   wallpaperUrl?: string;
+  /** WE-free live scene: URL of the iframe page that renders it. */
+  liveSceneUrl?: string;
 }
 
 export function buildPayload(
@@ -103,7 +109,16 @@ html, body { background: transparent !important; }
   transform: scale(1.12);
   display: none;
 }
-#zcode-beautify-backdrop[data-on="1"] { display: block; }`);
+#zcode-beautify-backdrop[data-on="1"] { display: block; }
+#zcode-beautify-wallpaper > iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+  background: transparent;
+}`);
   if (config.dim > 0) {
     parts.push(`#zcode-beautify-wallpaper::after {
   content: '';
@@ -131,16 +146,21 @@ html, body { background: transparent !important; }
     // silently leaving an opaque UI on top of it.
     parts.push(buildTransparencyOverrides({ dim: config.dim }));
   }
-  const wallpaperSrc = config.sceneVideoUrl
-    ? undefined
-    : opts.wallpaperUrl ?? assets?.dataUri;
+  const wallpaperSrc =
+    config.sceneVideoUrl || config.mediaType === "scene-live"
+      ? undefined
+      : opts.wallpaperUrl ?? assets?.dataUri;
   const wallpaperDataUri = config.wallpaperVisible ? wallpaperSrc : undefined;
   const videoSrc = config.wallpaperVisible ? config.sceneVideoUrl : undefined;
+  // The live scene iframe keeps its id-only URL across pushes; fit changes go
+  // over postMessage so the engine is not remounted on every option change.
+  const liveSceneSrc = config.wallpaperVisible ? opts.liveSceneUrl : undefined;
 
   return {
     css: parts.join("\n"),
     wallpaperDataUri,
     videoSrc,
+    liveSceneSrc,
     fit: config.wallpaperVisible ? resolved : "cover",
     focusX,
     focusY,

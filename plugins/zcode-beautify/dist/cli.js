@@ -93,15 +93,18 @@ async function injectIntoTarget(target, payload) {
 function buildBootstrapScript(payload) {
   const marker = payload.marker ?? "zcode-beautify";
   const videoSrc = payload.videoSrc ?? "";
+  const liveSrc = payload.liveSceneSrc ?? "";
   return `(function(){
   var MARKER = ${JSON.stringify(marker)};
   if (!window.__zcodeBeautify) window.__zcodeBeautify = {};
   var VIDEO_SRC = ${JSON.stringify(videoSrc)};
+  var LIVE_SRC = ${JSON.stringify(liveSrc)};
   var WALLPAPER_SRC = ${JSON.stringify(payload.wallpaperDataUri ?? "")};
-  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC && window.__zcodeBeautify.wallpaperSrc === WALLPAPER_SRC) return;
+  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC && window.__zcodeBeautify.wallpaperSrc === WALLPAPER_SRC && window.__zcodeBeautify.liveSrc === LIVE_SRC) return;
   window.__zcodeBeautify.cssText = ${JSON.stringify(payload.css)};
   window.__zcodeBeautify.videoSrc = VIDEO_SRC;
   window.__zcodeBeautify.wallpaperSrc = WALLPAPER_SRC;
+  window.__zcodeBeautify.liveSrc = LIVE_SRC;
 
   var style = document.getElementById(MARKER + '-style');
   if (!style) {
@@ -112,7 +115,7 @@ function buildBootstrapScript(payload) {
   style.textContent = ${JSON.stringify(payload.css)};
 
   var wp = document.getElementById(MARKER + '-wallpaper');
-  if (${JSON.stringify(Boolean(payload.wallpaperDataUri))} || VIDEO_SRC) {
+  if (${JSON.stringify(Boolean(payload.wallpaperDataUri))} || VIDEO_SRC || LIVE_SRC) {
     if (!wp) {
       wp = document.createElement('div');
       wp.id = MARKER + '-wallpaper';
@@ -142,12 +145,40 @@ function buildBootstrapScript(payload) {
     if (vid) vid.remove();
     if (${JSON.stringify(Boolean(payload.wallpaperDataUri))}) {
       wp.style.backgroundImage = 'url(' + ${JSON.stringify(payload.wallpaperDataUri ?? "")} + ')';
-    } else if (wp) {
+    } else if (!LIVE_SRC && wp) {
       wp.remove();
     }
   }
 
+  // WE-free live scene: a sandboxed iframe on the wallpaper layer. It owns its
+  // own origin (localhost engine page) and never gets pointer events.
+  var live = document.getElementById(MARKER + '-live');
+  if (LIVE_SRC) {
+    if (!live) {
+      live = document.createElement('iframe');
+      live.id = MARKER + '-live';
+      live.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      live.setAttribute('allow', 'autoplay');
+      live.setAttribute('title', 'zcode-beautify live scene');
+      live.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;background:transparent';
+      wp.appendChild(live);
+    }
+    if (live.getAttribute('src') !== LIVE_SRC) live.setAttribute('src', LIVE_SRC);
+    wp.style.backgroundImage = 'none';
+  } else if (live) {
+    live.remove();
+  }
+
   var FIT = ${JSON.stringify(payload.fit ?? "cover")};
+  if (live) {
+    // fit is applied over postMessage so changing cover/contain never remounts
+    // (and re-parses) the scene.
+    var sendFit = function() {
+      try { live.contentWindow.postMessage({ __zcodeBeautify: true, type: 'wwgl-fit', fit: FIT }, '*'); } catch (e) {}
+    };
+    live.addEventListener('load', function() { setTimeout(sendFit, 0); });
+    sendFit();
+  }
   var bp = document.getElementById(MARKER + '-backdrop');
   if (FIT === 'contain' && ${JSON.stringify(Boolean(payload.wallpaperDataUri))}) {
     if (!bp) {
@@ -219,8 +250,9 @@ function buildResetScript(marker = "zcode-beautify") {
   return `(function(){
   document.getElementById(${JSON.stringify(marker)} + '-style')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-wallpaper')?.remove();
+  document.getElementById(${JSON.stringify(marker)} + '-live')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-backdrop')?.remove();
-  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; window.__zcodeBeautify.wallpaperSrc = null; }
+  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; window.__zcodeBeautify.wallpaperSrc = null; window.__zcodeBeautify.liveSrc = null; }
 })();`;
 }
 var CdpError, CdpConnection;
@@ -10783,7 +10815,7 @@ var require_gifframe = __commonJS({
 var require_gifutil = __commonJS({
   "node_modules/gifwrap/src/gifutil.js"(exports) {
     "use strict";
-    var fs14 = __require("fs");
+    var fs15 = __require("fs");
     var ImageQ = require_image_q();
     var BitmapImage2 = require_bitmapimage();
     var { GifFrame: GifFrame2 } = require_gifframe();
@@ -10898,14 +10930,14 @@ var require_gifutil = __commonJS({
       jimpImage.bitmap.data = bitmapImageToShare.bitmap.data;
       return jimpImage;
     };
-    exports.write = function(path13, frames, spec, encoder) {
+    exports.write = function(path14, frames, spec, encoder) {
       encoder = encoder || defaultCodec;
-      const matches = path13.match(/\.[a-zA-Z]+$/);
+      const matches = path14.match(/\.[a-zA-Z]+$/);
       if (matches !== null && INVALID_SUFFIXES.includes(matches[0].toLowerCase())) {
-        throw new Error(`GIF '${path13}' has an unexpected suffix`);
+        throw new Error(`GIF '${path14}' has an unexpected suffix`);
       }
       return encoder.encodeGif(frames, spec).then((gif2) => {
-        return _writeBinary(path13, gif2.buffer).then(() => {
+        return _writeBinary(path14, gif2.buffer).then(() => {
           return gif2;
         });
       });
@@ -10977,9 +11009,9 @@ var require_gifutil = __commonJS({
         }
       }
     }
-    function _readBinary(path13) {
+    function _readBinary(path14) {
       return new Promise((resolve, reject) => {
-        fs14.readFile(path13, (err, buffer) => {
+        fs15.readFile(path14, (err, buffer) => {
           if (err) {
             return reject(err);
           }
@@ -10987,9 +11019,9 @@ var require_gifutil = __commonJS({
         });
       });
     }
-    function _writeBinary(path13, buffer) {
+    function _writeBinary(path14, buffer) {
       return new Promise((resolve, reject) => {
-        fs14.writeFile(path13, buffer, (err) => {
+        fs15.writeFile(path14, buffer, (err) => {
           if (err) {
             return reject(err);
           }
@@ -13000,9 +13032,9 @@ var require_decoder = __commonJS({
         return a2 < 0 ? 0 : a2 > 255 ? 255 : a2;
       }
       constructor.prototype = {
-        load: function load(path13) {
+        load: function load(path14) {
           var xhr = new XMLHttpRequest();
-          xhr.open("GET", path13, true);
+          xhr.open("GET", path14, true);
           xhr.responseType = "arraybuffer";
           xhr.onload = (function() {
             var data = new Uint8Array(xhr.response || xhr.mozResponseArrayBuffer);
@@ -23905,8 +23937,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -24214,11 +24246,11 @@ var init_types2 = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -28031,8 +28063,8 @@ var init_parseUtil2 = __esm({
     init_errors2();
     init_en2();
     makeIssue2 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -28340,11 +28372,11 @@ var init_types3 = __esm({
     init_parseUtil2();
     init_util2();
     ParseInputLazyPath2 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -32942,8 +32974,8 @@ var init_parseUtil3 = __esm({
     init_errors3();
     init_en3();
     makeIssue3 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -33251,11 +33283,11 @@ var init_types4 = __esm({
     init_parseUtil3();
     init_util3();
     ParseInputLazyPath3 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -37096,8 +37128,8 @@ var init_parseUtil4 = __esm({
     init_errors4();
     init_en4();
     makeIssue4 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -37405,11 +37437,11 @@ var init_types5 = __esm({
     init_parseUtil4();
     init_util4();
     ParseInputLazyPath4 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -41532,11 +41564,11 @@ var require_Mime = __commonJS({
         }
       }
     };
-    Mime.prototype.getType = function(path13) {
-      path13 = String(path13);
-      let last = path13.replace(/^.*[/\\]/, "").toLowerCase();
+    Mime.prototype.getType = function(path14) {
+      path14 = String(path14);
+      let last = path14.replace(/^.*[/\\]/, "").toLowerCase();
       let ext = last.replace(/^.*\./, "").toLowerCase();
-      let hasPath = last.length < path13.length;
+      let hasPath = last.length < path14.length;
       let hasDot = ext.length < last.length - 1;
       return (hasDot || !hasPath) && this._types[ext] || null;
     };
@@ -48074,8 +48106,8 @@ function isTokenizerStreamBoundsError(error) {
   }
   return /strtok3[/\\]lib[/\\]stream[/\\]/.test(error.stack);
 }
-async function fileTypeFromFile(path13, options) {
-  return new FileTypeParser2(options).fromFile(path13, options);
+async function fileTypeFromFile(path14, options) {
+  return new FileTypeParser2(options).fromFile(path14, options);
 }
 async function fileTypeFromStream(stream, options) {
   return new FileTypeParser2(options).fromStream(stream);
@@ -48106,9 +48138,9 @@ var init_file_type = __esm({
           }
         }
       }
-      async fromFile(path13) {
+      async fromFile(path14) {
         this.options.signal?.throwIfAborted();
-        const fileHandle = await fs2.open(path13, fileSystemConstants.O_RDONLY | fileSystemConstants.O_NONBLOCK);
+        const fileHandle = await fs2.open(path14, fileSystemConstants.O_RDONLY | fileSystemConstants.O_NONBLOCK);
         const fileStat = await fileHandle.stat();
         if (!fileStat.isFile()) {
           await fileHandle.close();
@@ -48117,7 +48149,7 @@ var init_file_type = __esm({
         const tokenizer = new FileTokenizer(fileHandle, {
           ...this.getTokenizerOptions(),
           fileInfo: {
-            path: path13,
+            path: path14,
             size: fileStat.size
           }
         });
@@ -48452,9 +48484,9 @@ function createJimp({ plugins: pluginsArg, formats: formatsArg } = {}) {
      * await image.write("test/output.png");
      * ```
      */
-    async write(path13, options) {
-      const mimeType = import_lite.default.getType(path13);
-      await writeFile(path13, await this.getBuffer(mimeType, options));
+    async write(path14, options) {
+      const mimeType = import_lite.default.getType(path14);
+      await writeFile(path14, await this.getBuffer(mimeType, options));
     }
     /**
      * Clone the image into a new Jimp instance.
@@ -49103,8 +49135,8 @@ var init_parseUtil5 = __esm({
     init_errors5();
     init_en5();
     makeIssue5 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -49412,11 +49444,11 @@ var init_types6 = __esm({
     init_parseUtil5();
     init_util6();
     ParseInputLazyPath5 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -53861,8 +53893,8 @@ var init_parseUtil6 = __esm({
     init_errors6();
     init_en6();
     makeIssue6 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -54170,11 +54202,11 @@ var init_types7 = __esm({
     init_parseUtil6();
     init_util7();
     ParseInputLazyPath6 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -58028,8 +58060,8 @@ var init_parseUtil7 = __esm({
     init_errors7();
     init_en7();
     makeIssue7 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -58337,11 +58369,11 @@ var init_types8 = __esm({
     init_parseUtil7();
     init_util8();
     ParseInputLazyPath7 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -62322,8 +62354,8 @@ var init_parseUtil8 = __esm({
     init_errors8();
     init_en8();
     makeIssue8 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -62631,11 +62663,11 @@ var init_types9 = __esm({
     init_parseUtil8();
     init_util9();
     ParseInputLazyPath8 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -66484,8 +66516,8 @@ var init_parseUtil9 = __esm({
     init_errors9();
     init_en9();
     makeIssue9 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -66793,11 +66825,11 @@ var init_types10 = __esm({
     init_parseUtil9();
     init_util10();
     ParseInputLazyPath9 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -70683,8 +70715,8 @@ var init_parseUtil10 = __esm({
     init_errors10();
     init_en10();
     makeIssue10 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -70992,11 +71024,11 @@ var init_types11 = __esm({
     init_parseUtil10();
     init_util11();
     ParseInputLazyPath10 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -74834,8 +74866,8 @@ var init_parseUtil11 = __esm({
     init_errors11();
     init_en11();
     makeIssue11 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -75143,11 +75175,11 @@ var init_types12 = __esm({
     init_parseUtil11();
     init_util12();
     ParseInputLazyPath11 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -79220,8 +79252,8 @@ var init_parseUtil12 = __esm({
     init_errors12();
     init_en12();
     makeIssue12 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -79529,11 +79561,11 @@ var init_types13 = __esm({
     init_parseUtil12();
     init_util13();
     ParseInputLazyPath12 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -83390,8 +83422,8 @@ var init_parseUtil13 = __esm({
     init_errors13();
     init_en13();
     makeIssue13 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -83699,11 +83731,11 @@ var init_types14 = __esm({
     init_parseUtil13();
     init_util14();
     ParseInputLazyPath13 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -87717,8 +87749,8 @@ var init_parseUtil14 = __esm({
     init_errors14();
     init_en14();
     makeIssue14 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -88026,11 +88058,11 @@ var init_types16 = __esm({
     init_parseUtil14();
     init_util15();
     ParseInputLazyPath14 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -91994,8 +92026,8 @@ var init_parseUtil15 = __esm({
     init_errors15();
     init_en15();
     makeIssue15 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -92303,11 +92335,11 @@ var init_types17 = __esm({
     init_parseUtil15();
     init_util16();
     ParseInputLazyPath15 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -99044,8 +99076,8 @@ var init_parseUtil16 = __esm({
     init_errors16();
     init_en16();
     makeIssue16 = (params) => {
-      const { data, path: path13, errorMaps, issueData } = params;
-      const fullPath = [...path13, ...issueData.path || []];
+      const { data, path: path14, errorMaps, issueData } = params;
+      const fullPath = [...path14, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -99353,11 +99385,11 @@ var init_types18 = __esm({
     init_parseUtil16();
     init_util17();
     ParseInputLazyPath16 = class {
-      constructor(parent, value, path13, key) {
+      constructor(parent, value, path14, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path13;
+        this._path = path14;
         this._key = key;
       }
       get path() {
@@ -109961,7 +109993,16 @@ html, body { background: transparent !important; }
   transform: scale(1.12);
   display: none;
 }
-#zcode-beautify-backdrop[data-on="1"] { display: block; }`);
+#zcode-beautify-backdrop[data-on="1"] { display: block; }
+#zcode-beautify-wallpaper > iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+  background: transparent;
+}`);
   if (config.dim > 0) {
     parts.push(`#zcode-beautify-wallpaper::after {
   content: '';
@@ -109982,13 +110023,15 @@ html, body { background: transparent !important; }
   } else if (config.wallpaperVisible) {
     parts.push(buildTransparencyOverrides({ dim: config.dim }));
   }
-  const wallpaperSrc = config.sceneVideoUrl ? void 0 : opts.wallpaperUrl ?? assets?.dataUri;
+  const wallpaperSrc = config.sceneVideoUrl || config.mediaType === "scene-live" ? void 0 : opts.wallpaperUrl ?? assets?.dataUri;
   const wallpaperDataUri = config.wallpaperVisible ? wallpaperSrc : void 0;
   const videoSrc = config.wallpaperVisible ? config.sceneVideoUrl : void 0;
+  const liveSceneSrc = config.wallpaperVisible ? opts.liveSceneUrl : void 0;
   return {
     css: parts.join("\n"),
     wallpaperDataUri,
     videoSrc,
+    liveSceneSrc,
     fit: config.wallpaperVisible ? resolved : "cover",
     focusX,
     focusY
@@ -110152,6 +110195,10 @@ var init_launch = __esm({
 });
 
 // dist/core/wallpaperType.js
+var wallpaperType_exports = {};
+__export(wallpaperType_exports, {
+  detectWallpaperType: () => detectWallpaperType
+});
 import fs5 from "node:fs";
 import path3 from "node:path";
 function detectWallpaperType(input) {
@@ -110224,7 +110271,7 @@ var IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, SCENE_ENTRY_EXTENSIONS;
 var init_wallpaperType = __esm({
   "dist/core/wallpaperType.js"() {
     "use strict";
-    IMAGE_EXTENSIONS = /* @__PURE__ */ new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp"]);
+    IMAGE_EXTENSIONS = /* @__PURE__ */ new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"]);
     VIDEO_EXTENSIONS = /* @__PURE__ */ new Set([".mp4", ".webm"]);
     SCENE_ENTRY_EXTENSIONS = /* @__PURE__ */ new Set([".pkg", ".json"]);
   }
@@ -110256,6 +110303,13 @@ var init_abort = __esm({
 });
 
 // dist/core/dependencyCheck.js
+var dependencyCheck_exports = {};
+__export(dependencyCheck_exports, {
+  checkFfmpeg: () => checkFfmpeg,
+  checkWallpaperEngine: () => checkWallpaperEngine,
+  getInstallGuide: () => getInstallGuide,
+  parseVdfPaths: () => parseVdfPaths
+});
 import fs6 from "node:fs";
 import path4 from "node:path";
 async function checkWallpaperEngine() {
@@ -110305,10 +110359,15 @@ function getInstallGuide(missing) {
     sections.push([
       "## Wallpaper Engine \u672A\u68C0\u6D4B\u5230",
       "",
+      "\u573A\u666F\u58C1\u7EB8\u9ED8\u8BA4\u7531\u63D2\u4EF6\u5185\u7F6E\u7684 WebGL \u6E32\u67D3\u5668\uFF08WebWallGL\uFF09\u5B9E\u65F6\u64AD\u653E\uFF0C\u901A\u5E38\u4E0D\u9700\u8981\u5B89\u88C5 Wallpaper Engine\u3002",
+      "\u53EA\u6709\u663E\u5F0F\u9009\u62E9\u300C\u5F55\u5236\u4E3A\u5FAA\u73AF\u89C6\u9891\u300D\u8FD9\u6761\u8DEF\u65F6\u624D\u4F1A\u7528\u5230\u5B83\uFF1A",
+      "",
       "1. \u901A\u8FC7 Steam \u5B89\u88C5 Wallpaper Engine\uFF08\u5546\u5E97\u9875\uFF1Ahttps://store.steampowered.com/app/431960\uFF09\u3002",
       "2. \u542F\u52A8\u4E00\u6B21 Wallpaper Engine\uFF0C\u5E76\u81F3\u5C11\u8BA2\u9605\u4E00\u4E2A\u300C\u573A\u666F\uFF08Scene\uFF09\u300D\u7C7B\u578B\u58C1\u7EB8\u3002",
       "3. \u5982\u679C\u5B89\u88C5\u5728\u975E\u9ED8\u8BA4 Steam \u5E93\uFF0C\u65E0\u9700\u989D\u5916\u914D\u7F6E\u2014\u2014\u63D2\u4EF6\u4F1A\u81EA\u52A8\u626B\u63CF\u6240\u6709 Steam \u5E93\u3002",
-      "4. \u5B89\u88C5\u5B8C\u6210\u540E\u70B9\u51FB\u300C\u5DF2\u5B89\u88C5\uFF0C\u91CD\u8BD5\u300D\u3002"
+      "4. \u5B89\u88C5\u5B8C\u6210\u540E\u70B9\u51FB\u300C\u5DF2\u5B89\u88C5\uFF0C\u91CD\u8BD5\u300D\u3002",
+      "",
+      "\u4E0D\u88C5 WE \u7684\u66FF\u4EE3\u65B9\u5F0F\uFF1A\u76F4\u63A5\u5BFC\u5165\u89C6\u9891\u58C1\u7EB8\uFF08.mp4/.webm\uFF09\uFF0C\u6216\u5728\u9762\u677F\u91CC\u5BFC\u5165\u573A\u666F\u76EE\u5F55/.pkg\uFF08\u5185\u7F6E\u5F15\u64CE\u4F1A\u5C31\u5730\u6E32\u67D3\uFF09\u3002"
     ].join("\n"));
   }
   if (missing.includes("ffmpeg")) {
@@ -111315,6 +111374,351 @@ var init_scenePipeline = __esm({
   }
 });
 
+// dist/core/liveScenes.js
+var liveScenes_exports = {};
+__export(liveScenes_exports, {
+  buildLiveSceneViewHtml: () => buildLiveSceneViewHtml,
+  findScenePreviewImage: () => findScenePreviewImage,
+  getLiveScene: () => getLiveScene,
+  listLiveScenes: () => listLiveScenes,
+  liveProjectJson: () => liveProjectJson,
+  liveSceneViewUrl: () => liveSceneViewUrl,
+  previewImagePath: () => previewImagePath,
+  registerLiveScene: () => registerLiveScene,
+  removeLiveScene: () => removeLiveScene,
+  renameLiveScene: () => renameLiveScene,
+  resolveLiveAsset: () => resolveLiveAsset
+});
+import crypto2 from "node:crypto";
+import fs9 from "node:fs";
+import path9 from "node:path";
+function registryFile() {
+  return path9.join(dataDir(), "live-scenes.json");
+}
+function listLiveScenes() {
+  return readRegistry().filter((entry) => fs9.existsSync(entry.path));
+}
+function getLiveScene(id) {
+  return readRegistry().find((entry) => entry.id === id && fs9.existsSync(entry.path));
+}
+function registerLiveScene(input, type) {
+  let resolved = path9.resolve(input);
+  let stat;
+  try {
+    stat = fs9.statSync(resolved);
+  } catch {
+    throw new Error(`\u58C1\u7EB8\u8DEF\u5F84\u4E0D\u5B58\u5728: ${resolved}`);
+  }
+  if (!stat.isDirectory() && input.toLowerCase().endsWith(".pkg")) {
+  } else if (!stat.isDirectory()) {
+    resolved = path9.resolve(resolveSceneInput(resolved));
+    try {
+      stat = fs9.statSync(resolved);
+    } catch {
+      throw new Error(`\u65E0\u6CD5\u5B9A\u4F4D\u58C1\u7EB8\u76EE\u5F55: ${input}`);
+    }
+  }
+  const kind = stat.isDirectory() ? "dir" : "pkg";
+  if (kind === "pkg" && !/\.pkg$/i.test(resolved)) {
+    throw new Error(`\u4E0D\u662F Wallpaper Engine \u573A\u666F\u5305 (.pkg): ${resolved}`);
+  }
+  if (kind === "pkg")
+    assertValidPkg(resolved);
+  if (kind === "dir" && !hasSceneEntrypoint(resolved)) {
+    throw new Error(`\u76EE\u5F55\u91CC\u6CA1\u6709 project.json / scene.pkg / scene.json / index.html: ${resolved}`);
+  }
+  const id = crypto2.createHash("md5").update(resolved.toLowerCase()).digest("hex").slice(0, 16);
+  const displayName = liveDisplayName(resolved, kind);
+  const entries = readRegistry();
+  const existing = entries.find((entry2) => entry2.id === id);
+  if (existing) {
+    existing.path = resolved;
+    existing.name = displayName;
+    existing.kind = kind;
+    existing.type = type ?? existing.type;
+    writeRegistry(entries);
+    return { entry: existing, created: false };
+  }
+  const entry = {
+    id,
+    path: resolved,
+    name: displayName,
+    kind,
+    type: type ?? (kind === "pkg" ? "scene" : detectWallpaperType(resolved)),
+    addedAt: Date.now()
+  };
+  entries.push(entry);
+  writeRegistry(entries);
+  return { entry, created: true };
+}
+function renameLiveScene(id, name) {
+  const entries = readRegistry();
+  const entry = entries.find((item) => item.id === id);
+  if (!entry)
+    return void 0;
+  entry.name = name.trim().slice(0, 60) || entry.name;
+  writeRegistry(entries);
+  return entry;
+}
+function removeLiveScene(id) {
+  const entries = readRegistry();
+  const next = entries.filter((entry) => entry.id !== id);
+  if (next.length === entries.length)
+    return false;
+  writeRegistry(next);
+  return true;
+}
+function previewImagePath(entry) {
+  const dir = entry.kind === "dir" ? entry.path : path9.dirname(entry.path);
+  return findFileIgnoreCase(dir, ["preview.jpg", "preview.jpeg", "preview.png", "preview.webp", "preview.gif"]);
+}
+function findScenePreviewImage(input) {
+  let resolved = path9.resolve(input);
+  if (!fs9.existsSync(resolved))
+    return void 0;
+  try {
+    if (!fs9.statSync(resolved).isDirectory()) {
+      const narrowed = path9.resolve(resolveSceneInput(resolved));
+      if (fs9.existsSync(narrowed) && fs9.statSync(narrowed).isDirectory())
+        resolved = narrowed;
+    }
+  } catch {
+    return void 0;
+  }
+  const dir = fs9.statSync(resolved).isDirectory() ? resolved : path9.dirname(resolved);
+  const gif2 = findFileIgnoreCase(dir, ["preview.gif"]);
+  if (gif2)
+    return { path: gif2, animated: true };
+  const image2 = findFileIgnoreCase(dir, ["preview.webp", "preview.png", "preview.jpg", "preview.jpeg"]);
+  return image2 ? { path: image2, animated: false } : void 0;
+}
+function resolveLiveAsset(entry, rel) {
+  const parts = rel.split("/").filter((part) => part.length > 0);
+  if (parts.length === 0)
+    return void 0;
+  if (parts.some((part) => part === "." || part === ".." || part.includes("\\") || part.includes(":"))) {
+    return void 0;
+  }
+  const name = parts.join("/");
+  if (entry.kind === "pkg") {
+    const base = path9.dirname(entry.path);
+    const lower = name.toLowerCase();
+    if (lower === "project.json")
+      return findFileIgnoreCase(base, ["project.json"]);
+    if (lower === path9.basename(entry.path).toLowerCase())
+      return entry.path;
+    if (lower === "scene.pkg" && path9.basename(entry.path).toLowerCase() === "scene.pkg")
+      return entry.path;
+    if (/^preview\.(jpe?g|png|webp|gif)$/.test(lower))
+      return findFileIgnoreCase(base, [lower]);
+    return void 0;
+  }
+  const target = path9.resolve(entry.path, name);
+  const root = path9.resolve(entry.path);
+  const relative = path9.relative(root, target);
+  if (relative.startsWith("..") || path9.isAbsolute(relative))
+    return void 0;
+  try {
+    return fs9.statSync(target).isFile() ? target : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function liveProjectJson(entry) {
+  if (entry.kind === "pkg") {
+    return JSON.stringify({ type: "scene", file: path9.basename(entry.path), title: entry.name });
+  }
+  return JSON.stringify({ type: entry.type === "web" ? "web" : "scene", file: "scene.pkg", title: entry.name });
+}
+function hasSceneEntrypoint(dir) {
+  return Boolean(findFileIgnoreCase(dir, ["project.json", "scene.pkg", "scene.json", "index.html"]));
+}
+function liveDisplayName(resolved, kind) {
+  if (kind === "dir")
+    return path9.basename(resolved);
+  const stem = path9.basename(resolved, path9.extname(resolved));
+  if (stem.toLowerCase() === "scene") {
+    return path9.basename(path9.dirname(resolved)) || stem;
+  }
+  return stem;
+}
+function assertValidPkg(file) {
+  let fd;
+  try {
+    fd = fs9.openSync(file, "r");
+    const head = Buffer.alloc(24);
+    const read2 = fs9.readSync(fd, head, 0, head.length, 0);
+    if (read2 < 16)
+      throw new Error(`\u4E0D\u662F\u6709\u6548\u7684 scene.pkg(\u6587\u4EF6\u8FC7\u5C0F): ${file}`);
+    const magicLen = head.readUInt32LE(0);
+    if (magicLen < 4 || magicLen > 16 || read2 < 4 + magicLen) {
+      throw new Error(`\u4E0D\u662F\u6709\u6548\u7684 scene.pkg(\u9B54\u6570\u957F\u5EA6\u5F02\u5E38): ${file}`);
+    }
+    const magic = head.subarray(4, 4 + magicLen).toString("ascii");
+    if (!magic.startsWith("PKGV")) {
+      throw new Error(`\u4E0D\u662F\u6709\u6548\u7684 scene.pkg(\u9B54\u6570: ${magic}): ${file}`);
+    }
+  } finally {
+    if (fd !== void 0)
+      fs9.closeSync(fd);
+  }
+}
+function findFileIgnoreCase(dir, names3) {
+  const wanted = new Set(names3.map((name) => name.toLowerCase()));
+  let entries;
+  try {
+    entries = fs9.readdirSync(dir);
+  } catch {
+    return void 0;
+  }
+  for (const entry of entries) {
+    if (!wanted.has(entry.toLowerCase()))
+      continue;
+    const full = path9.join(dir, entry);
+    try {
+      if (fs9.statSync(full).isFile())
+        return full;
+    } catch {
+    }
+  }
+  return void 0;
+}
+function readRegistry() {
+  try {
+    const file = registryFile();
+    const stat = fs9.statSync(file);
+    if (registryCache && registryCache.mtimeMs === stat.mtimeMs && registryCache.size === stat.size) {
+      return registryCache.entries;
+    }
+    const raw = JSON.parse(fs9.readFileSync(file, "utf8"));
+    if (!Array.isArray(raw))
+      return [];
+    const entries = raw.filter((entry) => Boolean(entry) && typeof entry.id === "string" && typeof entry.path === "string" && typeof entry.name === "string" && (entry.kind === "dir" || entry.kind === "pkg"));
+    registryCache = { mtimeMs: stat.mtimeMs, size: stat.size, entries };
+    return entries;
+  } catch {
+    return [];
+  }
+}
+function writeRegistry(entries) {
+  fs9.mkdirSync(dataDir(), { recursive: true });
+  const file = registryFile();
+  const tmp = `${file}.tmp`;
+  fs9.writeFileSync(tmp, JSON.stringify(entries, null, 2));
+  fs9.renameSync(tmp, file);
+  try {
+    const stat = fs9.statSync(file);
+    registryCache = { mtimeMs: stat.mtimeMs, size: stat.size, entries };
+  } catch {
+    registryCache = void 0;
+  }
+}
+function liveSceneViewUrl(entry, apiPort) {
+  return `http://127.0.0.1:${apiPort}/wwgl/view.html?id=${entry.id}`;
+}
+function buildLiveSceneViewHtml() {
+  return `<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: transparent; }
+  #host { position: fixed; inset: 0; background: transparent; }
+</style>
+<script defer src="/wwgl/webwallgl.global.min.js"></script>
+</head><body>
+<div id="host"></div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var id = params.get("id") || "";
+  var base = "/media/wwgl/" + encodeURIComponent(id);
+  var fit = params.get("fit") === "contain" ? "contain" : "cover";
+  var scripts = params.get("scripts") !== "0";
+  var instance = null;
+  var pendingFit = null;
+  function setState(state) { window.__zbWwglState = state; }
+  function send(type, data) {
+    try {
+      var msg = Object.assign({ __zcodeBeautify: true, type: type }, data || {});
+      if (parent !== window) parent.postMessage(msg, "*");
+    } catch (e) { /* parent gone */ }
+  }
+  function applyFit(value) {
+    if (value !== "contain" && value !== "cover") return;
+    pendingFit = value;
+    if (instance) { try { instance.setFit(value); } catch (e) { /* remount pending */ } }
+  }
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.__zcodeBeautify !== true) return;
+    if (data.type === "wwgl-fit") applyFit(data.fit);
+  });
+  function showPreview(message) {
+    var names = ["preview.jpg", "preview.png", "preview.webp"];
+    (function next(i) {
+      if (i >= names.length) { setState("error"); return; }
+      fetch(base + "/" + names[i]).then(function (res) {
+        if (!res.ok) throw new Error("no preview");
+        return res.blob();
+      }).then(function (blob) {
+        document.body.style.background = 'url("' + URL.createObjectURL(blob) + '") center / cover no-repeat';
+        setState("preview");
+      }).catch(function () { next(i + 1); });
+    })(0);
+    send("wwgl-error", { message: message });
+  }
+  function boot() {
+    if (!window.WebWallGL || typeof window.WebWallGL.mount !== "function") {
+      showPreview("\u6E32\u67D3\u5F15\u64CE\u52A0\u8F7D\u5931\u8D25");
+      return;
+    }
+    var host = document.getElementById("host");
+    window.WebWallGL.mount(host, {
+      source: window.WebWallGL.httpSource(base),
+      fit: fit,
+      // A wallpaper sits behind translucent UI: 30 fps and CSS-pixel backing
+      // store keep the GPU cost down without looking soft.
+      fps: 30,
+      renderDpr: 1,
+      volume: 0,
+      autoplay: true,
+      scripts: scripts,
+      autoQuality: true,
+      fadeIn: true,
+      mountTimeoutMs: 60000
+    }).then(function (inst) {
+      instance = inst;
+      window.__zbWwglInstance = inst;
+      if (pendingFit) { try { inst.setFit(pendingFit); } catch (e) {} }
+      setState("ready");
+      send("wwgl-ready");
+      document.addEventListener("visibilitychange", function () {
+        try { if (document.hidden) inst.pause(); else inst.resume(); } catch (e) {}
+      });
+    }).catch(function (err) {
+      showPreview("\u573A\u666F\u6E32\u67D3\u5931\u8D25: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body></html>`;
+}
+var registryCache;
+var init_liveScenes = __esm({
+  "dist/core/liveScenes.js"() {
+    "use strict";
+    init_wallpaperType();
+    init_scenePipeline();
+    init_launch();
+  }
+});
+
 // dist/core/session.js
 var session_exports = {};
 __export(session_exports, {
@@ -111327,15 +111731,15 @@ __export(session_exports, {
   reapplyStored: () => reapplyStored,
   resetAppearance: () => resetAppearance
 });
-import fs9 from "node:fs";
-import path9 from "node:path";
+import fs10 from "node:fs";
+import path10 from "node:path";
 async function reapplyStored() {
   const config = mergedConfig();
   return applyToZCode(config, await buildPayloadFromConfig(config));
 }
 async function applyWallpaper(imagePath, opts) {
-  const abs = path9.resolve(imagePath);
-  if (!fs9.existsSync(abs))
+  const abs = path10.resolve(imagePath);
+  if (!fs10.existsSync(abs))
     throw new Error(`Image not found: ${abs}`);
   const kind = detectWallpaperType(abs);
   if (kind === "scene" || kind === "video") {
@@ -111344,10 +111748,10 @@ async function applyWallpaper(imagePath, opts) {
   }
   const stored = loadConfig();
   const config = { ...baseConfig(opts, stored), mediaType: "image", sceneHash: void 0 };
-  fs9.mkdirSync(dataDir(), { recursive: true });
-  const dest = path9.join(dataDir(), "wallpaper" + path9.extname(abs).toLowerCase());
+  fs10.mkdirSync(dataDir(), { recursive: true });
+  const dest = path10.join(dataDir(), "wallpaper" + path10.extname(abs).toLowerCase());
   if (dest !== abs)
-    fs9.copyFileSync(abs, dest);
+    fs10.copyFileSync(abs, dest);
   const assets = await loadWallpaper(dest);
   const payload = buildPayload(config, assets);
   saveConfig({ ...config, wallpaperPath: dest });
@@ -111373,18 +111777,48 @@ function baseConfig(opts, stored) {
   };
 }
 async function applySceneWallpaper(scenePath, opts = {}) {
-  const abs = path9.resolve(scenePath);
-  const { importScene: importScene2 } = await Promise.resolve().then(() => (init_scenePipeline(), scenePipeline_exports));
-  const scene = await importScene2(abs, opts.onProgress ?? (() => void 0));
+  const abs = path10.resolve(scenePath);
+  const { importScene: importScene2, resolveSceneInput: resolveSceneInput2 } = await Promise.resolve().then(() => (init_scenePipeline(), scenePipeline_exports));
   const stored = loadConfig();
-  const config = baseConfig(opts, stored);
   const apiPort = stored.apiPort ?? 9223;
+  const { detectWallpaperType: detectWallpaperType2 } = await Promise.resolve().then(() => (init_wallpaperType(), wallpaperType_exports));
+  const resolved = path10.resolve(resolveSceneInput2(abs));
+  const type = detectWallpaperType2(resolved);
+  const engine = opts.engine ?? "auto";
+  let noWallpaperEngine = false;
+  if (type === "scene" && engine !== "we") {
+    const { checkWallpaperEngine: checkWallpaperEngine2 } = await Promise.resolve().then(() => (init_dependencyCheck(), dependencyCheck_exports));
+    noWallpaperEngine = !(await checkWallpaperEngine2()).ok;
+  }
+  if (engine === "webgl" || engine !== "we" && (type === "web" || type === "scene" && noWallpaperEngine)) {
+    const served2 = await isServeAlive(apiPort);
+    if (!served2) {
+      throw new Error("\u5B9E\u65F6\u6E32\u67D3(\u65E0\u9700 Wallpaper Engine)\u9700\u8981 serve \u670D\u52A1\u8FD0\u884C \u2014 \u5148\u6267\u884C `zcode-beautify serve --detach`");
+    }
+    const { registerLiveScene: registerLiveScene2 } = await Promise.resolve().then(() => (init_liveScenes(), liveScenes_exports));
+    const { entry } = registerLiveScene2(resolved, type);
+    const config2 = {
+      ...baseConfig(opts, stored),
+      mediaType: "scene-live",
+      liveSceneId: entry.id,
+      wallpaperPath: entry.path,
+      apiPort,
+      sceneHash: void 0,
+      sceneVideoUrl: void 0
+    };
+    saveConfig(config2);
+    const windows2 = await applyToZCode(config2, await buildPayloadFromConfig(config2));
+    return { windows: windows2, config: config2, live: { id: entry.id, name: entry.name }, served: served2 };
+  }
+  const scene = await importScene2(abs, opts.onProgress ?? (() => void 0));
+  const config = baseConfig(opts, stored);
   const sceneVideoUrl = `http://127.0.0.1:${apiPort}/media/scene/${scene.hash}.mp4`;
   const served = await isServeAlive(apiPort);
   const next = {
     ...config,
     mediaType: "video",
     sceneHash: scene.hash,
+    liveSceneId: void 0,
     wallpaperPath: scene.loopPath,
     apiPort,
     ...served ? { sceneVideoUrl } : {}
@@ -111415,19 +111849,28 @@ async function resetAppearance(port) {
   return 0;
 }
 async function buildPayloadFromConfig(config) {
+  const apiPort = config.apiPort ?? 9223;
+  if (config.mediaType === "scene-live" && config.liveSceneId) {
+    const { getLiveScene: getLiveScene2, previewImagePath: previewImagePath2 } = await Promise.resolve().then(() => (init_liveScenes(), liveScenes_exports));
+    const entry = getLiveScene2(config.liveSceneId);
+    const preview = entry ? previewImagePath2(entry) : void 0;
+    const assets2 = preview ? await loadWallpaper(preview) : void 0;
+    return buildPayload(config, assets2, {
+      liveSceneUrl: `http://127.0.0.1:${apiPort}/wwgl/view.html?id=${config.liveSceneId}`
+    });
+  }
   let assets;
-  if (config.mediaType === "video" && config.wallpaperPath && fs9.existsSync(config.wallpaperPath)) {
-    const posterPath = path9.join(path9.dirname(config.wallpaperPath), "poster.jpg");
-    if (fs9.existsSync(posterPath)) {
+  if (config.mediaType === "video" && config.wallpaperPath && fs10.existsSync(config.wallpaperPath)) {
+    const posterPath = path10.join(path10.dirname(config.wallpaperPath), "poster.jpg");
+    if (fs10.existsSync(posterPath)) {
       assets = await loadWallpaper(posterPath);
     }
-    const apiPort = config.apiPort ?? 9223;
     if (!config.sceneVideoUrl && config.sceneHash) {
       config = { ...config, sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${config.sceneHash}.mp4` };
     }
     return buildPayload(config, assets);
   }
-  if (config.wallpaperPath && fs9.existsSync(config.wallpaperPath)) {
+  if (config.wallpaperPath && fs10.existsSync(config.wallpaperPath)) {
     assets = await loadWallpaper(config.wallpaperPath);
   }
   return buildPayload(config, assets);
@@ -111451,18 +111894,18 @@ var shortcuts_exports = {};
 __export(shortcuts_exports, {
   ensureShortcutsHaveCdpFlag: () => ensureShortcutsHaveCdpFlag
 });
-import fs10 from "node:fs";
-import path10 from "node:path";
+import fs11 from "node:fs";
+import path11 from "node:path";
 function shortcutDirs() {
   const home = process.env.USERPROFILE ?? "";
   const appData = process.env.APPDATA ?? "";
   return [
     // Desktop may be OneDrive-redirected; cover both physical locations.
-    path10.join(home, "Desktop"),
-    ...process.env.OneDrive ? [path10.join(process.env.OneDrive, "Desktop")] : [],
-    path10.join(appData, "Microsoft", "Windows", "Start Menu", "Programs"),
-    path10.join("C:", "ProgramData", "Microsoft", "Windows", "Start Menu", "Programs"),
-    path10.join(appData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar")
+    path11.join(home, "Desktop"),
+    ...process.env.OneDrive ? [path11.join(process.env.OneDrive, "Desktop")] : [],
+    path11.join(appData, "Microsoft", "Windows", "Start Menu", "Programs"),
+    path11.join("C:", "ProgramData", "Microsoft", "Windows", "Start Menu", "Programs"),
+    path11.join(appData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar")
   ];
 }
 async function ensureShortcutsHaveCdpFlag(port) {
@@ -111472,16 +111915,16 @@ async function ensureShortcutsHaveCdpFlag(port) {
   const result = { updated: [], skipped: [], failed: [] };
   const links = [];
   const collect = (dir) => {
-    links.push(...fs10.readdirSync(dir).filter((f2) => /^zcode/i.test(f2) && f2.endsWith(".lnk")).map((f2) => path10.join(dir, f2)));
+    links.push(...fs11.readdirSync(dir).filter((f2) => /^zcode/i.test(f2) && f2.endsWith(".lnk")).map((f2) => path11.join(dir, f2)));
   };
   for (const dir of shortcutDirs()) {
     try {
       collect(dir);
-      for (const sub of fs10.readdirSync(dir, { withFileTypes: true })) {
+      for (const sub of fs11.readdirSync(dir, { withFileTypes: true })) {
         if (!sub.isDirectory())
           continue;
         try {
-          collect(path10.join(dir, sub.name));
+          collect(path11.join(dir, sub.name));
         } catch {
         }
       }
@@ -111630,11 +112073,12 @@ function buildPanelScript(apiPort) {
     '    </div>' +
     '    <div class="zb-row"><label style="opacity:.85"><span>\u52A8\u6001\u58C1\u7EB8 (\u573A\u666F / \u89C6\u9891)</span></label>' +
     '      <div class="zb-actions" style="margin:2px 0 6px">' +
-    '        <button class="zb-btn" id="zb-pick" title="\u6253\u5F00\u6587\u4EF6\u9009\u62E9\u5668:\u9009 .pkg(\u573A\u666F)\u6216 .mp4(\u89C6\u9891),\u6216\u58C1\u7EB8\u76EE\u5F55\u5185\u4EFB\u610F\u6587\u4EF6(\u4F1A\u81EA\u52A8\u5B9A\u4F4D),\u9009\u5B8C\u81EA\u52A8\u5F00\u59CB\u5BFC\u5165">\u9009\u62E9\u5E76\u5BFC\u5165\u2026</button>' +
+    '        <button class="zb-btn" id="zb-pick" title="\u6253\u5F00\u6587\u4EF6\u9009\u62E9\u5668:\u9009 .pkg(\u573A\u666F)\u3001\u58C1\u7EB8\u76EE\u5F55\u6216 .mp4(\u89C6\u9891),\u9009\u5B8C\u81EA\u52A8\u5F00\u59CB\u5BFC\u5165;\u573A\u666F\u7531\u5185\u7F6E\u5F15\u64CE\u5B9E\u65F6\u6E32\u67D3,\u65E0\u9700 Wallpaper Engine">\u9009\u62E9\u5E76\u5BFC\u5165\u2026</button>' +
     '      </div>' +
+    '      <div class="zb-row" style="opacity:.55;font-size:10.5px;line-height:1.45">\u573A\u666F\u58C1\u7EB8\u7531\u5185\u7F6E WebGL \u5F15\u64CE\u5B9E\u65F6\u6E32\u67D3,\u65E0\u9700\u5B89\u88C5 Wallpaper Engine;\u89C6\u9891\u58C1\u7EB8\u53EA\u9700\u8981 ffmpeg</div>' +
     '      <input type="text" id="zb-scene-path" placeholder="\u6216\u7C98\u8D34 .pkg / .mp4 / \u58C1\u7EB8\u76EE\u5F55\u5B8C\u6574\u8DEF\u5F84\u2026" spellcheck="false">' +
     '      <div class="zb-actions" style="margin-top:6px">' +
-    '        <button class="zb-btn" id="zb-import" title="\u6E32\u67D3\u5E76\u5F55\u5236\u573A\u666F\u58C1\u7EB8,\u751F\u6210\u65E0\u7F1D\u5FAA\u73AF\u52A8\u6001\u80CC\u666F">\u5BFC\u5165\u7C98\u8D34\u7684\u8DEF\u5F84</button>' +
+    '        <button class="zb-btn" id="zb-import" title="\u5BFC\u5165\u573A\u666F/\u89C6\u9891/\u7F51\u9875\u58C1\u7EB8:\u573A\u666F\u7531\u5185\u7F6E WebGL \u5F15\u64CE\u5B9E\u65F6\u6E32\u67D3,\u65E0\u9700 Wallpaper Engine">\u5BFC\u5165\u7C98\u8D34\u7684\u8DEF\u5F84</button>' +
     '      </div>' +
     '      <div id="zb-progress" hidden><div id="zb-progress-bar"></div><span>\u2026</span></div>' +
     '      <div class="zb-actions" style="margin-top:6px"><button class="zb-btn" id="zb-cancel" hidden>\u53D6\u6D88\u5BFC\u5165</button></div>' +
@@ -111788,8 +112232,8 @@ function buildPanelScript(apiPort) {
   // --- scene wallpaper import ------------------------------------------------
   var STAGE_LABELS = {
     starting: '\u51C6\u5907\u4E2D', detect: '\u8BC6\u522B\u4E2D', deps: '\u68C0\u67E5\u4F9D\u8D56', hash: '\u6821\u9A8C\u6587\u4EF6', opening: '\u6E32\u67D3\u4E2D',
-    'render-ready': '\u6E32\u67D3\u4E2D', recording: '\u5F55\u5236\u4E2D', closing: '\u5F55\u5236\u4E2D', analyzing: '\u5206\u6790\u4E2D',
-    truncating: '\u622A\u53D6\u4E2D', processing: '\u5904\u7406\u4E2D', poster: '\u5904\u7406\u4E2D', saving: '\u4FDD\u5B58\u4E2D',
+    'render-ready': '\u6E32\u67D3\u4E2D', recording: '\u5F55\u5236\u4E2D', closing: '\u5F55\u5236\u4E2D', validating: '\u6821\u9A8C\u4E2D',
+    analyzing: '\u5206\u6790\u4E2D', truncating: '\u622A\u53D6\u4E2D', processing: '\u5904\u7406\u4E2D', poster: '\u5904\u7406\u4E2D', saving: '\u4FDD\u5B58\u4E2D',
     'cache-hit': '\u7F13\u5B58\u547D\u4E2D', done: '\u5B8C\u6210', error: '\u5931\u8D25'
   };
   var importTimer = null;
@@ -111813,7 +112257,7 @@ function buildPanelScript(apiPort) {
     }
     var label = STAGE_LABELS[stage] || stage || '\u2026';
     // The pipeline stages advance in order; map them onto a smooth bar.
-    var order = ['starting', 'detect', 'deps', 'hash', 'opening', 'render-ready', 'recording', 'closing', 'analyzing', 'truncating', 'processing', 'poster', 'saving', 'done'];
+    var order = ['starting', 'detect', 'deps', 'hash', 'validating', 'opening', 'render-ready', 'recording', 'closing', 'analyzing', 'truncating', 'processing', 'poster', 'saving', 'done'];
     var pct = stage === 'done' ? 100 : (stage === 'cache-hit' ? 100 : 8 + 88 * Math.max(0, order.indexOf(stage)) / (order.length - 1));
     $('zb-progress-bar').style.width = pct + '%';
     var text = label + (stage === 'cache-hit' ? '(\u7F13\u5B58)' : '');
@@ -111903,7 +112347,10 @@ function buildPanelScript(apiPort) {
         }
         if (!j.running && j.stage === 'done') {
           stopImportPolling();
-          status(j.result && j.result.fromCache ? '\u5DF2\u4ECE\u7F13\u5B58\u8F7D\u5165' : '\u52A8\u6001\u58C1\u7EB8\u5DF2\u5E94\u7528');
+          var r = j.result || {};
+          if (r.live) status('\u573A\u666F\u5DF2\u5B9E\u65F6\u6E32\u67D3(\u65E0\u9700 Wallpaper Engine)');
+          else if (r.preview) status('\u672A\u5B89\u88C5 Wallpaper Engine,\u5DF2\u4F7F\u7528\u58C1\u7EB8\u9884\u89C8' + (r.preview === 'gif' ? '\u52A8\u56FE' : '\u56FE'));
+          else status(r.fromCache ? '\u5DF2\u4ECE\u7F13\u5B58\u8F7D\u5165' : '\u52A8\u6001\u58C1\u7EB8\u5DF2\u5E94\u7528');
           refresh();
           loadLibrary();
         }
@@ -111924,6 +112371,15 @@ function buildPanelScript(apiPort) {
     $('zb-import').click();
   });
 
+  // The live-scene engine page reports mount failures from its iframe.
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.__zcodeBeautify !== true) return;
+    if (d.type === 'wwgl-error') {
+      status('\u573A\u666F\u6E32\u67D3\u5931\u8D25: ' + (d.message || '\u672A\u77E5\u9519\u8BEF'));
+    }
+  });
+
   // --- library (static images + imported scene loops) ------------------------
   function loadLibrary() {
     fetch(API + '/api/library')
@@ -111936,6 +112392,10 @@ function buildPanelScript(apiPort) {
         el.appendChild(head1);
         (lib.scenes || []).forEach(function (s) {
           el.appendChild(libItem(s.name || ('\u573A\u666F ' + s.hash.slice(0, 8)), { hash: s.hash }, s.hash, 'scene', s.hash));
+        });
+        (lib.lives || []).forEach(function (s) {
+          var liveName = s.name || ('\u5B9E\u65F6\u573A\u666F ' + s.id.slice(0, 8));
+          el.appendChild(libItem('\u26A1 ' + liveName, { live: s.id }, 'live:' + s.id, 'live', s.id));
         });
         var head2 = document.createElement('div');
         head2.className = 'zb-lib-head'; head2.textContent = '\u58C1\u7EB8\u5E93 \u2014 \u56FE\u7247';
@@ -111978,7 +112438,7 @@ function buildPanelScript(apiPort) {
       input.focus(); input.select();
       var done = function (save) {
         if (save && input.value.trim() && input.value.trim() !== label) {
-          post('/api/library-rename', { kind: kind, hash: applyBody.hash, path: applyBody.path, name: input.value.trim() },
+          post('/api/library-rename', { kind: kind, hash: applyBody.hash, path: applyBody.path, id: applyBody.live, name: input.value.trim() },
             function (r) {
               if (r && r.error) { status(r.error); }
               loadLibrary();
@@ -112009,7 +112469,7 @@ function buildPanelScript(apiPort) {
         return;
       }
       clearTimeout(disarm);
-      post('/api/library-delete', { kind: kind, hash: applyBody.hash, path: applyBody.path }, function (r) {
+      post('/api/library-delete', { kind: kind, hash: applyBody.hash, path: applyBody.path, id: applyBody.live }, function (r) {
         if (r && r.error) { status(r.error); del.removeAttribute('data-armed'); del.textContent = '\u{1F5D1}'; return; }
         if (localStorage.getItem('zcode-beautify:current-key') === key) {
           try { localStorage.removeItem('zcode-beautify:current-key'); } catch (e) {}
@@ -112105,11 +112565,11 @@ var init_panelScript = __esm({
 });
 
 // dist/core/media.js
-import fs11 from "node:fs";
+import fs12 from "node:fs";
 function sendMediaFile(req, res, filePath) {
   let stat;
   try {
-    stat = fs11.statSync(filePath);
+    stat = fs12.statSync(filePath);
   } catch {
     return false;
   }
@@ -112145,10 +112605,10 @@ function sendMediaFile(req, res, filePath) {
       "Content-Range": `bytes ${start}-${end}/${stat.size}`,
       "Content-Length": end - start + 1
     });
-    fs11.createReadStream(filePath, { start, end }).pipe(res);
+    fs12.createReadStream(filePath, { start, end }).pipe(res);
   } else {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
-    fs11.createReadStream(filePath).pipe(res);
+    fs12.createReadStream(filePath).pipe(res);
   }
   return true;
 }
@@ -112164,7 +112624,17 @@ var init_media = __esm({
       ".png": "image/png",
       ".webp": "image/webp",
       ".bmp": "image/bmp",
-      ".gif": "image/gif"
+      ".gif": "image/gif",
+      ".js": "application/javascript; charset=utf-8",
+      ".json": "application/json; charset=utf-8",
+      ".html": "text/html; charset=utf-8",
+      ".pkg": "application/octet-stream",
+      ".tex": "application/octet-stream",
+      ".ttf": "font/ttf",
+      ".otf": "font/otf",
+      ".wav": "audio/wav",
+      ".mp3": "audio/mpeg",
+      ".ogg": "audio/ogg"
     };
   }
 });
@@ -112176,18 +112646,17 @@ __export(server_exports, {
   startServe: () => startServe
 });
 import http from "node:http";
-import fs12 from "node:fs";
-import path11 from "node:path";
+import fs13 from "node:fs";
+import path12 from "node:path";
+import crypto3 from "node:crypto";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { execFile as execFile3 } from "node:child_process";
 import { promisify as promisify3 } from "node:util";
 async function getAssets(config) {
-  const wallpaperPath = config.wallpaperPath;
-  if (!wallpaperPath || !fs12.existsSync(wallpaperPath))
+  const sourcePath = assetSourcePath(config);
+  if (!sourcePath || !fs13.existsSync(sourcePath))
     return void 0;
-  const sourcePath = config.mediaType === "video" ? path11.join(path11.dirname(wallpaperPath), "poster.jpg") : wallpaperPath;
-  if (!fs12.existsSync(sourcePath))
-    return void 0;
-  const mtimeMs = fs12.statSync(sourcePath).mtimeMs;
+  const mtimeMs = fs13.statSync(sourcePath).mtimeMs;
   if (cachedAssets?.file === sourcePath && cachedAssets.mtimeMs === mtimeMs) {
     return cachedAssets.assets;
   }
@@ -112209,22 +112678,53 @@ async function getAssets(config) {
 }
 function wallpaperMediaUrl(config, apiPort) {
   const p2 = config.wallpaperPath;
-  if (!p2 || config.mediaType === "video" || !fs12.existsSync(p2))
+  if (!p2 || config.mediaType === "video" || config.mediaType === "scene-live" || !fs13.existsSync(p2)) {
     return void 0;
+  }
   try {
-    return `http://127.0.0.1:${apiPort}/media/wallpaper?v=${Math.round(fs12.statSync(p2).mtimeMs)}`;
+    return `http://127.0.0.1:${apiPort}/media/wallpaper?v=${Math.round(fs13.statSync(p2).mtimeMs)}`;
   } catch {
     return void 0;
   }
+}
+function assetSourcePath(config) {
+  const p2 = config.wallpaperPath;
+  if (!p2 || !fs13.existsSync(p2))
+    return void 0;
+  if (config.mediaType === "scene-live") {
+    const entry = config.liveSceneId ? getLiveScene(config.liveSceneId) : void 0;
+    return entry ? previewImagePath(entry) : void 0;
+  }
+  if (config.mediaType === "video")
+    return path12.join(path12.dirname(p2), "poster.jpg");
+  return p2;
+}
+function liveSceneUrlFor(config, apiPort) {
+  if (config.mediaType !== "scene-live" || !config.liveSceneId)
+    return void 0;
+  const entry = getLiveScene(config.liveSceneId);
+  return entry ? liveSceneViewUrl(entry, apiPort) : void 0;
+}
+function webwallglDir() {
+  const here = path12.dirname(fileURLToPath2(import.meta.url));
+  const candidates = [
+    path12.join(here, "..", "vendor", "webwallgl"),
+    path12.join(here, "..", "..", "vendor", "webwallgl")
+  ];
+  for (const candidate of candidates) {
+    if (fs13.existsSync(path12.join(candidate, "webwallgl.global.min.js")))
+      return candidate;
+  }
+  return candidates[0];
 }
 function currentConfig() {
   return { ...DEFAULT_CONFIG, ...loadConfig() };
 }
 function backupFile() {
-  return path11.join(dataDir(), "config.backup.json");
+  return path12.join(dataDir(), "config.backup.json");
 }
 function hasBackup() {
-  return fs12.existsSync(backupFile());
+  return fs13.existsSync(backupFile());
 }
 function publicConfig(config) {
   return {
@@ -112233,11 +112733,12 @@ function publicConfig(config) {
     monet: config.monet,
     wallpaperVisible: config.wallpaperVisible,
     fit: config.fit,
-    wallpaperSet: Boolean(config.wallpaperPath && fs12.existsSync(config.wallpaperPath)),
+    wallpaperSet: Boolean(config.wallpaperPath && fs13.existsSync(config.wallpaperPath)),
     hasBackup: hasBackup(),
     cdpPort: config.port,
     mediaType: config.mediaType ?? "image",
-    sceneHash: config.sceneHash
+    sceneHash: config.sceneHash,
+    liveSceneId: config.liveSceneId
   };
 }
 function sanitize(body) {
@@ -112265,11 +112766,15 @@ async function holdSession(target, config, apiPort) {
   await conn.send("Page.enable");
   const session = { conn };
   const assets = await getAssets(config);
-  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
+  const payload = buildPayload(config, assets, {
+    wallpaperUrl: wallpaperMediaUrl(config, apiPort),
+    liveSceneUrl: liveSceneUrlFor(config, apiPort)
+  });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
     videoSrc: payload.videoSrc,
+    liveSceneSrc: payload.liveSceneSrc,
     fit: payload.fit
   });
   const { identifier } = await conn.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -112284,11 +112789,15 @@ async function holdSession(target, config, apiPort) {
 }
 async function pushConfigToSessions(config, apiPort, opts = {}) {
   const assets = opts.skipAssets ? void 0 : await getAssets(config);
-  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
+  const payload = buildPayload(config, assets, {
+    wallpaperUrl: wallpaperMediaUrl(config, apiPort),
+    liveSceneUrl: liveSceneUrlFor(config, apiPort)
+  });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
     videoSrc: payload.videoSrc,
+    liveSceneSrc: payload.liveSceneSrc,
     fit: payload.fit
   });
   let ok = 0;
@@ -112434,20 +112943,20 @@ async function startServe(opts) {
           throw new Error(`image too large (max ${MAX_WALLPAPER_BYTES / 1024 / 1024} MB)`);
         }
         const config = runtimeConfig();
-        fs12.mkdirSync(dataDir(), { recursive: true });
-        const dest = path11.join(dataDir(), "wallpaper" + IMAGE_EXT[m[1]]);
-        fs12.writeFileSync(dest, bytes);
+        fs13.mkdirSync(dataDir(), { recursive: true });
+        const dest = path12.join(dataDir(), "wallpaper" + IMAGE_EXT[m[1]]);
+        fs13.writeFileSync(dest, bytes);
         cachedAssets = void 0;
-        saveConfig(persisted({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: void 0, sceneVideoUrl: void 0 }));
+        saveConfig(persisted({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: void 0, sceneVideoUrl: void 0, liveSceneId: void 0 }));
         const windows = await pushFastThenColors({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: void 0, sceneVideoUrl: void 0 }, apiPort, runtimeConfig);
         sendJson(res, 200, { ok: true, windows, ...publicConfig({ ...config, wallpaperPath: dest }) });
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/reset") {
         const stored = loadConfig();
-        if (stored.wallpaperPath && fs12.existsSync(stored.wallpaperPath)) {
-          fs12.mkdirSync(dataDir(), { recursive: true });
-          fs12.writeFileSync(backupFile(), JSON.stringify(stored));
+        if (stored.wallpaperPath && fs13.existsSync(stored.wallpaperPath)) {
+          fs13.mkdirSync(dataDir(), { recursive: true });
+          fs13.writeFileSync(backupFile(), JSON.stringify(stored));
         }
         for (const [id, session] of held) {
           try {
@@ -112462,7 +112971,7 @@ async function startServe(opts) {
             held.delete(id);
           }
         }
-        saveConfig({ ...stored, wallpaperPath: void 0, mediaType: void 0, sceneHash: void 0, sceneVideoUrl: void 0 });
+        saveConfig({ ...stored, wallpaperPath: void 0, mediaType: void 0, sceneHash: void 0, sceneVideoUrl: void 0, liveSceneId: void 0 });
         cachedAssets = void 0;
         sendJson(res, 200, { ok: true, hasBackup: true });
         return;
@@ -112470,7 +112979,7 @@ async function startServe(opts) {
       if (req.method === "POST" && url.pathname === "/api/restore") {
         let saved;
         try {
-          saved = JSON.parse(fs12.readFileSync(backupFile(), "utf8"));
+          saved = JSON.parse(fs13.readFileSync(backupFile(), "utf8"));
         } catch {
           throw new Error("no wallpaper backup available");
         }
@@ -112519,19 +113028,48 @@ async function startServe(opts) {
           };
           controller.abort();
         }, IMPORT_TIMEOUT_MS);
-        void importScene(scenePath, setStage, {
-          signal: controller.signal,
-          // Unique per attempt: a stale window from an interrupted import
-          // must not be mistaken for this one (and not be captured instead).
-          title: `WE_Render_${process.pid.toString(36)}_${token}`
-        }).then(async (result) => {
+        const finishTimers = () => {
+          if (importTimeout) {
+            clearTimeout(importTimeout);
+            importTimeout = void 0;
+          }
+          if (importAbort === controller)
+            importAbort = void 0;
+        };
+        const adoptLiveScene = (entry) => {
+          const config = runtimeConfig();
+          const next = {
+            ...config,
+            mediaType: "scene-live",
+            liveSceneId: entry.id,
+            wallpaperPath: entry.path,
+            sceneHash: void 0,
+            sceneVideoUrl: void 0,
+            apiPort
+          };
+          saveConfig(persisted(next));
+          cachedAssets = void 0;
+          if (importJob.token === token) {
+            importJob = {
+              token,
+              running: false,
+              stage: "done",
+              result: {
+                loopPath: entry.path,
+                posterPath: previewImagePath(entry) ?? "",
+                hash: entry.id,
+                fromCache: false,
+                live: true,
+                liveId: entry.id
+              }
+            };
+          }
+          finishTimers();
+          void pushFastThenColors(next, apiPort, runtimeConfig);
+        };
+        const adoptVideoScene = async (result) => {
           if (importJob.token !== token || controller.signal.aborted) {
-            if (importTimeout) {
-              clearTimeout(importTimeout);
-              importTimeout = void 0;
-            }
-            if (importAbort === controller)
-              importAbort = void 0;
+            finishTimers();
             return;
           }
           const config = runtimeConfig();
@@ -112539,6 +113077,7 @@ async function startServe(opts) {
             ...config,
             mediaType: "video",
             sceneHash: result.hash,
+            liveSceneId: void 0,
             wallpaperPath: result.loopPath,
             apiPort,
             sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${result.hash}.mp4`
@@ -112549,37 +113088,127 @@ async function startServe(opts) {
               token,
               running: false,
               stage: "done",
-              result: { loopPath: result.loopPath, posterPath: result.posterPath, hash: result.hash, fromCache: result.fromCache }
+              result: {
+                loopPath: result.loopPath,
+                posterPath: result.posterPath,
+                hash: result.hash,
+                fromCache: result.fromCache
+              }
             };
           }
-          if (importTimeout) {
-            clearTimeout(importTimeout);
-            importTimeout = void 0;
-          }
-          if (importAbort === controller)
-            importAbort = void 0;
+          finishTimers();
           await pushFastThenColors(next, apiPort, runtimeConfig);
-        }).catch((err) => {
-          if (importJob.token !== token)
-            return;
-          if (importTimeout) {
-            clearTimeout(importTimeout);
-            importTimeout = void 0;
+        };
+        const adoptPreviewImage = async (previewPath, kind) => {
+          const ext = path12.extname(previewPath).toLowerCase();
+          let signature = previewPath;
+          try {
+            const st = fs13.statSync(previewPath);
+            signature = `${previewPath}|${st.size}|${st.mtimeMs}`;
+          } catch {
           }
-          if (importAbort === controller)
-            importAbort = void 0;
-          if (controller.signal.aborted || isAbortError(err)) {
-            importJob = { ...importJob, running: false, stage: "error" };
-            return;
-          }
-          importJob = {
-            token,
-            running: false,
-            stage: "error",
-            error: err.message,
-            guide: err instanceof MissingDependencyError ? getInstallGuide(err.missing) : void 0
+          const previewId = crypto3.createHash("md5").update(signature).digest("hex").slice(0, 10);
+          fs13.mkdirSync(dataDir(), { recursive: true });
+          const dest = path12.join(dataDir(), `preview-${previewId}${ext}`);
+          if (!fs13.existsSync(dest))
+            fs13.copyFileSync(previewPath, dest);
+          const config = runtimeConfig();
+          const next = {
+            ...config,
+            wallpaperPath: dest,
+            mediaType: "image",
+            sceneHash: void 0,
+            sceneVideoUrl: void 0,
+            liveSceneId: void 0
           };
-        });
+          saveConfig(persisted(next));
+          cachedAssets = void 0;
+          if (importJob.token === token) {
+            importJob = {
+              token,
+              running: false,
+              stage: "done",
+              result: {
+                loopPath: dest,
+                posterPath: dest,
+                hash: previewId,
+                fromCache: false,
+                preview: kind
+              }
+            };
+          }
+          finishTimers();
+          await pushFastThenColors(next, apiPort, runtimeConfig);
+        };
+        const engine = body?.engine === "we" || body?.engine === "webgl" ? body.engine : "auto";
+        void (async () => {
+          try {
+            setStage("detect", scenePath);
+            const resolved = path12.resolve(resolveSceneInput(path12.resolve(scenePath)));
+            const type = detectWallpaperType(resolved);
+            setStage("deps", type);
+            let useWebgl = engine === "webgl" || type === "web";
+            if (!useWebgl && engine !== "we" && type === "scene") {
+              useWebgl = !(await checkWallpaperEngine()).ok;
+            }
+            if (useWebgl) {
+              if (type !== "scene" && type !== "web") {
+                throw new Error(`\u8BE5\u8DEF\u5F84\u4E0D\u662F\u573A\u666F/\u7F51\u9875\u58C1\u7EB8 (${type}) \u2014 \u89C6\u9891\u58C1\u7EB8\u8BF7\u76F4\u63A5\u9009\u62E9 .mp4/.webm`);
+              }
+              setStage("validating", resolved);
+              const { entry } = registerLiveScene(resolved, type);
+              adoptLiveScene(entry);
+              return;
+            }
+            const result = await importScene(scenePath, setStage, {
+              signal: controller.signal,
+              // Unique per attempt: a stale window from an interrupted import
+              // must not be mistaken for this one (and not be captured instead).
+              title: `WE_Render_${process.pid.toString(36)}_${token}`
+            });
+            await adoptVideoScene(result);
+          } catch (err) {
+            if (importJob.token !== token)
+              return;
+            if (controller.signal.aborted || isAbortError(err)) {
+              finishTimers();
+              importJob = { ...importJob, running: false, stage: "error" };
+              return;
+            }
+            let failure = err;
+            if (err instanceof MissingDependencyError && err.missing.includes("we")) {
+              try {
+                const resolved = path12.resolve(resolveSceneInput(path12.resolve(scenePath)));
+                const type = detectWallpaperType(resolved);
+                if (type === "scene" || type === "web") {
+                  setStage("validating", "\u4F7F\u7528\u5185\u7F6E\u6E32\u67D3\u5668(\u65E0\u9700 Wallpaper Engine)");
+                  const { entry } = registerLiveScene(resolved, type);
+                  adoptLiveScene(entry);
+                  return;
+                }
+              } catch (liveErr) {
+                failure = liveErr;
+              }
+            }
+            const preview = findScenePreviewImage(scenePath);
+            if (preview) {
+              try {
+                setStage("saving", "\u4F7F\u7528\u58C1\u7EB8\u9884\u89C8(\u65E0\u9700 Wallpaper Engine)");
+                await adoptPreviewImage(preview.path, preview.animated ? "gif" : "image");
+                return;
+              } catch {
+              }
+            }
+            finishTimers();
+            importJob = {
+              token,
+              running: false,
+              stage: "error",
+              error: failure instanceof Error ? failure.message : String(failure),
+              guide: failure instanceof MissingDependencyError ? getInstallGuide(failure.missing) : void 0
+            };
+          }
+        })();
         sendJson(res, 200, { ok: true, started: true });
         return;
       }
@@ -112606,54 +113235,77 @@ async function startServe(opts) {
       if (req.method === "POST" && url.pathname === "/api/apply-wallpaper") {
         const body = JSON.parse(await readBody(req));
         const config = runtimeConfig();
+        if (typeof body?.live === "string") {
+          const entry = getLiveScene(body.live);
+          if (!entry)
+            throw new Error("unknown live scene");
+          const next = {
+            ...config,
+            mediaType: "scene-live",
+            liveSceneId: entry.id,
+            wallpaperPath: entry.path,
+            sceneHash: void 0,
+            sceneVideoUrl: void 0,
+            apiPort
+          };
+          saveConfig(persisted(next));
+          cachedAssets = void 0;
+          const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
+          sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
+          return;
+        }
         if (typeof body?.hash === "string") {
-          const loopPath = path11.join(scenesCacheRoot(), body.hash, "loop.mp4");
-          if (!fs12.existsSync(loopPath))
+          const loopPath = path12.join(scenesCacheRoot(), body.hash, "loop.mp4");
+          if (!fs13.existsSync(loopPath))
             throw new Error("unknown scene hash");
           const next = {
             ...config,
             mediaType: "video",
             sceneHash: body.hash,
+            liveSceneId: void 0,
             wallpaperPath: loopPath,
             apiPort,
             sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${body.hash}.mp4`
           };
           saveConfig(persisted(next));
+          cachedAssets = void 0;
           const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
         }
-        if (typeof body?.path === "string" && fs12.existsSync(body.path)) {
+        if (typeof body?.path === "string" && fs13.existsSync(body.path)) {
           const next = {
             ...config,
             wallpaperPath: body.path,
             mediaType: "image",
             sceneHash: void 0,
-            sceneVideoUrl: void 0
+            sceneVideoUrl: void 0,
+            liveSceneId: void 0
           };
           saveConfig(persisted(next));
+          cachedAssets = void 0;
           const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
         }
-        throw new Error("provide hash or existing path");
+        throw new Error("provide live, hash or existing path");
       }
       if (req.method === "GET" && url.pathname === "/api/library") {
         const images = [];
-        for (const f2 of fs12.readdirSync(dataDir())) {
-          if (/\.(jpe?g|png|webp|bmp)$/i.test(f2)) {
-            images.push({ name: f2, path: path11.join(dataDir(), f2) });
+        for (const f2 of fs13.readdirSync(dataDir())) {
+          if (/\.(jpe?g|png|webp|bmp|gif)$/i.test(f2)) {
+            images.push({ name: f2, path: path12.join(dataDir(), f2) });
           }
         }
         const scenes = [];
         try {
-          for (const d of fs12.readdirSync(scenesCacheRoot())) {
-            const loop = path11.join(scenesCacheRoot(), d, "loop.mp4");
+          for (const d of fs13.readdirSync(scenesCacheRoot())) {
+            const loop = path12.join(scenesCacheRoot(), d, "loop.mp4");
             try {
-              const st = fs12.statSync(loop);
+              const st = fs13.statSync(loop);
               let name;
               try {
-                name = JSON.parse(fs12.readFileSync(path11.join(scenesCacheRoot(), d, "name.json"), "utf8")).name;
+                name = JSON.parse(fs13.readFileSync(path12.join(scenesCacheRoot(), d, "name.json"), "utf8")).name;
               } catch {
               }
               scenes.push({ hash: d, name, sizeBytes: st.size, mtimeMs: st.mtimeMs });
@@ -112663,7 +113315,13 @@ async function startServe(opts) {
         } catch {
         }
         scenes.sort((a2, b) => b.mtimeMs - a2.mtimeMs);
-        sendJson(res, 200, { images, scenes });
+        const lives = listLiveScenes().map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          path: entry.path,
+          type: entry.type
+        }));
+        sendJson(res, 200, { images, scenes, lives });
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/library-rename") {
@@ -112674,15 +113332,22 @@ async function startServe(opts) {
         if (name.includes("/") || name.includes("\\") || name.includes(".."))
           throw new Error("invalid name");
         if (body?.kind === "scene" && typeof body?.hash === "string" && /^[a-f0-9]{8,64}$/.test(body.hash)) {
-          const dir = path11.join(scenesCacheRoot(), body.hash);
-          if (!fs12.existsSync(dir))
+          const dir = path12.join(scenesCacheRoot(), body.hash);
+          if (!fs13.existsSync(dir))
             throw new Error("unknown scene hash");
-          fs12.writeFileSync(path11.join(dir, "name.json"), JSON.stringify({ name }));
+          fs13.writeFileSync(path12.join(dir, "name.json"), JSON.stringify({ name }));
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (body?.kind === "live" && typeof body?.id === "string") {
+          const renamed = renameLiveScene(body.id, name);
+          if (!renamed)
+            throw new Error("unknown live scene");
           sendJson(res, 200, { ok: true });
           return;
         }
         if (body?.kind === "image" && typeof body?.path === "string") {
-          const oldPath = path11.resolve(body.path);
+          const oldPath = path12.resolve(body.path);
           const renamed = renameLibraryImage(oldPath, name);
           if (runtimeConfig().wallpaperPath === oldPath) {
             saveConfig(persisted({ ...runtimeConfig(), wallpaperPath: renamed }));
@@ -112690,7 +113355,7 @@ async function startServe(opts) {
           sendJson(res, 200, { ok: true, path: renamed });
           return;
         }
-        throw new Error("kind must be scene (with hash) or image (with path)");
+        throw new Error("kind must be scene (with hash), live (with id) or image (with path)");
       }
       if (req.method === "POST" && url.pathname === "/api/library-delete") {
         const body = JSON.parse(await readBody(req));
@@ -112699,31 +113364,99 @@ async function startServe(opts) {
           if (config.sceneHash === body.hash) {
             throw new Error("\u8BE5\u58C1\u7EB8\u6B63\u5728\u4F7F\u7528\u4E2D \u2014 \u5148\u5207\u6362\u5230\u5176\u4ED6\u58C1\u7EB8\u518D\u5220\u9664");
           }
-          const dir = path11.join(scenesCacheRoot(), body.hash);
-          if (!fs12.existsSync(dir))
+          const dir = path12.join(scenesCacheRoot(), body.hash);
+          if (!fs13.existsSync(dir))
             throw new Error("unknown scene hash");
-          fs12.rmSync(dir, { recursive: true, force: true });
+          fs13.rmSync(dir, { recursive: true, force: true });
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (body?.kind === "live" && typeof body?.id === "string") {
+          if (config.liveSceneId === body.id) {
+            throw new Error("\u8BE5\u58C1\u7EB8\u6B63\u5728\u4F7F\u7528\u4E2D \u2014 \u5148\u5207\u6362\u5230\u5176\u4ED6\u58C1\u7EB8\u518D\u5220\u9664");
+          }
+          if (!removeLiveScene(body.id))
+            throw new Error("unknown live scene");
           sendJson(res, 200, { ok: true });
           return;
         }
         if (body?.kind === "image" && typeof body?.path === "string") {
-          const target = path11.resolve(body.path);
+          const target = path12.resolve(body.path);
           if (config.wallpaperPath === target) {
             throw new Error("\u8BE5\u58C1\u7EB8\u6B63\u5728\u4F7F\u7528\u4E2D \u2014 \u5148\u5207\u6362\u5230\u5176\u4ED6\u58C1\u7EB8\u518D\u5220\u9664");
           }
-          if (!isInsideDataDir(target) || !/\.(jpe?g|png|webp|bmp)$/i.test(target)) {
+          if (!isInsideDataDir(target) || !/\.(jpe?g|png|webp|bmp|gif)$/i.test(target)) {
             throw new Error("only plugin-managed wallpapers can be deleted here");
           }
-          fs12.rmSync(target, { force: true });
+          fs13.rmSync(target, { force: true });
           sendJson(res, 200, { ok: true });
           return;
         }
-        throw new Error("kind must be scene (with hash) or image (with path)");
+        throw new Error("kind must be scene (with hash), live (with id) or image (with path)");
+      }
+      if (req.method === "GET" && url.pathname === "/wwgl/view.html") {
+        const body = buildLiveSceneViewHtml();
+        try {
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Access-Control-Allow-Origin": "*"
+          });
+          res.end(body);
+        } catch {
+        }
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/wwgl/webwallgl.global.min.js") {
+        const file = path12.join(webwallglDir(), "webwallgl.global.min.js");
+        if (!sendMediaFile(req, res, file)) {
+          sendJson(res, 404, { error: "webwallgl bundle missing" });
+        }
+        return;
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/media/wwgl/")) {
+        const match = /^\/media\/wwgl\/([a-f0-9]{8,32})\/(.+)$/.exec(url.pathname);
+        if (!match) {
+          sendJson(res, 400, { error: "bad live scene path" });
+          return;
+        }
+        const entry = getLiveScene(match[1]);
+        if (!entry) {
+          sendJson(res, 404, { error: "unknown live scene" });
+          return;
+        }
+        let rel;
+        try {
+          rel = decodeURIComponent(match[2]);
+        } catch {
+          sendJson(res, 400, { error: "bad live scene path" });
+          return;
+        }
+        if (rel === "project.json") {
+          const real = resolveLiveAsset(entry, "project.json");
+          if (real && sendMediaFile(req, res, real))
+            return;
+          try {
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Access-Control-Allow-Origin": "*"
+            });
+            res.end(liveProjectJson(entry));
+          } catch {
+          }
+          return;
+        }
+        const file = resolveLiveAsset(entry, rel);
+        if (!file || !sendMediaFile(req, res, file)) {
+          sendJson(res, 404, { error: "live asset not found" });
+        }
+        return;
       }
       if (req.method === "GET" && url.pathname === "/media/wallpaper") {
         const config = runtimeConfig();
         const file = config.wallpaperPath;
-        if (!file || config.mediaType === "video" || !fs12.existsSync(file)) {
+        if (!file || config.mediaType === "video" || !fs13.existsSync(file)) {
           sendJson(res, 404, { error: "wallpaper not found" });
           return;
         }
@@ -112738,7 +113471,7 @@ async function startServe(opts) {
           sendJson(res, 400, { error: "bad scene media path" });
           return;
         }
-        const file = path11.join(scenesCacheRoot(), hash, "loop.mp4");
+        const file = path12.join(scenesCacheRoot(), hash, "loop.mp4");
         if (!sendMediaFile(req, res, file)) {
           sendJson(res, 404, { error: "scene media not found" });
         }
@@ -112781,18 +113514,18 @@ if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-O
   }
 }
 function renameLibraryImage(oldPath, name) {
-  if (!isInsideDataDir(oldPath) || !/\.(jpe?g|png|webp|bmp)$/i.test(oldPath)) {
+  if (!isInsideDataDir(oldPath) || !/\.(jpe?g|png|webp|bmp|gif)$/i.test(oldPath)) {
     throw new Error("only plugin-managed wallpapers can be renamed here");
   }
-  const ext = path11.extname(oldPath);
+  const ext = path12.extname(oldPath);
   const safe = name.replace(/[\/:*?"<>|]/g, "").trim() || "wallpaper";
-  const newPath = path11.join(path11.dirname(oldPath), safe + ext);
+  const newPath = path12.join(path12.dirname(oldPath), safe + ext);
   if (newPath !== oldPath)
-    fs12.renameSync(oldPath, newPath);
+    fs13.renameSync(oldPath, newPath);
   return newPath;
 }
 function isInsideDataDir(target) {
-  const rel = path11.relative(path11.resolve(dataDir()), path11.resolve(target));
+  const rel = path12.relative(path12.resolve(dataDir()), path12.resolve(target));
   return rel !== "" && !rel.startsWith("..");
 }
 var MAX_WALLPAPER_BYTES, MAX_BODY_BYTES, POLL_MS, ASSET_MAX_DIMENSION, IMPORT_TIMEOUT_MS, cachedAssets, pendingAssets, importSeq, importJob, importAbort, importTimeout, held, IMAGE_EXT;
@@ -112809,6 +113542,8 @@ var init_server = __esm({
     init_scenePipeline();
     init_dependencyCheck();
     init_cacheManager();
+    init_wallpaperType();
+    init_liveScenes();
     MAX_WALLPAPER_BYTES = 20 * 1024 * 1024;
     MAX_BODY_BYTES = MAX_WALLPAPER_BYTES + 1024 * 1024;
     POLL_MS = 1500;
@@ -112831,8 +113566,8 @@ var init_server = __esm({
 init_inject();
 init_launch();
 init_session();
-import fs13 from "node:fs";
-import path12 from "node:path";
+import fs14 from "node:fs";
+import path13 from "node:path";
 var USAGE = `zcode-beautify <command> [options]
 
 Commands:
@@ -112915,7 +113650,7 @@ Quit ZCode completely (including any tray icon), then run \`zcode-beautify launc
           return;
         }
         const { applySceneWallpaper: applySceneWallpaper2 } = await Promise.resolve().then(() => (init_session(), session_exports));
-        const { windows, served, scene } = await applySceneWallpaper2(scenePath, {
+        const { windows, served, scene, live } = await applySceneWallpaper2(scenePath, {
           port,
           blur: Number(flag("--blur") ?? 0),
           dim: Number(flag("--dim") ?? 25),
@@ -112923,6 +113658,14 @@ Quit ZCode completely (including any tray icon), then run \`zcode-beautify launc
           fit: flag("--fit"),
           onProgress: (stage, detail) => console.log(`  [${stage}]${detail ? ` ${detail}` : ""}`)
         });
+        if (live) {
+          console.log(`Live scene "${live.name}" applied to ${windows} window(s) \u2014 rendered by the bundled WebGL engine (no Wallpaper Engine needed).`);
+          break;
+        }
+        if (!scene) {
+          console.log(`Scene applied to ${windows} window(s).`);
+          break;
+        }
         console.log(`Scene ${scene.fromCache ? "loaded from cache" : "imported"} (${scene.hash.slice(0, 8)}) and applied to ${windows} window(s).`);
         if (!served) {
           console.log("Motion requires the serve media endpoint: run `zcode-beautify serve --detach`, then `zcode-beautify colors`.");
@@ -112989,12 +113732,12 @@ async function startServeDetached(cdpPort, apiPort) {
   if (already !== void 0) {
     throw new Error(`a beautify service is already running on http://127.0.0.1:${apiPort} (pid ${already}) \u2014 open its panel, or stop that process first`);
   }
-  fs13.mkdirSync(dataDir(), { recursive: true });
-  const logFile = path12.join(dataDir(), "serve.log");
-  const out = fs13.openSync(logFile, "a");
+  fs14.mkdirSync(dataDir(), { recursive: true });
+  const logFile = path13.join(dataDir(), "serve.log");
+  const out = fs14.openSync(logFile, "a");
   const child = spawn3(process.execPath, [process.argv[1], "serve", "--port", String(cdpPort), "--api-port", String(apiPort)], { detached: true, stdio: ["ignore", out, out], windowsHide: true });
   child.unref();
-  fs13.closeSync(out);
+  fs14.closeSync(out);
   for (let i2 = 0; i2 < 20; i2++) {
     await new Promise((r2) => setTimeout(r2, 500));
     try {

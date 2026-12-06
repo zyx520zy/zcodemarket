@@ -8,7 +8,7 @@
 
 ## 功能
 
-- **动态壁纸**——导入 Wallpaper Engine **场景**（`.pkg` 或工坊目录）或普通**视频**（`.mp4`/`.webm`）：场景在专属 WE 窗口中渲染，经 Desktop Duplication 捕获后处理成完美无缝循环（首帧 == 末帧）；长视频自动截取中段。循环以内容寻址缓存并经本地 HTTP 流式注入渲染器——只有动画,没有交互和声音。
+- **动态壁纸**——导入 Wallpaper Engine **场景**（`.pkg` 或工坊目录）、**网页**壁纸或普通**视频**（`.mp4`/`.webm`）。场景由**内置 WebGL 引擎（WebWallGL）在 ZCode 渲染器里实时渲染**，无需安装 Wallpaper Engine；装了 WE 也可以改用「录制一次成缓存循环」的方式。长视频自动截取中段并用 ffmpeg 处理成循环。录制的循环以内容寻址缓存并经本地 HTTP 流式注入渲染器——只有动画,没有交互和声音。
 - **壁纸**——任意本地图片作为固定背景层,铺在 UI 之下;三种取景模式:`cover`(填满裁剪)、`contain`(完整显示,背后是同图模糊放大底)、`smart`(AI 适应:本地分析画面主体,自动选择最佳取景与焦点位置)。
 - **莫奈配色**——用 Google 官方 MD3 算法从壁纸提取 source color,生成 light/dark 双套调色板,映射覆盖 ZCode 的 35+ 个语义 CSS 变量。
 - **实时设置面板**——ZCode 窗口内可拖拽的悬浮面板:blur/dim 滑块、Monet 开关、壁纸透显开关、一键换图、原生文件选择器导入动态壁纸(带进度条与依赖安装引导)、分组壁纸库、还原;所有调整即时预览并自动保存。
@@ -33,7 +33,7 @@ ZCode 是 Electron 应用,UI 主题由 Tailwind v4 的 `--color-*` CSS 自定义
 
 - Node.js ≥ 20,已加入 PATH。
 - ZCode 桌面客户端(Windows / macOS / Linux)。
-- 动态壁纸(可选):**Wallpaper Engine**(Steam)与 **ffmpeg ≥ 5.0**(PATH)——两者均自动检测,缺失时面板会给出安装引导。捕获依赖 Desktop Duplication API,动态导入仅限 **Windows**;静态图片壁纸全平台可用。
+- 视频壁纸需要 **ffmpeg ≥ 5.0**（PATH，自动检测,缺失时面板给出安装引导）。**Wallpaper Engine 是可选的**——场景开箱即用内置引擎实时渲染;安装 WE 只是为了启用另一条「录制一次成缓存循环」的路径。录制路径依赖 Desktop Duplication API,仅限 **Windows**;实时 WebGL 场景与静态图片在 ZCode 支持的平台上都能用。
 
 - Node.js ≥ 20(在 PATH 中)。
 - ZCode 桌面客户端(Windows / macOS / Linux)。

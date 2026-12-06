@@ -3,6 +3,18 @@
 > 基于 fork 上游 0.2.1（27d8699）。所有改动均为增量，静态壁纸原有链路保持不变。
 > 0.3.0：场景壁纸 + 视频壁纸（.mp4/.webm 直接导入）+ 循环冻结看门狗 + ZCode 启动自动拉起 serve。
 
+## 0.3.3 — 不再依赖 Wallpaper Engine：内置 WebGL 场景渲染
+
+- **场景壁纸实时渲染（无需 WE）**：内置并 vendor 了 [WebWallGL](https://github.com/oneincase/webwallgl) 3.1.1（MIT，`vendor/webwallgl/`，单文件约 1.1 MB），在 ZCode 渲染器里用一个**跨源沙箱 iframe**（`sandbox="allow-scripts allow-same-origin"`，iframe 自身源为 `http://127.0.0.1`）解析并渲染 `.pkg` / 松散工程目录；场景自带的 SceneScript 只在 iframe 里执行，接触不到 ZCode 渲染器的 DOM / IPC。
+- 新增 `liveScenes` 注册表（`~/.zcode/cli/plugins/data/zcode-beautify/live-scenes.json`）与 `/api/library` 的 `lives` 分组：导入后的场景像其他壁纸一样出现在壁纸库（⚡ 标记），支持切换 / 重命名 / 删除（删除只删登记，不动源文件）。
+- serve 新增 `/wwgl/view.html`（引擎页）、`/wwgl/webwallgl.global.min.js`（引擎 bundle）、`/media/wwgl/<id>/…`（防目录穿越的资源路由；裸 `.pkg` 自动合成 project.json）。
+- 导入引擎选择：`auto`（默认）→ 场景在**未安装 WE 时**自动走内置渲染，装了 WE 仍用原来的「录制循环」；`engine=webgl` 强制无需 WE，`engine=we` 强制录制。网页壁纸（`project.json` type=web）直接由内置引擎渲染。
+- 内置渲染支持 `cover/contain`（postMessage 热切换，不会重新加载场景）、页面隐藏时暂停、30 fps + 自动画质；莫奈取色改用工坊 `preview.jpg`。
+- **兜底顺序**：内置引擎源无效时依次尝试 `preview.gif`（动图）/ `preview.png|jpg|webp`（静态），至少壁纸能显示；裸 `.pkg` 导入前校验 `PKGV` 魔数，明显损坏的文件当场报错。
+- GIF 成为一等壁纸类型：类型检测、壁纸库列表 / 重命名 / 删除、服务端 MIME 全部支持（CSS 背景直接播放动图）。
+- 面板：导入区提示「场景由内置引擎实时渲染,无需 Wallpaper Engine」；完成后提示实时渲染；壁纸库动态分组显示 ⚡ 实时场景；监听 iframe 的 `wwgl-error` 显示失败原因。
+- 安全 / 合规：WebWallGL 为 MIT，LICENSE 随 `vendor/webwallgl/` 一起分发；工坊素材版权归作者，插件只读取本机文件、不重新分发。壁纸脚本运行在 localhost 源，无法访问 ZCode 渲染器全局对象。
+
 ## 0.3.2 — 设置面板卡顿 / 动态壁纸导入卡死修复
 
 - **设置面板不再卡顿（根因）**：serve 模式改为 `GET /media/wallpaper` 流式提供图片，注入脚本里只放一个小 URL。此前每次拖动模糊/压暗滑杆、切换「UI 莫奈取色」都会把整张壁纸的 base64 data URI（数 MB）经 CDP 重推进渲染进程并同步写入 localStorage，主线程被卡住。现在一次设置推送只有几 KB（实测 /api/config 2–5 ms）。
