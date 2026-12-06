@@ -14,7 +14,7 @@
 | 自动兑换成长奖励、自动点亮「今日活跃」 | ✅ 连签档位只兑 `available`、今日已活跃不重发；国内版与国际版均可用 | `workbuddy_daily_run` / 面板 / 聊天栏徽标 |
 | 模型繁忙程度 | ✅ `/v2/chat/busy` | `workbuddy_busy` |
 | 账号池、批量签到 | ✅ 本地 vault + 顺序 + 批量签到 + **一键切换当前账号** | `workbuddy_pool_*` / 面板「账号池」 |
-| 扫码登录 / 网页登录（DSH `OAuthSignIn`） | ✅ MCP 原生 `login_start` / `login_poll`；国内版扫码、国际版网页登录，成功后自动入池并设为当前账号 | `workbuddy_login_start` / `workbuddy_login_poll` / `workbuddy_login_cancel` / 面板「扫码登录」 |
+| 扫码登录 / 网页登录（DSH `OAuthSignIn`） | ✅ MCP 原生 `login_start` / `login_poll`；国内版扫码、国际版网页登录，成功后自动入池并设为当前账号；**聊天栏徽标内也可直接扫码添加账号** | `workbuddy_login_start` / `workbuddy_login_poll` / `workbuddy_login_cancel` / 面板「扫码登录」/ 聊天栏徽标「＋ 添加账号」 |
 | 用自己额度对话（codebuddy_ask） | ✅ 非流式 `/v2/chat/completions` | `workbuddy_chat` / `/workbuddy chat <问题>` |
 | CLI `status` / `doctor` / `logout` | ✅ `scripts/workbuddy.cjs`，输出格式兼容原插件 | 命令行 |
 | 设置页/侧边栏卡片 | ✅ MCP App「WorkBuddy 控制中心」面板（账号、积分、模型、池、诊断、配置） | 会话 UI 表面 `workbuddy-control-center` |
@@ -72,10 +72,11 @@ node scripts/inject-provider.cjs --remove
 4. 「免费模型」标签 →「🔄 扫描并导入免费模型」：遍历所有账号的 `/v3/config`，把 `creditMultiplier === 0` 的免费模型去重（国际区加 `wbglobal:` 前缀）写入 `free-models.json` 并重新注入，**约 1 秒热重载后新账号的免费模型就出现在 ZCode 下拉框**。
 5. 之后在 ZCode 模型下拉框选「WorkBuddy 免费模型」下的模型即可，请求经本地代理自动选用可用账号、限流自动切换，无需再手动管理。
 
-### 聊天栏快捷切换 + 今日任务 + 积分（v0.4.3）
+### 聊天栏快捷切换 + 扫码添加账号 + 今日任务 + 积分（v0.4.4）
 
 插件会在聊天输入框上方注入一个轻量徽标：显示当前 WorkBuddy 账号昵称、剩余积分与今日自动任务进度（`✓` 表示全部完成，`2/3` 表示还剩账号）。点击胶囊展开后：
 
+- **添加账号（扫码登录）**：弹层底部常驻「＋ 添加账号」入口，点它选国内版/国际版后打开官方授权页（国内版用 WorkBuddy 客户端扫码，国际版网页登录）。二维码由官方页面展示，本插件不生成图片；登录成功后自动入池并设为当前账号，徽标立即刷新。链接、复制、重新打开、取消都在徽标内完成，令牌不进渲染层；与管理中心/面板共用同一套 OAuth 会话和入池逻辑。
 - **账号区**：点一行即切换当前账号，下一次免费模型请求生效；每行右侧显示该账号的剩余积分。
 - **积分**：胶囊上的数字是当前账号剩余积分，弹层标题显示池内全部账号的合计；后台每 5 分钟刷新一次，切号或执行每日任务后立即刷新。某个账号读取失败时沿用上次成功值（淡色显示）。
 - **日常任务区**：四个开关——启用账号池（自动挑号）、每天自动签到、自动兑换成长奖励、自动点亮「今日活跃」；每个开关下方直接显示今日完成度（如「今日：3 个全部已签」）。
@@ -173,8 +174,9 @@ plugins/zcode-workbuddy-connect/
 ├── tests/selftest.cjs            # 区域过滤、账单头、积分解析、扫码登录与账号切换回归测试
 ├── scripts/proxy.cjs             # 本地 OpenAI 兼容桥接代理（免费模型注入）
 ├── scripts/inject-provider.cjs   # 自动注入/撤销 ZCode 自定义 provider 配置（含备份）
-├── scripts/switch-badge.cjs      # 聊天栏账号快捷切换控件（CDP 注入 + 本地控制端口 57322）
-├── scripts/switch-badge-renderer.js # 注入聊天栏的 Shadow DOM UI（令牌不进渲染层）
+├── scripts/switch-badge.cjs      # 聊天栏账号快捷切换控件（CDP 注入 + 本地控制端口 57322，含 /login/* 扫码登录接口）
+├── scripts/switch-badge-renderer.js # 注入聊天栏的 Shadow DOM UI（含「＋ 添加账号」扫码登录，令牌不进渲染层）
+├── tests/chat-badge-login.cjs    # 聊天栏扫码登录快捷入口的 DOM-shim 回归测试（无 jsdom 依赖）
 ├── skills/zcode-workbuddy-connect/SKILL.md
 ├── commands/workbuddy.md
 ├── hooks/hooks.json + hooks/session-start.cjs

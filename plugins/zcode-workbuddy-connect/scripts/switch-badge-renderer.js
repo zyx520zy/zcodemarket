@@ -112,6 +112,35 @@
       font:inherit; font-size:10.5px; }
     .runbtn:hover { border-color:var(--color-input-border-hover,#ffffff26); }
     .runbtn:disabled { opacity:.5; cursor:default; }
+    .row.add { border-color:color-mix(in srgb,oklch(78% .14 250) 24%,transparent); }
+    .addico { flex:none; width:18px; height:18px; border-radius:6px; display:inline-flex; align-items:center;
+      justify-content:center; font-size:14px; line-height:1; color:oklch(78% .14 250);
+      background:color-mix(in srgb,oklch(78% .14 250) 14%,transparent); }
+    .lview { display:flex; flex-direction:column; gap:7px; }
+    .lhead { display:flex; align-items:center; gap:8px; margin:0 2px 2px; }
+    .lback { pointer-events:auto; flex:none; width:22px; height:22px; border-radius:7px; cursor:pointer;
+      border:1px solid var(--color-border,#ffffff1a); background:var(--color-hover,#ffffff0d);
+      color:inherit; font-size:15px; line-height:1; }
+    .lhead .t { font-size:12px; font-weight:600; }
+    .lseg { display:flex; gap:6px; margin:2px 2px 0; }
+    .lseg button { pointer-events:auto; flex:1; padding:7px 6px; border-radius:8px; cursor:pointer;
+      font:inherit; font-size:11.5px; border:1px solid var(--color-border,#ffffff1a);
+      background:var(--color-hover,#ffffff0d); color:inherit; }
+    .lseg button:hover { border-color:var(--color-input-border-hover,#ffffff26); }
+    .llink { pointer-events:auto; display:block; margin:1px 0; padding:8px 9px; border-radius:8px; word-break:break-all;
+      font-size:10.5px; line-height:1.5; color:oklch(78% .14 250); text-decoration:none;
+      background:var(--color-hover,#ffffff0d); border:1px solid var(--color-border,#ffffff1a); }
+    .lbtns { display:flex; gap:6px; flex-wrap:wrap; }
+    .lbtn { pointer-events:auto; flex:1; min-width:70px; padding:6px 8px; border-radius:8px; cursor:pointer;
+      font:inherit; font-size:10.5px; border:1px solid var(--color-border,#ffffff1a);
+      background:var(--color-hover,#ffffff0d); color:inherit; }
+    .lbtn:hover { border-color:var(--color-input-border-hover,#ffffff26); }
+    .lbtn:disabled { opacity:.45; cursor:default; }
+    .lmsg { margin:0 2px; font-size:10.5px; line-height:1.5; }
+    .lmsg.ok { color:var(--color-success,#46bf72); }
+    .lmsg.err { color:var(--color-destructive-surface-foreground,#ff8585); }
+    .ltimer { font-variant-numeric:tabular-nums;
+      color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
   `
 
   let style = null
@@ -156,6 +185,13 @@
   const credEl = shadow.querySelector('.cred')
 
   let state = { status: 'loading', data: null, error: '', pending: '', pendingRun: false }
+  // 扫码登录对话框：'idle' | 'choose' | 'waiting' | 'done'（done 由 finishLogin 收尾）。
+  let loginView = 'idle'
+  let loginRegion = 'cn'
+  let login = null // { loginId, verificationUri, expiresAt, opened, message, kind }
+  let loginPollTimer = null
+  let loginTickTimer = null
+  let polling = false
   let pinned = false
   let dragPos = readPos()
   let drag = null
@@ -371,6 +407,9 @@
       body = `<div class="err">${escapeHtml(state.error || '切换控件连接失败')}</div>`
     } else if (isLoading) {
       body = '<div class="empty">正在读取本机账号池…</div>'
+    } else if (loginView !== 'idle') {
+      // 扫码登录视图接管列表区（保留标题栏），账号列表与日常任务暂时让位。
+      body = loginBlock(d)
     } else {
       for (const [region, label] of [['cn', '国内版'], ['global', '国际版']]) {
         const list = (d.regions && d.regions[region]) || []
@@ -393,9 +432,10 @@
           </button>`
         }).join('')
       }
-      if (!count) body = '<div class="empty">还没有账号，打开控制中心扫码登录</div>'
+      if (!count) body = '<div class="empty">还没有账号，点下方「添加账号」扫码登录</div>'
       body += `<div class="note">点击账号即切换，下一次模型请求生效；拖动胶囊可移动，双击复位。</div>`
       body += dailyBlock(d)
+      body += loginBlock(d)
     }
     pop.innerHTML = head + body
   }
@@ -414,6 +454,167 @@
     state.status = 'error'
     render()
     setTimeout(() => { if (state.status === 'error') { state.status = 'ok'; state.error = ''; render() } }, 4000)
+  }
+
+  // ---------- 扫码登录添加账号 ----------
+
+  function loginBlock (data) {
+    if (loginView === 'idle') {
+      // 胶囊下方常驻入口：任何区域都显示；有账号时也会出现，方便继续添加。
+      return `<button class="row add" type="button" data-add="1">
+        <span class="addico">＋</span>
+        <span class="who">添加账号<small>扫码登录国内版 / 国际版</small></span>
+        <span class="tag">登录</span>
+      </button>`
+    }
+    if (loginView === 'choose') {
+      return `<div class="lview">
+        <div class="lhead"><button class="lback" type="button" data-lback="1" title="返回">‹</button>
+          <span class="t">添加账号 · 扫码登录</span></div>
+        <div class="note" style="margin:0 2px">国内版用 WorkBuddy 客户端扫码；国际版在网页完成登录。成功后自动入池并设为当前账号。</div>
+        <div class="lseg">
+          <button type="button" data-choose="cn">国内版 · CodeBuddy</button>
+          <button type="button" data-choose="global">国际版 · WorkBuddy</button>
+        </div>
+      </div>`
+    }
+    // waiting / done
+    const left = login ? Math.max(0, Math.ceil((login.expiresAt - Date.now()) / 1000)) : 0
+    const regionLabel = loginRegion === 'cn' ? '国内版 CodeBuddy' : '国际版 WorkBuddy'
+    const kind = login && login.kind
+    const cls = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : ''
+    const link = login && login.verificationUri
+      ? `<a class="llink" href="${escapeHtml(login.verificationUri)}" target="_blank" rel="noopener noreferrer">${escapeHtml(login.verificationUri)}</a>`
+      : ''
+    const msg = login && login.message
+      ? `<div class="lmsg ${cls}">${escapeHtml(login.message)}</div>` : ''
+    const timer = loginView === 'waiting'
+      ? `<div class="ltimer">${login && login.opened === false ? '浏览器未自动打开，请点下方「重新打开」。' : '正在等待扫码/确认…'} ${left} 秒</div>`
+      : ''
+    return `<div class="lview">
+      <div class="lhead"><button class="lback" type="button" data-lback="1" title="返回">‹</button>
+        <span class="t">${regionLabel} · 扫码登录</span></div>
+      ${link}
+      <div class="hint" style="margin:0 2px">${loginRegion === 'cn' ? '打开登录页后，用 WorkBuddy 客户端扫码并确认。' : '在浏览器完成 WorkBuddy 网页登录并确认。'}</div>
+      ${timer}
+      ${msg}
+      <div class="lbtns">
+        <button class="lbtn" type="button" data-lopen="1">重新打开页面</button>
+        <button class="lbtn" type="button" data-lcopy="1">复制链接</button>
+        <button class="lbtn" type="button" data-lcancel="1">取消</button>
+      </div>
+    </div>`
+  }
+
+  function stopLoginTimers () {
+    if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null }
+    if (loginTickTimer) { clearInterval(loginTickTimer); loginTickTimer = null }
+  }
+
+  function closeLogin () {
+    stopLoginTimers()
+    if (login && login.loginId && loginView !== 'done') {
+      post('/login/cancel', { loginId: login.loginId }).catch(() => {})
+    }
+    loginView = 'idle'
+    login = null
+    polling = false
+    render()
+  }
+
+  function backToChoose () {
+    stopLoginTimers()
+    if (login && login.loginId) post('/login/cancel', { loginId: login.loginId }).catch(() => {})
+    loginView = 'choose'
+    login = null
+    render()
+  }
+
+  async function post (path, payload) {
+    const res = await fetch(API_BASE + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+    })
+    const out = await res.json().catch(() => ({}))
+    if (!res.ok || out.ok === false) throw new Error(out.error || ('HTTP ' + res.status))
+    return out
+  }
+
+  async function startLogin (region) {
+    loginRegion = region === 'global' ? 'global' : 'cn'
+    loginView = 'waiting'
+    login = { message: '正在准备登录…', kind: '', opened: null }
+    render()
+    try {
+      const out = await post('/login/start', { region: loginRegion })
+      login = {
+        loginId: out.loginId, verificationUri: out.verificationUri,
+        expiresAt: Date.now() + (Number(out.expiresIn) || 600) * 1000,
+        opened: out.opened, message: '', kind: '',
+      }
+      render()
+      loginPollTimer = setInterval(pollLogin, 2000)
+      loginTickTimer = setInterval(() => {
+        if (loginView !== 'waiting') return
+        if (login && Date.now() >= login.expiresAt) {
+          finishLogin(false, '二维码已过期，请重新扫码登录')
+        } else render()
+      }, 1000)
+    } catch (e) {
+      finishLogin(false, '开始登录失败：' + String((e && e.message) || e))
+    }
+  }
+
+  async function pollLogin () {
+    if (loginView !== 'waiting' || polling || !login || !login.loginId) return
+    polling = true
+    try {
+      const out = await post('/login/poll', { region: loginRegion, loginId: login.loginId })
+      if (out.done) {
+        if (out.added) finishLogin(true, out.message || '已添加账号')
+        else finishLogin(false, out.error || '登录失败')
+      }
+    } catch (e) {
+      finishLogin(false, '登录失败：' + String((e && e.message) || e))
+    } finally { polling = false }
+  }
+
+  function finishLogin (success, text) {
+    stopLoginTimers()
+    loginView = 'done'
+    login = login || {}
+    login.message = text || ''
+    login.kind = success ? 'ok' : 'err'
+    render()
+    // 登录成功：守护进程在 poll 里已触发刷新；这里再主动拉一次，确保胶囊立刻显示新账号。
+    if (success) post('/refresh', {}).catch(() => {})
+    setTimeout(() => { if (loginView === 'done') { loginView = 'idle'; login = null; render() } }, success ? 1400 : 4000)
+  }
+
+  function loginMessage (text, kind = '') {
+    if (login) { login.message = text; login.kind = kind }
+    render()
+  }
+
+  async function reopenLogin () {
+    if (!login || !login.loginId) return
+    try {
+      const out = await post('/login/reopen', { loginId: login.loginId })
+      if (login) login.opened = out.opened !== false
+      loginMessage('登录页已重新打开', 'ok')
+    } catch (e) {
+      loginMessage('重新打开失败：' + String((e && e.message) || e), 'err')
+    }
+  }
+
+  async function copyLogin () {
+    if (!login || !login.verificationUri) return
+    try {
+      await navigator.clipboard.writeText(login.verificationUri)
+      loginMessage('登录链接已复制', 'ok')
+    } catch {
+      loginMessage('复制失败：请手动选择上方链接复制', 'err')
+    }
   }
 
   async function switchTo (region, accountId) {
@@ -485,19 +686,33 @@
   })
   pop.addEventListener('click', (e) => {
     const path = e.composedPath ? e.composedPath() : []
-    const toggle = path.find((n) => n && n.dataset && n.dataset.toggle)
+    const find = (key) => path.find((n) => n && n.dataset && n.dataset[key])
+    // 扫码登录视图：优先处理，避免误触账号切换 / 日常任务开关。
+    const addBtn = find('add')
+    if (addBtn) { e.stopPropagation(); loginView = 'choose'; login = null; render(); return }
+    const choose = find('choose')
+    if (choose) { e.stopPropagation(); void startLogin(choose.dataset.choose); return }
+    const lback = find('lback')
+    if (lback) { e.stopPropagation(); if (loginView === 'choose') closeLogin(); else backToChoose(); return }
+    const lopen = find('lopen')
+    if (lopen) { e.stopPropagation(); void reopenLogin(); return }
+    const lcopy = find('lcopy')
+    if (lcopy) { e.stopPropagation(); void copyLogin(); return }
+    const lcancel = find('lcancel')
+    if (lcancel) { e.stopPropagation(); closeLogin(); return }
+    const toggle = find('toggle')
     if (toggle) {
       e.stopPropagation()
       void toggleDaily(toggle.dataset.toggle)
       return
     }
-    const run = path.find((n) => n && n.dataset && n.dataset.run)
+    const run = find('run')
     if (run) {
       e.stopPropagation()
       void runDaily()
       return
     }
-    const btn = path.find((n) => n && n.dataset && n.dataset.account)
+    const btn = find('account')
     if (!btn) return
     e.stopPropagation()
     void switchTo(btn.dataset.region, btn.dataset.account)

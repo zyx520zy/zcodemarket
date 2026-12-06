@@ -55,7 +55,7 @@
 | Auto Resume（自动恢复） | 因系统繁忙/限流/5xx 中断时自动恢复任务，永久性错误不盲目重试 | 0.1.0 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents（研究型子代理） | 仓库地图、审计、CI 分诊、代码评审、论断核查、金融研究简报等子代理 | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper（产品需求交付包） | 从一句话产品想法到可开工的交付包：产品 Brief、竞品调研、用户声音、需求分层、技术框架 | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
-| WorkBuddy Connect（额度连接） | 把 ZCode 连到你自己的 CodeBuddy / WorkBuddy 额度：登录、账号切换、账号池、每日自动任务、模型目录、聊天栏挂件 | 0.4.3 | 内置 |
+| WorkBuddy Connect（额度连接） | 把 ZCode 连到你自己的 CodeBuddy / WorkBuddy 额度：登录、账号切换、账号池、每日自动任务、模型目录、聊天栏挂件（含扫码添加账号） | 0.4.4 | 内置 |
 
 ### 实用工具
 

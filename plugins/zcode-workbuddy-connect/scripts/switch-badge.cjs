@@ -18,9 +18,9 @@ const S = require('../lib/store.cjs')
 const HERE = __dirname
 const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
-const RENDERER_VERSION = 5
-/** 守护进程协议版本：与旧版（0.3.3 及以前）不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.4.3'
+const RENDERER_VERSION = 6
+/** 守护进程协议版本：与旧版不同，ensure 会替换旧进程。 */
+const DAEMON_VERSION = '0.4.4'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
@@ -249,6 +249,29 @@ async function daemonHealth (port) {
   } catch { return null }
 }
 
+/**
+ * 用系统默认浏览器打开授权链接（扫码登录页）。链接来自上游 oauth 服务、state 已编码，
+ * 不含用户可控片段；这里不做 shell 拼接，避免注入。打不开也不影响流程——UI 里仍有
+ * 可点击链接和“复制/重新打开”兜底。
+ */
+function openExternal (url) {
+  return new Promise((resolve) => {
+    let child
+    try {
+      if (process.platform === 'win32') {
+        child = spawn('cmd', ['/c', 'start', '', String(url)], { stdio: 'ignore', windowsHide: true })
+      } else if (process.platform === 'darwin') {
+        child = spawn('open', [String(url)], { stdio: 'ignore' })
+      } else {
+        child = spawn('xdg-open', [String(url)], { stdio: 'ignore' })
+      }
+    } catch (err) { resolve({ ok: false, error: String((err && err.message) || err) }); return }
+    child.once('error', (err) => resolve({ ok: false, error: String((err && err.message) || err) }))
+    // start / open / xdg-open 都是 fire-and-forget：进程一拉起就算成功，退出码不代表浏览器状态。
+    child.once('spawn', () => resolve({ ok: true }))
+  })
+}
+
 function spawnDaemon ({ httpPort, cdpPort, intervalMs }) {
   const child = spawn(process.execPath, [SELF, 'daemon', '--port', String(httpPort), '--cdp-port', String(cdpPort), '--interval', String(intervalMs)], {
     detached: true, stdio: 'ignore', windowsHide: true,
@@ -334,6 +357,8 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
   let lastDailyAt = 0
   let creditsBusy = false
   let lastCreditsError = ''
+  /** loginId -> verificationUri，只存在于本进程内存；用于「重新打开」而不让渲染层传任意 URL。 */
+  const loginLinks = new Map()
 
   const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -386,6 +411,59 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
       void loop(true)
       void maybeRefreshCredits() // 只在超过刷新间隔时重新取，避免频繁打账单接口
       return reply(202, { ok: true, refreshing: true })
+    }
+    if (url.pathname === '/login/start' && req.method === 'POST') {
+      const region = payload.region === 'global' ? 'global' : 'cn'
+      try {
+        // dispatch 走与 MCP / 面板完全相同的 oauthStart；link 在本进程内存登记会话。
+        const started = await dispatch('login_start', { region })
+        if (started.error) throw new Error(started.error)
+        loginLinks.set(started.loginId, started.verificationUri)
+        const opened = await openExternal(started.verificationUri)
+        return reply(200, {
+          ok: true, region: started.region, loginId: started.loginId,
+          verificationUri: started.verificationUri, expiresIn: started.expiresIn,
+          opened: opened.ok,
+        })
+      } catch (err) {
+        return reply(400, { ok: false, error: String((err && err.message) || err).slice(0, 200) })
+      }
+    }
+    if (url.pathname === '/login/poll' && req.method === 'POST') {
+      const region = payload.region === 'global' ? 'global' : 'cn'
+      const loginId = String(payload.loginId || '')
+      if (!loginId) return reply(400, { ok: false, error: 'loginId required' })
+      try {
+        const result = await dispatch('login_poll', { region, loginId })
+        if (result.done) loginLinks.delete(loginId) // 成功/失败/过期：会话结束，链接不再可重开
+        if (result.done && result.added) {
+          // 新账号入池：立刻刷新账号列表与积分，徽标马上显示新账号。
+          forceNext = true
+          void loop(true)
+          void refreshCredits(true)
+        }
+        return reply(200, { ok: true, ...result })
+      } catch (err) {
+        return reply(400, { ok: false, error: String((err && err.message) || err).slice(0, 200) })
+      }
+    }
+    if (url.pathname === '/login/cancel' && req.method === 'POST') {
+      const loginId = String(payload.loginId || '')
+      if (!loginId) return reply(400, { ok: false, error: 'loginId required' })
+      try {
+        const result = await dispatch('login_cancel', { loginId })
+        loginLinks.delete(loginId)
+        return reply(200, { ok: true, ...result })
+      } catch (err) {
+        return reply(400, { ok: false, error: String((err && err.message) || err).slice(0, 200) })
+      }
+    }
+    if (url.pathname === '/login/reopen' && req.method === 'POST') {
+      const loginId = String(payload.loginId || '')
+      const link = loginLinks.get(loginId)
+      if (!link) return reply(404, { ok: false, error: '登录会话不存在或已结束' })
+      const opened = await openExternal(link)
+      return reply(200, { ok: true, verificationUri: link, opened: opened.ok })
     }
     if (url.pathname === '/toggle' && req.method === 'POST') {
       const key = String(payload.key || '')
@@ -592,7 +670,9 @@ function usage () {
   --interval <毫秒>     刷新检查间隔，默认 ${DEFAULT_INTERVAL_MS}
   --json                status 输出结构化 JSON
 
-环境变量：ZCODE_SWITCH_CDP_PORT 改调试端口；控制中心设置可关闭 showSwitch。`
+环境变量：ZCODE_SWITCH_CDP_PORT 改调试端口；控制中心设置可关闭 showSwitch。
+聊天栏徽标内的「添加账号」扫码登录走守护进程 /login/start、/login/poll、/login/reopen、/login/cancel，
+与 MCP / 控制中心共用同一套 oauth 会话与入池逻辑，令牌不进渲染层。`
 }
 
 async function cmdStatus (args, out) {
