@@ -57,6 +57,42 @@ function clearRuntime(accountId) {
 }
 function resetRuntime() { writeRuntime({ cooldownUntil: {}, exhausted: {} }) }
 
+function isCooling(accountId, rt, now) {
+  if (!accountId) return false
+  rt = rt || readRuntime()
+  now = now || Date.now()
+  const id = String(accountId)
+  const until = Number((rt.cooldownUntil || {})[id]) || 0
+  return Boolean((rt.exhausted || {})[id]) || until > now
+}
+
+/**
+ * Stable sort of candidate credentials so accounts that are cooling down or
+ * exhausted go last. Without this the proxy would happily spend a request
+ * retrying an account we already know is in cooldown before trying a healthy
+ * one. Candidates without an accountId (desktop/env fallback) keep their place.
+ */
+function availableFirst(candidates) {
+  const rt = readRuntime(), now = Date.now()
+  return (candidates || []).slice().sort((a, b) =>
+    (isCooling(a.accountId, rt, now) ? 1 : 0) - (isCooling(b.accountId, rt, now) ? 1 : 0))
+}
+
+/** 把账号设为该区域的当前账号，并清除它的冷却记录（供手动/自动切换共用）。 */
+function setActive(region, accountId) {
+  const id = String(accountId || '')
+  if (!id) throw new Error('accountId required')
+  const state = S.readState()
+  S.writeState({ activeAccounts: { ...(state.activeAccounts || {}), [region]: id } })
+  clearRuntime(id)
+  return id
+}
+
+function nicknameFor(region, accountId) {
+  const a = S.readAccounts(region).find(x => String(x.accountId) === String(accountId))
+  return a ? String(a.nickname || '') : ''
+}
+
 /**
  * Pick the best available pool credential.
  * @param {string} region  cn | global
@@ -110,5 +146,6 @@ function poolSummary(region) {
 module.exports = {
   poolAccounts, runtimePath, readRuntime, writeRuntime,
   markCooldown, markExhausted, clearRuntime, resetRuntime,
+  isCooling, availableFirst, setActive, nicknameFor,
   select, poolSummary,
 }

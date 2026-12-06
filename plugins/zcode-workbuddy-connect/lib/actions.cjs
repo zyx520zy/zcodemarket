@@ -10,6 +10,7 @@ const S = require('./store.cjs')
 const P = require('./pool.cjs')
 const O = require('./oauth.cjs')
 const D = require('./daily.cjs')
+const E = require('./switch-events.cjs')
 
 function keyHash(value) {
   return crypto.createHash('sha256').update(String(value || '')).digest('hex').slice(0, 12)
@@ -106,7 +107,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.4', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.5', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -124,7 +125,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.4',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.5',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -333,9 +334,14 @@ async function dispatch(action, args = {}) {
       if (!id) throw new Error('accountId required')
       const accounts = S.readAccounts(region)
       if (!accounts.some(a => String(a.accountId) === id)) throw new Error(`pool account not found: ${id}`)
-      S.writeState({ activeAccounts: { ...(state.activeAccounts || {}), [region]: id } })
-      P.clearRuntime(id)
-      return ok({ region, activeAccountId: id, switched: true })
+      const fromId = String(state.activeAccounts?.[region] || '')
+      P.setActive(region, id)
+      if (fromId !== id) E.record({
+        region, fromAccountId: fromId, fromNickname: P.nicknameFor(region, fromId),
+        toAccountId: id, toNickname: P.nicknameFor(region, id),
+        reason: '手动切换', trigger: 'manual', status: 'ok',
+      })
+      return ok({ region, activeAccountId: id, switched: true, event: E.read().last })
     }
 
     case 'pool_checkin': {
@@ -470,7 +476,11 @@ async function dispatch(action, args = {}) {
       cn: P.poolSummary('cn'), global: P.poolSummary('global'),
       activeAccountId: state.activeAccounts?.[region] || '',
       runtime: P.readRuntime(), pool: state.pool || {},
+      switchEvent: E.read().last,
     })
+
+    /** 最近的自动挑号/手动切换结果（token-free），聊天栏详情页与控制中心共用。 */
+    case 'switch_events': return ok(E.read())
 
     /** 四个自动任务的开关与今日进度（令牌无关），控制中心与聊天栏徽标共用。 */
     case 'daily_status': return ok(D.statusSnapshot())

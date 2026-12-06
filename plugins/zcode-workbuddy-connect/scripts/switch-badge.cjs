@@ -14,21 +14,29 @@ const http = require('http')
 const { spawn } = require('child_process')
 const { dispatch } = require('../lib/actions.cjs')
 const S = require('../lib/store.cjs')
+const E = require('../lib/switch-events.cjs')
 
 const HERE = __dirname
 const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
-const RENDERER_VERSION = 6
+const RENDERER_VERSION = 7
 /** 守护进程协议版本：与旧版不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.4.4'
+const DAEMON_VERSION = '0.4.5'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
 /** 积分后台刷新间隔：不要太勤，账单网关按账号计时。 */
 const CREDITS_REFRESH_MS = 5 * 60 * 1000
+/** 换号事件文件轮询间隔：只 stat 一个本地文件，足够轻，保证详情页近实时。 */
+const EVENT_POLL_MS = 2000
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback)
+
+/** switch-events.json 的 mtime；文件不存在记 0。 */
+function eventMtime () {
+  try { return fs.statSync(E.eventsPath()).mtimeMs } catch { return 0 }
+}
 
 function parseArgs (argv) {
   const [cmd = 'status', ...rest] = argv
@@ -187,7 +195,9 @@ async function snapshot () {
   } catch { /* 日常任务不可用时徽标仍要显示账号 */ }
   const credits = readCreditsCache()
   const state = S.readState()
+  const switchEvent = E.read().last
   return {
+    switchEvent,
     regions: {
       cn: (data.cn || []).map((a) => ({
         accountId: a.accountId, nickname: a.nickname, active: !!a.active,
@@ -386,6 +396,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
         cdp: !!cdp, injected: !!(cdp && latest), lastOkAt, lastError,
         dailyBusy, lastDailyAt, lastDailyError,
         creditsBusy, creditsAt: readCreditsCache().at, lastCreditsError,
+        switchEvent: (latest && latest.switchEvent) || null,
       })
     }
     if (url.pathname === '/accounts') {
@@ -648,6 +659,20 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
   await loop(true)
   const timer = setInterval(() => { void loop(false) }, intervalMs)
   timer.unref && timer.unref()
+
+  // 自动挑号由免费模型代理进程写入 switch-events.json（tmp + rename 原子替换）。
+  // fs.watch 在文件被替换后会失效（Linux 上监听的是旧 inode），所以改为轻量轮询
+  // mtime：变了就立刻刷新徽标，让详情页在几秒内显示换号结果，不必等下一次 60s 轮询。
+  let lastEventMtime = eventMtime()
+  const eventTimer = setInterval(() => {
+    if (shuttingDown || loopBusy) return
+    const m = eventMtime()
+    if (m !== lastEventMtime) {
+      lastEventMtime = m
+      void loop(true)
+    }
+  }, EVENT_POLL_MS)
+  eventTimer.unref && eventTimer.unref()
 }
 
 // ---------- 终端命令 ----------
@@ -689,7 +714,13 @@ async function cmdStatus (args, out) {
   if (health.lastDailyError) out(`每日任务错误：${health.lastDailyError}`)
   if (data) {
     for (const [region, list] of Object.entries(data.regions || {})) {
-      for (const a of list) out(`  - [${region}] ${a.nickname || a.accountId.slice(0, 8)}${a.active ? '（使用中）' : ''}${a.exhausted ? '（已耗尽）' : ''}`)
+      for (const a of list) out(`  - [${region}] ${a.nickname || a.accountId.slice(0, 8)}${a.active ? '（使用中）' : ''}${a.exhausted ? '（已耗尽）' : a.cooldownRemainingMs > 0 ? `（冷却 ${Math.ceil(a.cooldownRemainingMs / 1000)}s）` : ''}`)
+    }
+    const ev = data.switchEvent
+    if (ev && ev.to && ev.to.accountId) {
+      const who = (x) => (x && (x.nickname || String(x.accountId || '').slice(0, 8))) || '—'
+      const stateText = ev.status === 'ok' ? '已生效' : ev.status === 'failed' ? '未成功' : '切换中'
+      out(`最近换号（${ev.trigger === 'manual' ? '手动' : '自动'}）：${who(ev.from)} → ${who(ev.to)} · ${ev.reason || '—'} · ${stateText} · ${new Date(ev.at).toLocaleString('zh-CN', { hour12: false })}`)
     }
     const daily = data.daily
     if (daily && daily.settings) {

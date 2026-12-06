@@ -8,7 +8,7 @@ const fs = require('fs')
 const path = require('path')
 const { dispatch } = require('../lib/actions.cjs')
 
-const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.4.4' }
+const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.4.5' }
 const PANEL_URI = 'ui://zcode-workbuddy-connect/panel.html'
 const PANEL_MIME = 'text/html;profile=mcp-app'
 const PANEL_FILE = path.join(__dirname, '..', 'ui', 'panel.html')
@@ -84,7 +84,8 @@ const TOOLS = [
     ...regionProps(), accountId: { type: 'string' }, enabled: { type: 'boolean' },
   }, ['region', 'accountId']),
   tool('workbuddy_pool_test', '逐个调用积分接口测试账号池中每个账号是否可用，返回剩余积分并清除其冷却状态。', regionProps()),
-  tool('workbuddy_pool_overview', '查看账号池总览（含冷却/耗尽状态），不输出令牌。', {}),
+  tool('workbuddy_pool_overview', '查看账号池总览（含冷却/耗尽状态与最近的自动挑号结果），不输出令牌。', {}),
+  tool('workbuddy_switch_events', '查看最近的自动挑号/手动切换结果（从哪个账号换到哪个、原因、是否成功），不输出令牌。', {}),
   tool('workbuddy_pool_reset_runtime', '清除账号池的限流/耗尽记录，让所有账号重新可用。', {}),
   tool('workbuddy_pool_activate', '一键切换当前使用的账号（免费模型代理下一次请求即生效）。', {
     ...regionProps(), accountId: { type: 'string', description: '账号池中要启用为当前账号的 accountId' },

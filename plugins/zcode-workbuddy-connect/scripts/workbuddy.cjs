@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict'
-/** CLI: node scripts/workbuddy.cjs <status|doctor|logout|credits|models|checkin|daily|daily_run|daily_toggle|config_get> [region] [--json] */
+/** CLI: node scripts/workbuddy.cjs <status|doctor|logout|credits|models|checkin|daily|daily_run|daily_toggle|switch_events|config_get> [region] [--json] */
 const { dispatch } = require('../lib/actions.cjs')
 
 const raw = process.argv.slice(2)
@@ -20,6 +20,7 @@ const USAGE = `用法: workbuddy.cjs <命令> [参数] [cn|global] [--json]
   daily         四项自动任务的开关与今日进度
   daily_run     立即运行今日任务：[checkin|redeem|activate]，省略则全部
   daily_toggle  切换自动任务：<pool|checkin|redeem|activate> <on|off>
+  switch_events 最近的自动挑号/手动换号结果
   config_get    当前配置
   logout        清除插件私有凭证
   help          显示本帮助
@@ -42,7 +43,7 @@ async function main () {
     console.log(USAGE)
     return
   }
-  const known = ['status', 'doctor', 'logout', 'credits', 'models', 'checkin', 'daily', 'daily_run', 'daily_toggle', 'config_get']
+  const known = ['status', 'doctor', 'logout', 'credits', 'models', 'checkin', 'daily', 'daily_run', 'daily_toggle', 'switch_events', 'config_get']
   if (!known.includes(action)) {
     console.error(USAGE)
     process.exit(2)
@@ -110,6 +111,14 @@ async function main () {
           break
         }
         case 'daily_toggle': console.log(`已${data.value ? '开启' : '关闭'}「${TOGGLE_LABELS[data.key] || data.key}」`); break
+        case 'switch_events': {
+          const ev = data.last
+          if (!ev) { console.log('还没有换号记录。'); break }
+          const who = (x) => (x && (x.nickname || String(x.accountId || '').slice(0, 8))) || '—'
+          const stateText = ev.status === 'ok' ? '已生效' : ev.status === 'failed' ? '未成功' : '切换中'
+          console.log(`最近换号（${ev.trigger === 'manual' ? '手动' : '自动'}）：${who(ev.from)} → ${who(ev.to)} · ${ev.reason || '—'} · ${stateText} · ${new Date(ev.at).toLocaleString('zh-CN', { hour12: false })}`)
+          break
+        }
         case 'config_get': console.log(JSON.stringify(data, null, 2)); break
       }
     }

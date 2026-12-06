@@ -1,7 +1,7 @@
 // 注入到 ZCode 渲染进程的 WorkBuddy 账号切换控件（由 switch-badge.cjs 通过 CDP 注入，本身不直接运行）。
 // 约束：只读展示 + 点击切换/开关，不碰 ZCode 的 React 树；节点挂在自己的 Shadow DOM 里，和阿里云余额悬浮窗互不干扰。
 (() => {
-  const VERSION = 5
+  const VERSION = 7
   const HOST_ID = 'zcb-workbuddy-switch'
   const POS_KEY = 'zcb-workbuddy-switch-pos-v1'
   const API_BASE = 'http://127.0.0.1:__SWITCH_PORT__'
@@ -87,6 +87,27 @@
     .err { margin:0 4px 7px; padding:7px 9px; border-radius:8px; font-size:10.5px; line-height:1.5;
       color:var(--color-destructive-surface-foreground,#ff8585);
       background:var(--color-destructive-surface,color-mix(in srgb,#ff5c5c 16%,transparent)); }
+    /* 自动挑号结果：限流冷却后换到哪个账号 */
+    .swb { margin:0 4px 9px; padding:7px 9px 8px; border-radius:9px; font-size:10.5px; line-height:1.5;
+      border:1px solid color-mix(in srgb,oklch(78% .14 250) 34%,transparent);
+      background:color-mix(in srgb,oklch(78% .14 250) 9%,transparent); }
+    .swb.pending { border-color:color-mix(in srgb,var(--color-warning,#ff8a30) 36%,transparent);
+      background:color-mix(in srgb,var(--color-warning,#ff8a30) 9%,transparent); }
+    .swb.bad { border-color:color-mix(in srgb,var(--color-destructive,#ff5c5c) 36%,transparent);
+      background:color-mix(in srgb,var(--color-destructive,#ff5c5c) 9%,transparent); }
+    .swb .swbt { display:flex; align-items:center; gap:5px; font-weight:600; color:oklch(82% .15 250); }
+    .swb.pending .swbt { color:var(--color-warning,#ff8a30); }
+    .swb.bad .swbt { color:var(--color-destructive,#ff5c5c); }
+    .swb .swbt .ic { font-weight:400; opacity:.85; }
+    .swb .swbt .chip { font-weight:400; font-size:9.5px; padding:0 5px; border-radius:999px;
+      color:inherit; background:color-mix(in srgb,currentColor 12%,transparent); }
+    .swb .swbt .tm { margin-left:auto; font-weight:400; font-size:9.5px; color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
+    .swb .swbp { margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .swb .swbp .ar { opacity:.5; margin:0 4px; }
+    .swb .swbs { color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); font-size:9.5px; }
+    /* 新换号时短暂高亮胶囊，提示用户点开查看 */
+    .wrap.flash .pill { border-color:color-mix(in srgb,oklch(78% .14 250) 65%,transparent);
+      background:color-mix(in srgb,oklch(78% .14 250) 14%,var(--color-popover,rgba(18,18,22,.92))); }
     .sec { display:flex; align-items:baseline; gap:8px; margin:10px 4px 4px; padding-top:8px;
       border-top:1px solid var(--color-border,#ffffff1a); }
     .sec .t { font-size:10px; letter-spacing:.4px; text-transform:uppercase;
@@ -196,6 +217,8 @@
   let dragPos = readPos()
   let drag = null
   let suppressClick = false
+  let lastSwitchId = ''
+  let flashTimer = null
 
   const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const shortId = (id) => String(id || '').slice(0, 8)
@@ -316,6 +339,39 @@
     return text
   }
 
+  function timeAgo (at) {
+    if (!at) return ''
+    const s = Math.max(0, Math.floor((Date.now() - Number(at)) / 1000))
+    if (s < 10) return '刚刚'
+    if (s < 60) return `${s} 秒前`
+    if (s < 3600) return `${Math.floor(s / 60)} 分钟前`
+    if (s < 86400) return `${Math.floor(s / 3600)} 小时前`
+    return new Date(Number(at)).toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  }
+
+  /** 最近的自动挑号 / 手动切换结果。from 为空时显示「已切换到 B」。 */
+  function switchBlock (data) {
+    const ev = data && data.switchEvent
+    if (!ev || !ev.to || (!ev.to.accountId && !ev.to.nickname)) return ''
+    const nameOf = (x, fallback) => (x && (x.nickname || String(x.accountId || '').slice(0, 8))) || fallback || ''
+    const from = nameOf(ev.from, '')
+    const to = nameOf(ev.to, '未知账号')
+    const auto = ev.trigger !== 'manual'
+    const statusText = ev.status === 'failed' ? '未成功' : ev.status === 'pending' ? '切换中…' : '已生效'
+    const cls = ev.status === 'failed' ? 'bad' : ev.status === 'pending' ? 'pending' : ''
+    const servedBy = ev.servedBy && String(ev.servedBy) !== String(ev.to.accountId)
+      ? ` · 实际由 ${nameOf({ accountId: ev.servedBy, nickname: ev.servedByNickname }, '') || String(ev.servedBy).slice(0, 8)} 服务`
+      : ''
+    const path = from
+      ? `${escapeHtml(from)}<span class="ar">→</span><b>${escapeHtml(to)}</b>`
+      : `已切换到 <b>${escapeHtml(to)}</b>`
+    return `<div class="swb ${cls}">
+      <div class="swbt"><span class="ic">⇄</span>${auto ? '自动换号' : '手动切换'}${ev.reason ? `<span class="chip">${escapeHtml(ev.reason)}</span>` : ''}<span class="tm">${escapeHtml(timeAgo(ev.at))}</span></div>
+      <div class="swbp">${path}</div>
+      <div class="swbs">${escapeHtml(statusText + servedBy)}</div>
+    </div>`
+  }
+
   function dailyBlock (data) {
     const daily = data && data.daily
     const settings = daily && daily.settings
@@ -411,6 +467,7 @@
       // 扫码登录视图接管列表区（保留标题栏），账号列表与日常任务暂时让位。
       body = loginBlock(d)
     } else {
+      body += switchBlock(d)
       for (const [region, label] of [['cn', '国内版'], ['global', '国际版']]) {
         const list = (d.regions && d.regions[region]) || []
         if (!list.length) continue
@@ -441,8 +498,19 @@
   }
 
   function update (data) {
+    // 检测到新的换号事件时短暂高亮胶囊，提示用户点开详情页查看结果。
+    const ev = data && data.switchEvent
+    const id = ev && ev.id ? String(ev.id) : ''
+    const isNew = Boolean(id && lastSwitchId && id !== lastSwitchId)
+    if (id) lastSwitchId = id
     state = { status: 'ok', data, error: '', pending: '', pendingRun: false }
     render()
+    if (isNew) flashPill()
+  }
+  function flashPill () {
+    wrap.classList.add('flash')
+    clearTimeout(flashTimer)
+    flashTimer = setTimeout(() => wrap.classList.remove('flash'), 6000)
   }
   function fail (message) {
     state = { status: 'error', data: state.data, error: String(message || '切换控件连接失败'), pending: '', pendingRun: false }

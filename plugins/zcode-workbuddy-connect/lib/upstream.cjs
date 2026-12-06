@@ -497,7 +497,7 @@ async function sendAcpSession(credential, region, { cnBase = '', model, prompt =
   }
   await rpc('initialize', {
     protocolVersion: 1,
-    clientInfo: { name: 'zcode-workbuddy-connect', version: '0.4.4' },
+    clientInfo: { name: 'zcode-workbuddy-connect', version: '0.4.5' },
     clientCapabilities: {
       fs: { readTextFile: false, writeTextFile: false },
       _meta: { 'codebuddy.ai': { question: false, terminalOutput: false } },

@@ -23,6 +23,7 @@ const S = require('../lib/store.cjs')
 const U = require('../lib/upstream.cjs')
 const P = require('../lib/pool.cjs')
 const F = require('../lib/failures.cjs')
+const E = require('../lib/switch-events.cjs')
 
 /* ------------------------------- config ------------------------------- */
 const argv = process.argv.slice(2)
@@ -100,6 +101,16 @@ function prepareMessages(messages) {
 }
 
 function errorKind(status, code, msg, parsed) { return F.errorKind(status, code, msg, parsed) }
+
+/** 冷却原因的中文短标签，用于聊天栏详情页的换号结果。 */
+function reasonLabel(kind) {
+  return ({
+    quota_exceeded: '限流冷却',
+    hard_credit: '额度耗尽',
+    session_dead: '登录失效',
+    account_restricted: '账号受限',
+  })[String(kind || '')] || '不可用'
+}
 
 function sendError(res, status, type, code, message, extra = {}) {
   if (res.headersSent) { try { res.end() } catch {} ; return }
@@ -197,17 +208,65 @@ function candidatesFor(region, model) {
     pushPool('cn'); pushBase('cn')
   }
   const seen = new Set()
-  return out.filter(c => { const t = c.credential.accessToken; if (seen.has(t)) return false; seen.add(t); return true })
+  const unique = out.filter(c => { const t = c.credential.accessToken; if (seen.has(t)) return false; seen.add(t); return true })
+  // 正在冷却/已耗尽的账号排到最后：下次请求直接用健康账号，不再先用冷却账号
+  // 撞一次 429 才换号。
+  return P.availableFirst(unique)
 }
 
 // 自动挑号只对「换一个账号就可能成功」的失败生效；模型繁忙、平台排队、
 // 渠道校验、请求不合法四类不换号（见 lib/failures.cjs 的判定表）。
+
+/** 失败账号之后、同一区域内第一个未冷却/未耗尽的池账号；没有则返回 null。 */
+function nextHealthyAfter(candidates, failed, region) {
+  const list = (candidates || []).filter(c => c.accountId && c.effectiveRegion === region)
+  const from = list.findIndex(c => c.accountId === failed.accountId)
+  for (let i = Math.max(0, from + 1); i < list.length; i++) {
+    if (list[i].accountId !== failed.accountId && !P.isCooling(list[i].accountId)) return list[i]
+  }
+  return null
+}
+
+/**
+ * 账号池开启时，若该区域的当前账号已经在冷却/耗尽，先把它切到第一个健康账号。
+ * 覆盖两类情况：上次失败时池里没有健康账号（之后恢复了），以及旧版代理留下的
+ * 冷却记录。返回是否发生了切换。
+ */
+function promoteCoolingActive(region) {
+  try {
+    const state = S.readState()
+    if (state.pool?.enabled !== true) return false
+    const active = String(state.activeAccounts?.[region] || '')
+    if (!active || !P.isCooling(active)) return false
+    const next = P.poolAccounts(region).find(a =>
+      a.accessToken && String(a.accountId) !== active && !P.isCooling(a.accountId))
+    if (!next) return false
+    const rt = P.readRuntime()
+    const wasExhausted = Boolean((rt.exhausted || {})[active])
+    P.setActive(region, String(next.accountId))
+    E.record({
+      region,
+      fromAccountId: active, fromNickname: P.nicknameFor(region, active),
+      toAccountId: String(next.accountId), toNickname: P.nicknameFor(region, next.accountId),
+      reason: wasExhausted ? '账号不可用' : '限流冷却',
+      reasonCode: wasExhausted ? 'exhausted' : 'quota_exceeded',
+      trigger: 'auto', status: 'ok',
+    })
+    return true
+  } catch { return false }
+}
 
 async function handleChat(req, res) {
   let body
   try { body = JSON.parse(await readBody(req)) } catch (e) { return sendError(res, 400, 'client', 'invalid_request', 'invalid JSON body') }
   let { region, model } = regionForModel(body.model)
   const streamRequested = body.stream !== false // default to streaming
+
+  const poolEnabled = S.readState().pool?.enabled === true
+  if (poolEnabled) {
+    // 国际区请求会回退到国内池，所以两个区域的当前账号都要保证不是冷却中的那个。
+    for (const r of region === 'global' ? ['global', 'cn'] : [region]) promoteCoolingActive(r)
+  }
 
   const candidates = candidatesFor(region, model)
   if (!candidates.length) {
@@ -231,6 +290,12 @@ async function handleChat(req, res) {
   }
 
   let lastErr = { http: 502, type: 'server', code: 'server', message: 'no credential succeeded' }
+  let failoverEvent = null // 本请求内因冷却/耗尽而发生的换号事件（结果需回填）
+  const settle = (status, extra) => {
+    if (!failoverEvent) return
+    try { E.resolve(failoverEvent.id, status, extra) } catch { /* 记录失败不影响请求 */ }
+    failoverEvent = null
+  }
   for (const cand of candidates) {
     const effRegion = cand.effectiveRegion
     const base = strip(U.baseOf(effRegion, S.readState().cnBase || '', cand.credential?.domain || '').api)
@@ -261,14 +326,39 @@ async function handleChat(req, res) {
       if (cand.accountId && F.isSwitchable(k.type)) {
         const secs = F.cooldownFor(k.type, parsed)
         if (secs === 0) P.markExhausted(cand.accountId); else P.markCooldown(cand.accountId, secs)
+        // 上一次换号的目标账号也倒了：先把那条事件标成未成功，再记新的一条。
+        settle('failed', { reason: reasonLabel(k.type) })
+        // 账号池开启时，找到本区域内下一个健康的池账号，真正把当前账号切过去并记一条
+        // 事件，这样「自动挑号」的结果在聊天栏详情页立即可见。
+        const next = poolEnabled ? nextHealthyAfter(candidates, cand, effRegion) : null
+        if (next && next.accountId !== cand.accountId) {
+          P.setActive(effRegion, next.accountId)
+          failoverEvent = E.record({
+            region: effRegion,
+            fromAccountId: cand.accountId,
+            fromNickname: P.nicknameFor(effRegion, cand.accountId),
+            toAccountId: next.accountId,
+            toNickname: P.nicknameFor(effRegion, next.accountId),
+            reason: reasonLabel(k.type),
+            reasonCode: k.code,
+            trigger: 'auto',
+            status: 'pending',
+          })
+        }
         if (process.env.PROXY_DEBUG) console.error(`[bridge] account ${cand.accountId} ${k.type}; trying next (${candidates.length} candidates)`)
         continue
       }
+      // 不换号的失败（模型繁忙/排队/请求不合法等）：请求到此为止。
+      settle('failed', { reason: String(msg || k.type).slice(0, 120) })
       return sendError(res, k.http, k.type, k.code, msg)
     }
 
     // Success — clear any previous cooldown for a pool account.
     if (cand.accountId) P.clearRuntime(cand.accountId)
+    settle('ok', {
+      servedBy: String(cand.accountId || cand.source || ''),
+      servedByNickname: cand.accountId ? P.nicknameFor(effRegion, cand.accountId) : '',
+    })
     if (process.env.PROXY_DEBUG) console.error(`[bridge] served by ${cand.source} (${effRegion})`)
 
     // Non-streaming client: collect the upstream SSE and return one completion.
@@ -283,6 +373,7 @@ async function handleChat(req, res) {
     res.flushHeaders?.()
     return await relaySSE(upstream.body, res, model, upstreamBody.messages)
   }
+  settle('failed', { reason: `${lastErr.message || '所有账号均不可用'}`.slice(0, 120) })
   return sendError(res, lastErr.http, lastErr.type, lastErr.code, lastErr.message)
 }
 
@@ -414,6 +505,7 @@ const server = http.createServer(async (req, res) => {
       region: DEFAULT_REGION, apiKeyHash: API_KEY_HASH,
       modelCount: (proxyConfig.freeModels || []).length,
       pool: { cn: P.poolSummary('cn'), global: P.poolSummary('global') },
+      switchEvent: E.read().last,
     }))
   }
   if (!authorized(req)) return sendError(res, 401, 'session_dead', 'invalid_api_key', 'invalid API key')

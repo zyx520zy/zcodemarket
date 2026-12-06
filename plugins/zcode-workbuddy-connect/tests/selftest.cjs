@@ -11,6 +11,8 @@ const assert = require('assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const http = require('http')
+const { spawn } = require('child_process')
 const S = require('../lib/store.cjs')
 const U = require('../lib/upstream.cjs')
 const R = require('../lib/region.cjs')
@@ -20,6 +22,7 @@ const Q = require('../lib/queue.cjs')
 const F = require('../lib/failures.cjs')
 const D = require('../lib/daily.cjs')
 const A = require('../lib/actions.cjs')
+const E = require('../lib/switch-events.cjs')
 
 let failed = 0
 function check(name, fn) {
@@ -520,6 +523,265 @@ const oauthFetch = async (url, opts) => {
       assert.deepStrictEqual(out.accounts.global, {})
     } finally {
       global.fetch = realFetch
+      if (prevDir === undefined) delete process.env.ZCODE_PLUGIN_DATA
+      else process.env.ZCODE_PLUGIN_DATA = prevDir
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  await asyncCheck('switch-events: availability ordering, setActive and token-free event records', async () => {
+    const prevDir = process.env.ZCODE_PLUGIN_DATA
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-switch-events-'))
+    process.env.ZCODE_PLUGIN_DATA = tmp
+    try {
+      S.saveAccounts('cn', [
+        { accountId: 'a1', accessToken: 'secret-1', nickname: '甲', domain: 'www.workbuddy.cn', enabled: true },
+        { accountId: 'a2', accessToken: 'secret-2', nickname: '乙', domain: 'www.workbuddy.cn', enabled: true },
+      ])
+      // 冷却/耗尽账号排到候选队列末尾，健康账号先被尝试。
+      P.markCooldown('a1', 60)
+      assert.deepStrictEqual(P.availableFirst([{ accountId: 'a1' }, { accountId: 'a2' }]).map(c => c.accountId), ['a2', 'a1'])
+      assert.deepStrictEqual(P.availableFirst([{ accountId: 'a2' }, { accountId: 'a1' }]).map(c => c.accountId), ['a2', 'a1'])
+      // setActive 写当前账号并清掉目标账号的冷却记录。
+      P.markCooldown('a2', 60)
+      P.setActive('cn', 'a2')
+      assert.strictEqual(String(S.readState().activeAccounts.cn), 'a2')
+      assert.strictEqual(P.isCooling('a2'), false)
+      assert.strictEqual(P.isCooling('a1'), true)
+      // 事件按 id 回填状态；文件里绝不能出现令牌。
+      const ev = E.record({
+        region: 'cn', fromAccountId: 'a1', fromNickname: '甲',
+        toAccountId: 'a2', toNickname: '乙',
+        reason: '限流冷却', reasonCode: 'quota_exceeded', trigger: 'auto', status: 'pending',
+      })
+      assert.strictEqual(E.read().last.id, ev.id)
+      E.resolve(ev.id, 'ok', { servedBy: 'a2', servedByNickname: '乙' })
+      const last = E.read().last
+      assert.strictEqual(last.status, 'ok')
+      assert.strictEqual(last.servedBy, 'a2')
+      assert.strictEqual(E.read().recent[0].status, 'ok')
+      const raw = fs.readFileSync(E.eventsPath(), 'utf8')
+      assert.ok(!/secret-1|secret-2|accessToken/.test(raw), 'switch-events must stay token-free')
+    } finally {
+      if (prevDir === undefined) delete process.env.ZCODE_PLUGIN_DATA
+      else process.env.ZCODE_PLUGIN_DATA = prevDir
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  await asyncCheck('pool_activate: manual switch clears cooldown, records an event and shows in overview', async () => {
+    const prevDir = process.env.ZCODE_PLUGIN_DATA
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-manual-switch-'))
+    process.env.ZCODE_PLUGIN_DATA = tmp
+    try {
+      S.saveAccounts('cn', [
+        { accountId: 'a1', accessToken: 't1', nickname: '甲', domain: 'www.workbuddy.cn', enabled: true },
+        { accountId: 'a2', accessToken: 't2', nickname: '乙', domain: 'www.workbuddy.cn', enabled: true },
+      ])
+      S.writeState({ activeAccounts: { cn: 'a1', global: '' }, pool: { enabled: true, memberAccountIds: ['a1', 'a2'] } })
+      P.markCooldown('a2', 120)
+      const out = await A.dispatch('pool_activate', { region: 'cn', accountId: 'a2' })
+      assert.strictEqual(out.activeAccountId, 'a2')
+      assert.strictEqual(out.event.trigger, 'manual')
+      assert.strictEqual(out.event.status, 'ok')
+      assert.strictEqual(out.event.from.accountId, 'a1')
+      assert.strictEqual(out.event.to.accountId, 'a2')
+      assert.strictEqual(P.isCooling('a2'), false)
+      const ov = await A.dispatch('pool_overview', {})
+      assert.strictEqual(ov.switchEvent.to.accountId, 'a2')
+      const se = await A.dispatch('switch_events', {})
+      assert.strictEqual(se.last.to.accountId, 'a2')
+      assert.strictEqual(se.last.trigger, 'manual')
+    } finally {
+      if (prevDir === undefined) delete process.env.ZCODE_PLUGIN_DATA
+      else process.env.ZCODE_PLUGIN_DATA = prevDir
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  // 端到端：真实拉起代理 + 本地假上游，验证限流冷却后的自动换号、事件回填与后续请求跳过冷却账号。
+  function httpRequest (port, method, pathName, payload, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+      const body = payload === undefined ? '' : JSON.stringify(payload)
+      const req = http.request({
+        host: '127.0.0.1', port, path: pathName, method, timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+          Authorization: 'Bearer test-key',
+        },
+      }, (res) => {
+        let text = ''
+        res.setEncoding('utf8')
+        res.on('data', (c) => { text += c })
+        res.on('end', () => {
+          let jsonValue = null
+          try { jsonValue = JSON.parse(text) } catch {}
+          resolve({ status: res.statusCode, json: jsonValue, text })
+        })
+      })
+      req.on('timeout', () => req.destroy(new Error('request timeout')))
+      req.on('error', reject)
+      req.end(body)
+    })
+  }
+  function freePort () {
+    return new Promise((resolve, reject) => {
+      const srv = http.createServer()
+      srv.once('error', reject)
+      srv.listen(0, '127.0.0.1', () => {
+        const port = srv.address().port
+        srv.close(() => resolve(port))
+      })
+    })
+  }
+
+  await asyncCheck('proxy: cooldown failover switches the active account, records the result and skips the cooled account', async () => {
+    const prevDir = process.env.ZCODE_PLUGIN_DATA
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-failover-'))
+    const isolated = path.join(tmp, 'appdata')
+    fs.mkdirSync(isolated, { recursive: true })
+    process.env.ZCODE_PLUGIN_DATA = tmp
+    let child = null
+    let upstream = null
+    try {
+      // 假上游：A 限流 / B 正常；按 phase 切换行为。
+      let mode = 'ratelimit'
+      const hits = { A: 0, B: 0, other: 0 }
+      const SSE = 'data: {"id":"c1","model":"wb-lite","choices":[{"index":0,"delta":{"content":"pong"}}]}\n\n'
+        + 'data: {"id":"c1","model":"wb-lite","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}\n\n'
+        + 'data: [DONE]\n\n'
+      upstream = http.createServer((req, res) => {
+        let raw = ''
+        req.on('data', (c) => { raw += c })
+        req.on('end', () => {
+          const auth = String(req.headers.authorization || '')
+          const send = (status, obj) => {
+            res.writeHead(status, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify(obj))
+          }
+          if (auth.includes('token-A')) {
+            hits.A++
+            if (mode === 'ratelimit') return send(429, { code: 6004, msg: 'rate limit, try later' })
+            if (mode === 'dead') return send(401, { code: 0, msg: 'token expired' })
+            res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+            return res.end(SSE)
+          }
+          if (auth.includes('token-B')) {
+            hits.B++
+            if (mode === 'busy') return send(429, { code: 14003, msg: 'model busy' })
+            if (mode === 'dead') return send(401, { code: 0, msg: 'token expired' })
+            res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+            return res.end(SSE)
+          }
+          hits.other++
+          send(401, { code: 0, msg: 'unauthorized' })
+        })
+      })
+      await new Promise((resolve, reject) => {
+        upstream.once('error', reject)
+        upstream.listen(0, '127.0.0.1', resolve)
+      })
+      const upstreamPort = upstream.address().port
+
+      S.saveAccounts('cn', [
+        { accountId: 'a1', accessToken: 'token-A', uid: 'u1', nickname: '甲', domain: 'www.workbuddy.cn', enabled: true },
+        { accountId: 'a2', accessToken: 'token-B', uid: 'u2', nickname: '乙', domain: 'www.workbuddy.cn', enabled: true },
+      ])
+      S.writeState({
+        cnBase: `http://127.0.0.1:${upstreamPort}`,
+        pool: { enabled: true, memberAccountIds: ['a1', 'a2'], orderAccountIds: ['a1', 'a2'] },
+        activeAccounts: { cn: 'a1', global: '' },
+      })
+
+      const port = await freePort()
+      const env = {
+        ...process.env,
+        ZCODE_PLUGIN_DATA: tmp,
+        PROXY_PORT: String(port),
+        PROXY_API_KEY: 'test-key',
+        LOCALAPPDATA: isolated,
+        APPDATA: isolated,
+        WORKBUDDY_AUTH_FILE: path.join(isolated, 'none.json'),
+      }
+      for (const k of ['WORKBUDDY_CN_ACCESS_TOKEN', 'WORKBUDDY_GLOBAL_ACCESS_TOKEN', 'PROXY_REGION']) delete env[k]
+      child = spawn(process.execPath, [path.join(__dirname, '..', 'scripts', 'proxy.cjs')], {
+        env, stdio: 'ignore', windowsHide: true,
+      })
+
+      let up = false
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 150))
+        try {
+          const h = await httpRequest(port, 'GET', '/healthz', undefined, 800)
+          if (h.status === 200 && h.json && h.json.ok) { up = true; break }
+        } catch {}
+      }
+      assert.ok(up, 'proxy did not start listening')
+
+      const ask = () => httpRequest(port, 'POST', '/v1/chat/completions', {
+        model: 'wb-lite', stream: false, messages: [{ role: 'user', content: 'hi' }],
+      }, 15000)
+
+      // 1) 当前账号 a1 限流 → 自动切到 a2，本次请求成功
+      const r1 = await ask()
+      assert.strictEqual(r1.status, 200)
+      assert.match(String(r1.json.choices[0].message.content), /pong/)
+      assert.strictEqual(hits.A, 1)
+      assert.strictEqual(hits.B, 1)
+      let ev = E.read().last
+      assert.strictEqual(ev.trigger, 'auto')
+      assert.strictEqual(ev.status, 'ok')
+      assert.strictEqual(ev.from.accountId, 'a1')
+      assert.strictEqual(ev.to.accountId, 'a2')
+      assert.strictEqual(ev.reason, '限流冷却')
+      assert.strictEqual(String(S.readState().activeAccounts.cn), 'a2')
+      assert.strictEqual(P.isCooling('a1'), true)
+
+      // 2) 下一次请求直接走 a2，不再先撞一次冷却账号
+      const r2 = await ask()
+      assert.strictEqual(r2.status, 200)
+      assert.strictEqual(hits.A, 1, 'cooling account must not be retried')
+      assert.strictEqual(hits.B, 2)
+
+      // 3) 不可换号的失败（模型繁忙）不换号、不记事件
+      mode = 'busy'
+      const evId = E.read().last.id
+      const r3 = await ask()
+      assert.strictEqual(r3.status, 429)
+      assert.strictEqual(r3.json.error.type, 'model_busy')
+      assert.strictEqual(E.read().last.id, evId, 'model_busy must not record a failover')
+      assert.strictEqual(String(S.readState().activeAccounts.cn), 'a2')
+
+      // 4) 换号目标也失败 → 事件标记为未成功
+      mode = 'dead'
+      P.resetRuntime()
+      S.writeState({ activeAccounts: { cn: 'a1', global: '' } })
+      const r4 = await ask()
+      assert.strictEqual(r4.status, 401)
+      ev = E.read().last
+      assert.strictEqual(ev.status, 'failed')
+      assert.strictEqual(ev.from.accountId, 'a1')
+      assert.strictEqual(ev.to.accountId, 'a2')
+      assert.strictEqual(ev.reason, '登录失效')
+      assert.strictEqual(P.isCooling('a1'), true)
+      assert.strictEqual(P.isCooling('a2'), true)
+
+      // 5) 当前账号已冷却（旧状态）→ 请求前先提升健康账号
+      mode = 'ok'
+      P.resetRuntime()
+      P.markCooldown('a2', 300)
+      S.writeState({ activeAccounts: { cn: 'a2', global: '' } })
+      const r5 = await ask()
+      assert.strictEqual(r5.status, 200)
+      ev = E.read().last
+      assert.strictEqual(ev.status, 'ok')
+      assert.strictEqual(ev.from.accountId, 'a2')
+      assert.strictEqual(ev.to.accountId, 'a1')
+      assert.strictEqual(String(S.readState().activeAccounts.cn), 'a1')
+    } finally {
+      try { child && child.kill() } catch {}
+      if (upstream) await new Promise((r) => upstream.close(r))
       if (prevDir === undefined) delete process.env.ZCODE_PLUGIN_DATA
       else process.env.ZCODE_PLUGIN_DATA = prevDir
       fs.rmSync(tmp, { recursive: true, force: true })
