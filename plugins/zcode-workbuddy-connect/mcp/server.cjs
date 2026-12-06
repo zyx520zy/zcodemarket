@@ -8,7 +8,7 @@ const fs = require('fs')
 const path = require('path')
 const { dispatch } = require('../lib/actions.cjs')
 
-const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.4.1' }
+const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.4.3' }
 const PANEL_URI = 'ui://zcode-workbuddy-connect/panel.html'
 const PANEL_MIME = 'text/html;profile=mcp-app'
 const PANEL_FILE = path.join(__dirname, '..', 'ui', 'panel.html')

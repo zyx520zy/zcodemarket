@@ -1,7 +1,7 @@
 // 注入到 ZCode 渲染进程的 WorkBuddy 账号切换控件（由 switch-badge.cjs 通过 CDP 注入，本身不直接运行）。
 // 约束：只读展示 + 点击切换/开关，不碰 ZCode 的 React 树；节点挂在自己的 Shadow DOM 里，和阿里云余额悬浮窗互不干扰。
 (() => {
-  const VERSION = 3
+  const VERSION = 5
   const HOST_ID = 'zcb-workbuddy-switch'
   const POS_KEY = 'zcb-workbuddy-switch-pos-v1'
   const API_BASE = 'http://127.0.0.1:__SWITCH_PORT__'
@@ -57,7 +57,7 @@
       padding:11px 9px 9px; opacity:0; transform:translateY(5px) scale(.985); transform-origin:bottom right;
       transition:opacity .14s ease, transform .14s ease; }
     .pop::after { content:""; position:absolute; left:0; right:0; bottom:-8px; height:8px; }
-    .wrap:hover .pop, .wrap.pinned .pop { opacity:1; transform:none; pointer-events:auto; }
+    .wrap.pinned .pop { opacity:1; transform:none; pointer-events:auto; }
     .wrap.dragging .pop { opacity:0 !important; pointer-events:none !important; }
     .head { display:flex; align-items:baseline; gap:8px; margin:0 4px 9px; }
     .title { font-size:12px; font-weight:600; letter-spacing:.2px; }
@@ -394,7 +394,7 @@
         }).join('')
       }
       if (!count) body = '<div class="empty">还没有账号，打开控制中心扫码登录</div>'
-      body += `<div class="note">点击账号即切换，下一次模型请求生效；拖动可移动，双击复位。</div>`
+      body += `<div class="note">点击账号即切换，下一次模型请求生效；拖动胶囊可移动，双击复位。</div>`
       body += dailyBlock(d)
     }
     pop.innerHTML = head + body

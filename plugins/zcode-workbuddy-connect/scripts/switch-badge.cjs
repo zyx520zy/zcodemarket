@@ -18,9 +18,9 @@ const S = require('../lib/store.cjs')
 const HERE = __dirname
 const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
-const RENDERER_VERSION = 3
+const RENDERER_VERSION = 5
 /** 守护进程协议版本：与旧版（0.3.3 及以前）不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.4.1'
+const DAEMON_VERSION = '0.4.3'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
