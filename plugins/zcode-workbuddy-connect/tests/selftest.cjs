@@ -569,6 +569,17 @@ const oauthFetch = async (url, opts) => {
     }
   })
 
+  check('badge: the Windows login link is opened without cmd so &state survives', () => {
+    const B = require('../scripts/switch-badge.cjs')
+    const url = 'https://www.codebuddy.cn/login?platform=workbuddy&state=abc123'
+    const win = B.openCommand('win32', url)
+    assert.strictEqual(win.cmd, 'rundll32.exe')
+    assert.deepStrictEqual(win.args, ['url.dll,FileProtocolHandler', url])
+    assert.strictEqual(win.args[1], url, 'the URL must stay one argv element (no cmd & split)')
+    assert.deepStrictEqual(B.openCommand('darwin', url), { cmd: 'open', args: [url] })
+    assert.deepStrictEqual(B.openCommand('linux', url), { cmd: 'xdg-open', args: [url] })
+  })
+
   await asyncCheck('pool_activate: manual switch clears cooldown, records an event and shows in overview', async () => {
     const prevDir = process.env.ZCODE_PLUGIN_DATA
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-manual-switch-'))

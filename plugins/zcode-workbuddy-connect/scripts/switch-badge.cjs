@@ -21,7 +21,7 @@ const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
 const RENDERER_VERSION = 7
 /** 守护进程协议版本：与旧版不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.4.5'
+const DAEMON_VERSION = '0.4.6'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
@@ -260,26 +260,45 @@ async function daemonHealth (port) {
 }
 
 /**
- * 用系统默认浏览器打开授权链接（扫码登录页）。链接来自上游 oauth 服务、state 已编码，
- * 不含用户可控片段；这里不做 shell 拼接，避免注入。打不开也不影响流程——UI 里仍有
- * 可点击链接和“复制/重新打开”兜底。
+ * 在系统默认浏览器里打开授权链接（扫码登录页）的命令。
+ *
+ * Windows 上不能用 `cmd /c start "" <url>`：Node 只给含空格的参数加引号，
+ * 而授权链接形如 `https://www.codebuddy.cn/login?platform=workbuddy&state=...`，
+ * cmd 会把 `&` 当成命令分隔符，浏览器只收到 `?platform=workbuddy`，官方页因此报
+ * 「登录链接不完整」。rundll32 的 FileProtocolHandler 直接接收 URL 作为一个独立
+ * 参数，不经过 cmd 解析，`&` 原样保留。
  */
-function openExternal (url) {
+function openCommand (platform, url) {
+  const target = String(url || '')
+  if (platform === 'win32') return { cmd: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', target] }
+  if (platform === 'darwin') return { cmd: 'open', args: [target] }
+  return { cmd: 'xdg-open', args: [target] }
+}
+
+function spawnOpen (command, url) {
   return new Promise((resolve) => {
     let child
-    try {
-      if (process.platform === 'win32') {
-        child = spawn('cmd', ['/c', 'start', '', String(url)], { stdio: 'ignore', windowsHide: true })
-      } else if (process.platform === 'darwin') {
-        child = spawn('open', [String(url)], { stdio: 'ignore' })
-      } else {
-        child = spawn('xdg-open', [String(url)], { stdio: 'ignore' })
-      }
-    } catch (err) { resolve({ ok: false, error: String((err && err.message) || err) }); return }
+    try { child = spawn(command.cmd, command.args, { stdio: 'ignore', windowsHide: true }) } catch (err) {
+      resolve({ ok: false, error: String((err && err.message) || err) }); return
+    }
     child.once('error', (err) => resolve({ ok: false, error: String((err && err.message) || err) }))
-    // start / open / xdg-open 都是 fire-and-forget：进程一拉起就算成功，退出码不代表浏览器状态。
+    // 浏览器是 fire-and-forget：进程一拉起就算成功，退出码不代表浏览器状态。
     child.once('spawn', () => resolve({ ok: true }))
   })
+}
+
+/**
+ * 用系统默认浏览器打开授权链接。链接来自上游 oauth 服务、state 已编码，这里仍只
+ * 接受 http(s)，避免把任意字符串交给 shell/协议处理器。打不开也不影响流程——UI
+ * 里仍有可点击链接和「复制 / 重新打开」兜底。
+ */
+async function openExternal (url) {
+  const target = String(url || '')
+  if (!/^https?:\/\//i.test(target)) return { ok: false, error: '只允许打开 http(s) 登录链接' }
+  const first = await spawnOpen(openCommand(process.platform, target), target)
+  if (first.ok || process.platform !== 'win32') return first
+  // 极少数环境没有 url.dll 处理器：退回 explorer.exe（同样不经过 cmd）。
+  return spawnOpen({ cmd: 'explorer.exe', args: [target] }, target)
 }
 
 function spawnDaemon ({ httpPort, cdpPort, intervalMs }) {
@@ -790,6 +809,9 @@ async function run (argv, { stdout = console.log, stderr = console.error } = {})
     return 1
   }
 }
+
+// 供测试复用（纯命令构造，不会真的打开浏览器）。
+module.exports = { openCommand, openExternal }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
   run(process.argv.slice(2)).then((code) => { if (code) process.exitCode = code })
