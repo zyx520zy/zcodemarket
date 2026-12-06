@@ -1147,25 +1147,29 @@ def _enhance_main_block(ipc_alias: str) -> bytes:
 # ------------------------------------------------- TokenBank 挂件注入块
 
 def _tokenbank_preload_block(electron_alias: str) -> bytes:
-    """暴露 2 个桥方法：
+    """暴露 3 个桥方法：
       tokenbankFetch()   —— 聚合余额/签到状态/持仓（主进程 60s 缓存）；
-      tokenbankCheckin() —— 执行每日签到（POST /checkin）。"""
+      tokenbankCheckin() —— 执行每日签到（POST /checkin）；
+      tokenbankAction(o) —— 托管账号列表/新增/启停 + 打开网页端。"""
     e = electron_alias
     body = (
         f'tokenbankFetch:()=>{e}.ipcRenderer.invoke("zcode:tokenbank-widget"),'
         f'tokenbankCheckin:()=>{e}.ipcRenderer.invoke("zcode:tokenbank-checkin"),'
+        f'tokenbankAction:o=>{e}.ipcRenderer.invoke("zcode:tokenbank-action",o),'
     ).encode()
     return _wrap_block(TOKENBANK_BLOCK, body)
 
 
 def _tokenbank_main_block(ipc_alias: str) -> bytes:
-    """插入 2 个 handler：zcode:tokenbank-widget（聚合查询）与 zcode:tokenbank-checkin（签到）。
+    """插入 3 个 handler：zcode:tokenbank-widget（聚合查询）、zcode:tokenbank-checkin（签到）、
+    zcode:tokenbank-action（托管账号 + 网页端）。
     会话令牌读 zcode-tokenbank 插件的 identity.json（ZCODE_PLUGIN_DATA 优先，
     其次 ~/.zcode/cli/plugins/data/zcode-tokenbank@*/，最后 ~/.zcode/zcode-tokenbank/）。"""
     body = (_TOKENBANK_HANDLER
             .replace("__H__", ipc_alias)
             .replace("__BASE__", json.dumps("https://bank.skillpie.cn")))
     body += "\n" + _TOKENBANK_CHECKIN.replace("__H__", ipc_alias).replace("__BASE__", json.dumps("https://bank.skillpie.cn"))
+    body += "\n" + _TOKENBANK_ACTION.replace("__H__", ipc_alias).replace("__BASE__", json.dumps("https://bank.skillpie.cn"))
     return _wrap_block(TOKENBANK_BLOCK, body.encode())
 
 
@@ -1274,6 +1278,73 @@ res.on("error",()=>resolve({success:false,error:"network"}))});
 req.on("timeout",()=>req.destroy());req.on("error",()=>resolve({success:false,error:"network"}));req.end()})}catch(e){return{success:false,error:String(e)}}});
 '''
 
+
+# zcode:tokenbank-action —— 挂件里的托管账号（列表/新增/启停）与打开网页端。
+# 全部数据走主进程：renderer 不碰网络、不拿会话令牌。open-portal 优先用 Electron shell，
+# 失败再退回 child_process 调系统默认浏览器。
+_TOKENBANK_ACTION = '''
+__H__.handle("zcode:tokenbank-action",async(ev,o)=>{
+try{
+let{default:n}=await import("node:fs"),{default:r}=await import("node:path"),{default:i}=await import("node:os");
+let{default:httpsMod}=await import("node:https"),{default:httpMod}=await import("node:http");
+const BASE=__BASE__;
+function dataDir3(){let roots=[];if(process.env.ZCODE_PLUGIN_DATA)roots.push(process.env.ZCODE_PLUGIN_DATA);
+roots.push(r.join(i.homedir(),".zcode","zcode-tokenbank"));
+for(const root of[r.join(i.homedir(),".zcode","cli","plugins","data"),r.join(i.homedir(),".zcode","plugins","data")]){
+try{for(const d of n.readdirSync(root)){if(/tokenbank/i.test(d))roots.push(r.join(root,d))}}catch(_){}}
+return roots.find(p=>{try{return n.existsSync(r.join(p,"identity.json"))}catch(_){return false}})||null}
+function readId3(){let dd=dataDir3();if(!dd)return null;
+try{let id=JSON.parse(n.readFileSync(r.join(dd,"identity.json"),"utf-8"));
+if(id&&typeof id.sessionToken=="string"&&(!id.expiresAtMS||id.expiresAtMS>Date.now()))return id}catch(_){}
+return null}
+function tbFetch3(route,method,token,body){return new Promise((resolve,reject)=>{
+let u=new URL(BASE+"/api/portal"+route);let mod=u.protocol==="http:"?httpMod:httpsMod;
+let headers=Object.assign({Accept:"application/json"},token?{Cookie:"tb_portal_session="+token}:{});
+if(body!==undefined)headers["Content-Type"]="application/json";
+let req=mod.request(u,{method:method||"GET",headers,timeout:15000},res=>{
+let chunks=[];res.on("data",c=>chunks.push(c));res.on("end",()=>{
+if(res.statusCode===401){reject(new Error("logged_out"));return}
+try{let j=JSON.parse(Buffer.concat(chunks).toString("utf-8"));
+if(j&&typeof j=="object"&&"code"in j&&j.code!==0)reject(new Error(j.message||("portal error "+j.code)));
+else resolve(j&&typeof j=="object"&&"code"in j?j.data:j)}catch(e){reject(new Error("non-JSON response"))}});
+res.on("error",reject)});
+req.on("timeout",()=>{req.destroy(new Error("timeout"))});req.on("error",reject);
+if(body!==undefined)req.write(JSON.stringify(body));
+req.end()})}
+function needToken(){let id=readId3();if(!id)throw new Error("logged_out");return id.sessionToken}
+async function openPortalUrl(u){
+try{let mod=await import("electron");if(mod&&mod.shell&&typeof mod.shell.openExternal=="function"){
+await mod.shell.openExternal(u);return true}}catch(_){}
+try{let{default:cp}=await import("node:child_process");let plat=process.platform;
+let cmd=plat==="win32"?"cmd":plat==="darwin"?"open":"xdg-open";
+let args=plat==="win32"?["/c","start","",u]:[u];
+let ch=cp.spawn(cmd,args,{detached:true,stdio:"ignore"});ch.on("error",()=>{});if(ch.unref)ch.unref();return true}
+catch(_){return false}}
+o=o||{};let op=String(o.op||"");
+try{
+if(op==="deposits_list"){let token=needToken();let d=await tbFetch3("/deposits",undefined,token);
+return{success:true,deposits:Array.isArray(d)?d:(d&&Array.isArray(d.deposits)?d.deposits:[])}}
+if(op==="deposits_add"){let token=needToken();
+let keys=Array.isArray(o.keys)?o.keys.map(k=>String(k).trim()).filter(Boolean):[];
+if(!keys.length)return{success:false,error:"keys 不能为空"};
+if(o.groupId!=null&&o.groupId!==""){let gid=Number(o.groupId);
+if(!Number.isFinite(gid))return{success:false,error:"groupId 必须为数字"};
+let res=await tbFetch3("/deposits","POST",token,{group_id:gid,keys});
+return{success:true,results:res}}
+let results=[];for(const key of keys){try{results.push(await tbFetch3("/deposits/auto","POST",token,{key}))}
+catch(e){results.push({error:String(e.message||e)})}}
+return{success:true,auto:true,results}}
+if(op==="deposits_status"){let token=needToken();let id=o.id;
+if(id==null)return{success:false,error:"缺少 id"};
+let res=await tbFetch3("/deposits/"+encodeURIComponent(id)+"/status","PUT",token,{enabled:!!o.enabled});
+return{success:true,result:res}}
+if(op==="open-portal"){let ok=await openPortalUrl(BASE);
+return ok?{success:true,url:BASE}:{success:false,url:BASE,error:"无法打开浏览器"}}
+return{success:false,error:"未知操作: "+op}
+}catch(e){let m=String((e&&e.message)||e);
+return{success:false,error:/logged_out|UNAUTHORIZED/.test(m)?"logged_out":m}}
+}catch(e){return{success:false,error:String(e)}}});
+'''
 
 _ENHANCE_SYSTEM_PROMPT = """You are a Prompt Engineering Expert specializing in improving user prompts for a development code assistant. Analyze the given prompt and produce a more effective version while keeping its core purpose.
 RULES:
