@@ -8,6 +8,7 @@ import { normalizeBalance, normalizeCoupons, spendableCents } from './normalize.
 import { DEFAULT_ALIAS, parseAccounts, selectAccounts, validAlias } from './accounts.mjs'
 import { buildReport, formatReport, formatSessionLine } from './report.mjs'
 import { toBadgePayload } from './badge.mjs'
+import { quickAddAccount, translateError } from './aliyun-balance.mjs'
 
 const CR_HASH = {
   QueryCashCoupons: '05697a12923d5070b61e2145f59509bc01693d7eed967f51f3e10809bbf3d846',
@@ -106,6 +107,14 @@ function unitTests(check) {
   check('badge: per-account totals are coupon + cash', badge.accounts.map((a) => a.total).join() === '1.10,2.25,')
   check('badge: a failed account carries its readable error', badge.accounts[2].ok === false &&
     badge.accounts[2].error === 'no permission（Forbidden）' && badge.missing.join() === 'c')
+
+  check('quickAdd: translateError maps common codes',
+    translateError('NoCredentials').includes('未配置') &&
+    translateError('Forbidden').includes('权限不足') &&
+    translateError('NotAuthorized').includes('AliyunBSSReadOnlyAccess') &&
+    translateError('SignatureDoesNotMatch').includes('密钥错误') &&
+    translateError('NetworkError').includes('网络'))
+  check('quickAdd: translateError keeps unknown codes readable', translateError('Weird', 'boom') === 'Weird：boom')
 }
 
 /** 在临时 ZCODE_HOME 里跑真实 CLI，fetch 换成假的：不读写 ~/.zcode，不联网。 */
@@ -248,6 +257,38 @@ async function cliTests(check) {
     check('cli: remove the last named account', code === 0)
     code = await cli('overview')
     check('cli: NoCredentials once every account is gone', code === 0 && text().includes('NoCredentials'))
+
+    // 悬浮窗快捷添加：只读验通后才写盘，成功响应只有别名/endpoint/余额，不含密钥。
+    calls = 0
+    const added = await quickAddAccount({
+      alias: '快捷', ak: ' AKID-team ', sk: 'SKSECRET-team', endpoint: '',
+      fetchImpl: fakeFetch,
+    })
+    check('quickAdd: success after a read-only balance probe', added.ok === true && added.alias === '快捷' &&
+      added.endpoint === 'business.aliyuncs.com' && added.balance.available === '2.20' && calls === 1)
+    check('quickAdd: success never returns secrets', !JSON.stringify(added).includes('AKID-') && !JSON.stringify(added).includes('SKSECRET'))
+    code = await cli('config')
+    check('quickAdd: saved account appears in config without secrets',
+      code === 0 && text().includes('账号 1 个') && text().includes('快捷') && text().includes('…team') && !leaked())
+
+    const badAlias = await quickAddAccount({ alias: 'bad/alias', ak: 'a', sk: 'b', fetchImpl: fakeFetch })
+    check('quickAdd: rejects an invalid alias before any API call', badAlias.ok === false && badAlias.code === 'InvalidAlias' && calls === 1)
+    const badEndpoint = await quickAddAccount({ alias: 'x', ak: 'a', sk: 'b', endpoint: 'https://evil.example', fetchImpl: fakeFetch })
+    check('quickAdd: rejects a non-aliyuncs endpoint before any API call', badEndpoint.ok === false && badEndpoint.code === 'InvalidEndpoint' && calls === 1)
+    const noCreds = await quickAddAccount({ alias: 'x', ak: '', sk: 'b', fetchImpl: fakeFetch })
+    check('quickAdd: rejects missing credentials before any API call', noCreds.ok === false && noCreds.code === 'NoCredentials' && calls === 1)
+
+    const mismatch = await quickAddAccount({ alias: '错密钥', ak: 'AKID-team', sk: 'WRONG-SECRET', fetchImpl: fakeFetch })
+    check('quickAdd: failed verification does not save and translates the error', mismatch.ok === false &&
+      mismatch.code === 'SignatureDoesNotMatch' && mismatch.message.includes('密钥错误') && calls === 2)
+    code = await cli('config')
+    check('quickAdd: failed account is not written to config', code === 0 && !text().includes('错密钥') && !leaked())
+
+    const forbidden = await quickAddAccount({ alias: '无权限', ak: 'AKID-broken', sk: 'SKSECRET-broken', fetchImpl: fakeFetch })
+    check('quickAdd: Forbidden is translated and not saved', forbidden.ok === false && forbidden.code === 'Forbidden' &&
+      forbidden.message.includes('权限不足') && calls === 3)
+    code = await cli('config')
+    check('quickAdd: forbidden account is not written to config', code === 0 && !text().includes('无权限') && !leaked())
   } finally {
     for (const key of ENV) {
       if (saved[key] === undefined) delete process.env[key]

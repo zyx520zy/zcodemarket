@@ -1,10 +1,11 @@
 // 注入到 ZCode 渲染进程的余额悬浮窗（由 badge.mjs 通过 CDP 注入，本身不直接运行）。
 // 约束：只读展示，不碰 ZCode 的 React 树；所有节点挂在自己的 Shadow DOM 里，避免样式互相污染。
 (() => {
-  const VERSION = 3
+  const VERSION = 4
   const HOST_ID = 'zcb-aliyun-badge'
   const POS_KEY = 'zcb-aliyun-badge-pos-v1'
   const REFRESH_EVENT = '[zcb-aliyun-badge:refresh]'
+  const API_BASE = 'http://127.0.0.1:__ZCB_BADGE_PORT__'
 
   const old = document.getElementById(HOST_ID)
   if (window.__zcbAliyunBadge && window.__zcbAliyunBadge.version === VERSION && old) return
@@ -85,6 +86,29 @@
       background:var(--color-destructive-surface,color-mix(in srgb,#ff5c5c 16%,transparent)); }
     .empty { padding:10px 4px; text-align:center; font-size:11px;
       color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
+    .add { margin-top:9px; padding-top:9px; border-top:1px solid var(--color-border,#ffffff1a); }
+    .add summary { cursor:pointer; font-size:11px; font-weight:600; list-style:none;
+      color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
+    .add summary::-webkit-details-marker { display:none; }
+    .add summary::before { content:'＋'; margin-right:5px; }
+    .add[open] summary::before { content:'−'; }
+    .addform { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+    .addform input { width:100%; box-sizing:border-box; height:26px; padding:0 8px; font-size:11px;
+      color:var(--color-foreground,oklch(97% 0 0));
+      background:var(--color-input-background,rgba(255,255,255,.05));
+      border:1px solid var(--color-input-border,var(--color-border,#ffffff1a)); border-radius:7px; outline:none; }
+    .addform input:focus { border-color:var(--color-input-border-hover,#ffffff40); }
+    .addform .actions { display:flex; align-items:center; gap:8px; }
+    .addform button { flex:none; padding:4px 12px; font-size:11px; font-weight:600; cursor:pointer;
+      color:var(--color-foreground,oklch(97% 0 0));
+      background:var(--color-hover,#ffffff0d); border:1px solid var(--color-border,#ffffff1a); border-radius:7px; }
+    .addform button:hover { background:var(--color-surface-hover,rgba(24,24,30,.96)); }
+    .addform button:disabled { opacity:.55; cursor:default; }
+    .addmsg { flex:1; font-size:10.5px; line-height:1.4; }
+    .addmsg.ok { color:var(--color-success,#46bf72); }
+    .addmsg.err { color:var(--color-destructive,#ff5c5c); }
+    .addtip { font-size:10px; line-height:1.5;
+      color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); }
   `
 
   let style = null
@@ -124,7 +148,10 @@
   const amountEl = shadow.querySelector('.amount')
   const dotEl = shadow.querySelector('.dot')
 
-  let state = { status: 'loading', data: null, error: '', refreshing: false }
+  let state = { status: 'loading', data: null, error: '', refreshing: false, adding: false }
+  let addOpen = false
+  let addValues = { alias: '', endpoint: '' }
+  let addMsg = { kind: '', text: '' }
   let pinned = false
   let dragPos = readPos()
   let drag = null
@@ -237,26 +264,77 @@
           <span class="money">读取失败</span>
           <span class="sub" title="${escapeHtml(a.error)}">${escapeHtml(a.error)}</span>
         </div>`).join('')
-      body = rows || bad ? `<div class="rows">${rows}${bad}</div>` : '<div class="empty">还没有配置账号，用 /aliyun-balance configure 添加</div>'
+      body = rows || bad ? `<div class="rows">${rows}${bad}</div>` : '<div class="empty">还没有配置账号，用下面的表单快速添加</div>'
       const missing = badRows.length
       body += `<div class="total">
         <span class="label">可用合计</span>
         <span class="sum">${d.total === null ? '各账号币种不一致' : symbol(d.currency) + d.total}</span>
       </div>`
       body += `<div class="note">可用合计 = 代金券可用余额 + 账户可用余额${missing ? `；${missing} 个账号未计入` : ''}。<br>每 5 分钟自动刷新 · 拖动可移动 · 双击复位</div>`
+      body += addAccountHtml()
     }
 
     pop.innerHTML = head + body
+    const form = pop.querySelector('.addform')
+    if (form) form.querySelector('button').disabled = !!state.adding
+  }
+
+  // 快捷添加表单：AK/SK 只存在于输入框里，提交后立刻清空，不写 localStorage、不回显。
+  function addAccountHtml () {
+    return `<details class="add"${addOpen ? ' open' : ''}>
+      <summary>快捷添加账号</summary>
+      <form class="addform">
+        <input class="add-alias" type="text" placeholder="别名（可中文，如 锦安）" autocomplete="off" spellcheck="false" value="${escapeHtml(addValues.alias)}">
+        <input class="add-ak" type="text" placeholder="AccessKeyId（只读子账号）" autocomplete="off" spellcheck="false">
+        <input class="add-sk" type="password" placeholder="AccessKeySecret" autocomplete="new-password" spellcheck="false">
+        <input class="add-endpoint" type="text" placeholder="endpoint（留空用 business.aliyuncs.com）" autocomplete="off" spellcheck="false" value="${escapeHtml(addValues.endpoint)}">
+        <div class="actions">
+          <button type="submit"${state.adding ? ' disabled' : ''}>${state.adding ? '验证中…' : '验证并添加'}</button>
+          <span class="addmsg ${escapeHtml(addMsg.kind)}">${escapeHtml(addMsg.text)}</span>
+        </div>
+      </form>
+      <div class="addtip">先用只读接口 QueryAccountBalance 验证连通性，通过后才保存到本机；密钥不回显、不上传。</div>
+    </details>`
+  }
+
+  async function submitAdd (form) {
+    if (state.adding) return
+    const alias = form.querySelector('.add-alias').value.trim()
+    const ak = form.querySelector('.add-ak').value
+    const sk = form.querySelector('.add-sk').value
+    const endpoint = form.querySelector('.add-endpoint').value.trim()
+    addValues = { alias, endpoint }
+    state.adding = true
+    addMsg = { kind: '', text: '正在验证只读接口…' }
+    render()
+    try {
+      const res = await fetch(API_BASE + '/add-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias, ak, sk, endpoint }),
+      })
+      const out = await res.json().catch(() => ({}))
+      if (!res.ok || out.ok === false) throw new Error(out.error || out.message || ('HTTP ' + res.status))
+      addMsg = { kind: 'ok', text: `已添加「${out.alias}」· 可用 ${out.balance && out.balance.available}${out.balance && out.balance.currency === 'CNY' ? ' CNY' : ''}` }
+      addValues = { alias: '', endpoint: '' }
+      requestRefresh()
+    } catch (err) {
+      addMsg = { kind: 'err', text: String((err && err.message) || err).slice(0, 160) }
+    } finally {
+      state.adding = false
+      addOpen = true
+      render()
+    }
   }
 
   function update (data) {
     clearTimeout(refreshTimer)
-    state = { status: 'ok', data, error: '', refreshing: false }
+    state = { ...state, status: 'ok', data, error: '', refreshing: false }
     render()
   }
   function fail (message) {
     clearTimeout(refreshTimer)
-    state = { status: 'error', data: null, error: String(message || '无法读取余额'), refreshing: false }
+    state = { ...state, status: 'error', data: null, error: String(message || '无法读取余额'), refreshing: false }
     render()
   }
   function requestRefresh () {
@@ -280,13 +358,24 @@
     pinned = !pinned
     wrap.classList.toggle('pinned', pinned)
   })
-  // 弹层每次 update 都会重绘，用事件委托接刷新按钮。
+  // 弹层每次 update 都会重绘，用事件委托接刷新按钮与「快捷添加」表单。
   pop.addEventListener('click', (e) => {
     const path = e.composedPath ? e.composedPath() : []
     const btn = path.find((n) => n && n.classList && n.classList.contains('refresh'))
-    if (!btn) return
+    if (btn) {
+      e.stopPropagation()
+      requestRefresh()
+      return
+    }
+    const details = path.find((n) => n && n.tagName === 'DETAILS' && n.classList && n.classList.contains('add'))
+    if (details) addOpen = details.open
+  })
+  pop.addEventListener('submit', (e) => {
+    const form = e.target
+    if (!form || !form.classList || !form.classList.contains('addform')) return
+    e.preventDefault()
     e.stopPropagation()
-    requestRefresh()
+    void submitAdd(form)
   })
   document.addEventListener('pointerdown', (e) => {
     if (pinned && !host.contains(e.target)) {

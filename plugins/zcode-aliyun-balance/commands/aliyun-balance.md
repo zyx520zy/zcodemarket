@@ -9,7 +9,7 @@ argument-hint: [overview|configure|test|config|badge|help] [--account <别名>]
 - **configure**：引导用户提供只读子账号 AK/SK（绝不回显密钥），执行 `configure --ak ... --sk ...`，只报告"已保存到本机"。用户要添加账号或指定某个账号时加 `--account <别名>`（可用中文）；删除账号用 `configure --remove-account <别名>`。
 - **test**：执行 `test`，逐个账号报告连接是否成功及失败码含义；`--account <别名>` 只测一个。
 - **config**：显示当前配置和账号列表（AK 只显示末 4 位，不显示 SK）。
-- **badge**：管理聊天栏悬浮窗（`badge.mjs`，默认在 SessionStart 自动拉起）。`badge status` 看运行状态与最近余额；`badge start` / `badge stop` 启停；`badge inject` 只注入一次用于验证。悬浮窗需要 ZCode 以 `--remote-debugging-port=9222` 启动；连不上时如实说明，并提示可用 `ZCODE_BADGE_CDP_PORT` 改端口。悬浮窗可拖动、双击复位，点击弹层里的刷新按钮会强制刷新。
+- **badge**：管理聊天栏悬浮窗（`badge.mjs`，默认在 SessionStart 自动拉起）。`badge status` 看运行状态与最近余额；`badge start` / `badge stop` 启停；`badge inject` 只注入一次用于验证。悬浮窗需要 ZCode 以 `--remote-debugging-port=9222` 启动；连不上时如实说明，并提示可用 `ZCODE_BADGE_CDP_PORT` 改端口。悬浮窗可拖动、双击复位，点击弹层里的刷新按钮会强制刷新。弹层内展开「快捷添加账号」填别名 / AK / SK（可选 endpoint）后点「验证并添加」：先只读调用 `QueryAccountBalance` 验证连通性，通过后才保存到本机；失败只显示翻译后的错误码，不写盘。密钥只经本机 `127.0.0.1:57321` 传输，渲染进程不回显、不落地、不进对话。
 - **help**：显示 CLI 用法。
 
 脚本路径：插件根下 `skills/zcode-aliyun-balance/scripts/aliyun-balance.mjs` 与 `badge.mjs`，用 `node` 运行。

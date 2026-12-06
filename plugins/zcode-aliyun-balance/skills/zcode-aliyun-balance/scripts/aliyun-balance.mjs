@@ -235,6 +235,50 @@ function usage() {
 ZCODE_ALIYUN_BALANCE_HOOK=1|0 强制开启/关闭会话余额行。`
 }
 
+/** 错误码 → 中文提示（悬浮窗快捷添加与 CLI 共用；绝不输出密钥）。 */
+export function translateError(code, message = '') {
+  const c = String(code || '')
+  const hint = {
+    NoCredentials: '未配置 AK/SK',
+    Forbidden: '权限不足：需要只读策略 AliyunBSSReadOnlyAccess，或子账号未授权账单接口',
+    NotAuthorized: '权限不足：RAM 策略缺少 AliyunBSSReadOnlyAccess（不是密钥错误）',
+    SignatureDoesNotMatch: '密钥错误或 endpoint 不匹配，请核对 AK/SK',
+    InvalidAccessKeyId: 'AccessKeyId 不存在或已禁用',
+    NetworkError: '网络不通或请求超时',
+  }[c]
+  return hint ? `${c}：${hint}` : `${c || '未知错误'}${message ? '：' + String(message) : ''}`
+}
+
+/**
+ * 悬浮窗快捷添加：先验连通性（只读 QueryAccountBalance），成功才保存密钥。
+ * 不 console 输出、不返回任何密钥字段；别名与 endpoint 仍走 configure 的校验规则。
+ */
+export async function quickAddAccount({ alias, ak, sk, endpoint, cfg = loadConfig(), fetchImpl = fetch, timeoutMs = 10000 } = {}) {
+  if (!validAlias(alias)) return { ok: false, code: 'InvalidAlias', message: `账号别名不合法：${JSON.stringify(alias)}（字母、数字或中文开头，可用 _ . -，最长 32）` }
+  const cleanAk = str(ak).trim()
+  const cleanSk = str(sk).trim()
+  if (!cleanAk || !cleanSk) return { ok: false, code: 'NoCredentials', message: '需要 AK 与 SK' }
+  const cleanEndpoint = str(endpoint).trim() || cfg.endpoint
+  if (!validEndpoint(cleanEndpoint)) return { ok: false, code: 'InvalidEndpoint', message: `endpoint 只允许 *.aliyuncs.com：${cleanEndpoint}` }
+  const account = {
+    alias, ak: cleanAk, sk: cleanSk,
+    endpoint: cleanEndpoint, paramLocation: cfg.paramLocation,
+    signal: AbortSignal.timeout(timeoutMs),
+  }
+  const probe = await callBss({ ...account, action: 'QueryAccountBalance', params: {} }, fetchImpl)
+  if (!probe.ok) return { ok: false, code: probe.code, message: translateError(probe.code, probe.message) }
+  // 验通后立即写入；名称重复时覆盖旧密钥。
+  const written = updateConfig((next) => {
+    if (alias === DEFAULT_ALIAS) { next.ak = cleanAk; next.sk = cleanSk }
+    else next.accounts = { ...(next.accounts || {}), [alias]: { ak: cleanAk, sk: cleanSk } }
+    next.endpoint = cleanEndpoint
+    return next
+  })
+  if (!written) return { ok: false, code: 'WriteFailed', message: `写入失败：${configFile()}` }
+  const balance = normalizeBalance(probe.data)
+  return { ok: true, alias, endpoint: cleanEndpoint, balance: { available: balance.available, currency: balance.currency } }
+}
+
 /** configure：保存默认账号或 --account 指定的账号；--remove-account 删除。只报告结果，不回显。 */
 function configure({ flag, opt, stdout, stderr }) {
   const fail = (message) => { stderr(message); return 2 }

@@ -7,14 +7,14 @@ import path from 'node:path'
 import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { loadConfig, overviewAccounts, stateDir } from './aliyun-balance.mjs'
+import { loadConfig, overviewAccounts, quickAddAccount, stateDir } from './aliyun-balance.mjs'
 import { buildReport } from './report.mjs'
 import { centsToMoney, spendableCents } from './normalize.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SELF = fileURLToPath(import.meta.url)
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
-const RENDERER_VERSION = 3
+const RENDERER_VERSION = 4
 const DEFAULT_HTTP_PORT = 57321
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
@@ -159,10 +159,11 @@ async function findChatPage (cdpPort, { createConnection = true } = {}) {
 
 const rendererSource = () => fs.readFileSync(RENDERER_FILE, 'utf8')
 
-async function ensureBadgeUi (cdp) {
+async function ensureBadgeUi (cdp, httpPort = DEFAULT_HTTP_PORT) {
   const version = await evaluate(cdp, `(window.__zcbAliyunBadge && window.__zcbAliyunBadge.version) || 0`)
   if (version !== RENDERER_VERSION) {
-    await evaluate(cdp, `${rendererSource()}\n//# sourceURL=zcb-aliyun-balance-badge.js`, { awaitPromise: false })
+    const source = rendererSource().replace('__ZCB_BADGE_PORT__', String(httpPort))
+    await evaluate(cdp, `${source}\n//# sourceURL=zcb-aliyun-balance-badge.js`, { awaitPromise: false })
     badgeLog({ event: 'inject', from: version, to: RENDERER_VERSION })
   }
   const mounted = await evaluate(cdp, `!!(window.__zcbAliyunBadge && window.__zcbAliyunBadge.isMounted && window.__zcbAliyunBadge.isMounted())`)
@@ -317,6 +318,14 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     }
     const url = new URL(req.url || '/', 'http://127.0.0.1')
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return }
+    let body = ''
+    if (req.method === 'POST') {
+      try {
+        for await (const chunk of req) body += chunk
+      } catch { /* 空请求体按 {} 处理 */ }
+    }
+    let payload = {}
+    try { payload = body ? JSON.parse(body) : {} } catch { payload = {} }
     if (url.pathname === '/health') {
       return reply(200, { ok: true, pid: process.pid, since: startedAt, cdp: !!cdp, injected: !!(cdp && latest), lastOkAt, lastError })
     }
@@ -328,6 +337,21 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
       forceNext = true
       void loop(true)
       return reply(202, { ok: true, refreshing: true })
+    }
+    // 悬浮窗快捷添加：先验连通性再保存；请求体里的 AK/SK 只在内存里，绝不写日志或响应。
+    if (url.pathname === '/add-account' && req.method === 'POST') {
+      try {
+        const result = await quickAddAccount({
+          alias: payload.alias, ak: payload.ak, sk: payload.sk, endpoint: payload.endpoint,
+        })
+        if (!result.ok) return reply(400, { ok: false, code: result.code, error: result.message })
+        badgeLog({ event: 'account-added', alias: result.alias, endpoint: result.endpoint })
+        forceNext = true
+        void loop(true)
+        return reply(200, { ok: true, alias: result.alias, endpoint: result.endpoint, balance: result.balance })
+      } catch (err) {
+        return reply(400, { ok: false, code: 'InternalError', error: String((err && err.message) || err).slice(0, 200) })
+      }
     }
     if (url.pathname === '/shutdown' && req.method === 'POST') {
       reply(200, { ok: true, stopping: true })
@@ -401,7 +425,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
       lastOkAt = Date.now()
       lastError = ''
       try {
-        await ensureBadgeUi(conn)
+        await ensureBadgeUi(conn, httpPort)
         await pushBadge(conn, payload)
       } catch (err) {
         setError(err)
@@ -520,7 +544,7 @@ async function cmdInject (args, out) {
   const found = await findChatPage(args.cdpPort)
   if (!found) throw new Error(`找不到 ZCode 聊天窗口：确认 ZCode 正以 --remote-debugging-port=${args.cdpPort} 启动`)
   try {
-    await ensureBadgeUi(found.cdp)
+    await ensureBadgeUi(found.cdp, args.httpPort)
     await pushBadge(found.cdp, payload)
   } finally {
     found.cdp.close()
