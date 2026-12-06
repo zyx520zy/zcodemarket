@@ -537,16 +537,16 @@
     {
       "name": "zcode-beautify",
       "source": "./plugins/zcode-beautify",
-      "version": "0.2.1",
+      "version": "0.3.4",
       "displayName": "ZCode Beautify",
       "displayName_i18n": {
         "en": "ZCode Beautify",
         "zh-CN": "壁纸美化"
       },
-      "description": "Beautify the ZCode desktop client: import a background wallpaper (Wallpaper Engine scenes included) and adapt the UI colors with Material Design 3 (Monet) dynamic color, with a live settings panel.",
+      "description": "Beautify the ZCode desktop client: static / video / Wallpaper Engine scene wallpapers (live-rendered without WE), Material Design 3 (Monet) dynamic color, live settings panel.",
       "description_i18n": {
-        "en": "Beautify the ZCode desktop client: import a background wallpaper (Wallpaper Engine scenes included) and adapt the UI colors with Material Design 3 (Monet) dynamic color, with a live settings panel.",
-        "zh-CN": "ZCode 桌面客户端美化：导入背景壁纸（含 Wallpaper Engine 场景），用 Material Design 3（Monet）动态取色适配 UI 配色，附实时设置面板。"
+        "en": "Beautify the ZCode desktop client: static / video / Wallpaper Engine scene wallpapers (live-rendered without WE), Material Design 3 (Monet) dynamic color, live settings panel.",
+        "zh-CN": "ZCode 桌面客户端美化：静态 / 视频 / Wallpaper Engine 场景壁纸（无需 WE 即可实时渲染），Material Design 3（Monet）动态取色，附实时设置面板。"
       },
       "author": {
         "name": "sorrowKnight123",

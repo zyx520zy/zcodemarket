@@ -1,7 +1,7 @@
 {
   "name": "zcode-beautify",
-  "version": "0.2.1",
-  "description": "Beautify the ZCode desktop client: import a background wallpaper and adapt the UI colors with Material Design 3 (Monet) dynamic color.",
+  "version": "0.3.4",
+  "description": "Beautify the ZCode desktop client: static / video / Wallpaper Engine scene wallpapers (live-rendered without WE), Material Design 3 (Monet) dynamic color, live settings panel.",
   "author": {
     "name": "Logocceai"
   },

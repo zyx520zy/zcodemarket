@@ -52,7 +52,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | --- | --- | --- | --- |
 | Meow Memory Carry | Carry session memory across windows: /handoff stores, /recall reloads | 0.1.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
 | Auto Continue | Let the agent continue automatically when a conversation ends; duration limits, custom messages, agent exemptions | 1.1.0 | [chr431/zcode-plugin-auto-continue](https://github.com/chr431/zcode-plugin-auto-continue) |
-| Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly | 0.1.0 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
+| Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents | Research subagents: repo maps, audits, CI triage, code review, claim verification, finance briefs | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper | From a one-sentence product idea to a development-ready package: brief, competitive research, user voice, requirements, tech framework | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
 | WorkBuddy Connect | Connect ZCode to your own CodeBuddy / WorkBuddy credits: sign-in, account switching, account pool, daily automations, model catalog, chat-bar badge (incl. QR add-account and cooldown failover) | 0.4.6 | built-in |
@@ -62,7 +62,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | Plugin | Description | Version | Source |
 | --- | --- | --- | --- |
 | TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
-| ZCode Beautify | Wallpaper backgrounds (Wallpaper Engine scenes included) + Material Design 3 dynamic color | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
+| ZCode Beautify | Wallpaper backgrounds (static / video / Wallpaper Engine scenes rendered live without WE) + Material Design 3 dynamic color | 0.3.4 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 | Awesome ChatGPT Search | Offline search over 2500+ curated ChatGPT and LLM repositories | 1.0.0 | [taishi-i/awesome-ChatGPT-repositories](https://github.com/taishi-i/awesome-ChatGPT-repositories) |
 
 ### Finance
