@@ -1,23 +1,35 @@
 /**
  * End-to-end scene wallpaper import pipeline:
  *
- *   detect -> check deps -> cache lookup -> open WE window -> record (ddagrab)
- *   -> close window -> seamless loop -> poster frame -> cache -> enforce LRU
+ *   detect -> check deps -> hash -> cache lookup -> open WE window -> record
+ *   (ddagrab) -> close window -> seamless loop -> poster frame -> cache -> LRU
  *
  * Every stage reports progress via onProgress. Rendering happens on the
  * machine itself, so the panel just passes the local wallpaper path — no
  * upload — and the result is served over the serve-mode media endpoint.
+ *
+ * The whole pipeline is cancellable through `options.signal`: the panel's
+ * cancel button / a stuck import aborts the running ffmpeg or PowerShell and
+ * the half-written temp files are removed instead of being left behind.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { detectWallpaperType } from "./wallpaperType.js";
 import { execFileP } from "./exec.js";
+import { isAbortError } from "./abort.js";
 import { checkWallpaperEngine, checkFfmpeg } from "./dependencyCheck.js";
 import { openSceneWindow, closeSceneWindow } from "./weLauncher.js";
 import { recordSceneWindow, analyzeBlackness } from "./recorder.js";
 import { makeSeamless, probeDuration } from "./loopProcessor.js";
-import { computeHash, getCachePath, hasCache, touchCache, enforceLimit } from "./cacheManager.js";
+import {
+  computeHash,
+  getCachePath,
+  hasCache,
+  touchCache,
+  enforceLimit,
+  cleanupStaleTemps,
+} from "./cacheManager.js";
 
 export interface SceneImportOptions {
   width?: number;
@@ -28,9 +40,11 @@ export interface SceneImportOptions {
   fadeSec?: number;
   /** Video imports longer than this are truncated to a middle segment. */
   maxSeconds?: number;
-  /** Window title for the temporary WE render window. */
+  /** Window title for the temporary WE render window. Must be unique per job. */
   title?: string;
   maxCacheBytes?: number;
+  /** Cancels the pipeline (kills child processes, removes temp files). */
+  signal?: AbortSignal;
 }
 
 export interface SceneImportResult {
@@ -112,6 +126,7 @@ export async function importScene(
   ffmpegPath?: string,
 ): Promise<SceneImportResult> {
   const opts = { ...DEFAULT_SCENE_OPTIONS, ...options };
+  const signal = opts.signal;
 
   onProgress("detect", pkgPath);
   let type = detectWallpaperType(pkgPath);
@@ -133,7 +148,11 @@ export async function importScene(
     /* stat failed on a nonexistent path — detect below reports it */
   }
   if (type !== "scene" && type !== "video") {
-    throw new SceneImportError(`Not a scene or video wallpaper (${type}): ${pkgPath}`);
+    throw new SceneImportError(
+      type === "web"
+        ? `网页壁纸暂不支持 (${pkgPath}) — 请选择「场景」(.pkg)或「视频」(.mp4/.webm)类型的壁纸`
+        : `Not a scene or video wallpaper (${type}): ${pkgPath}`,
+    );
   }
   const isVideo = type === "video";
 
@@ -141,12 +160,15 @@ export async function importScene(
   // Video imports need no Wallpaper Engine — ffmpeg alone suffices.
   const missing: Array<"we" | "ffmpeg"> = [];
   if (!isVideo && !(await checkWallpaperEngine()).ok) missing.push("we");
-  if (!(await checkFfmpeg()).ok) missing.push("ffmpeg");
+  const ffmpegCheck = await checkFfmpeg();
+  if (!ffmpegCheck.ok) missing.push("ffmpeg");
   if (missing.length > 0) throw new MissingDependencyError(missing);
+  const ffmpeg = ffmpegPath ?? ffmpegCheck.path;
 
+  onProgress("hash", path.basename(pkgPath));
   const hash = isVideo
-    ? computeHash(pkgPath, { kind: "video", maxWidth: 1920, maxSeconds: opts.maxSeconds, fadeSec: opts.fadeSec })
-    : computeHash(pkgPath, {
+    ? await computeHash(pkgPath, { kind: "video", maxWidth: 1920, maxSeconds: opts.maxSeconds, fadeSec: opts.fadeSec })
+    : await computeHash(pkgPath, {
         width: opts.width,
         height: opts.height,
         fps: opts.fps,
@@ -163,11 +185,16 @@ export async function importScene(
     return { loopPath, posterPath, hash, blackness: { blackFraction: -1, meanLuma: -1, durationSec: -1 }, fromCache: true };
   }
 
+  // An import interrupted earlier leaves a `loop.mp4.tmp.mp4` behind; clear
+  // abandoned leftovers so a new attempt starts clean (a running import is
+  // protected by the age check).
+  cleanupStaleTemps();
+
   if (isVideo) {
     // Direct video wallpaper: no WE window, no recording — the source IS the
     // footage. Normalize (truncate long clips, cap width), loop, poster, cache.
     onProgress("analyzing", pkgPath);
-    const sourceDuration = await probeDuration(pkgPath, ffmpegPath ?? (await checkFfmpeg()).path!);
+    const sourceDuration = await probeDuration(pkgPath, ffmpeg!, signal);
     const trim =
       sourceDuration > opts.maxSeconds
         ? { startAt: (sourceDuration - opts.maxSeconds) / 2, seconds: opts.maxSeconds }
@@ -176,77 +203,149 @@ export async function importScene(
 
     onProgress("processing", `crossfade ${opts.fadeSec}s`);
     const tmpLoop = `${loopPath}.tmp.mp4`;
-    await makeSeamless(pkgPath, tmpLoop, opts.fadeSec, ffmpegPath, {
-      startAt: trim?.startAt,
-      seconds: trim?.seconds,
-      maxWidth: 1920,
-    });
+    try {
+      await makeSeamless(pkgPath, tmpLoop, opts.fadeSec, ffmpeg, {
+        startAt: trim?.startAt,
+        seconds: trim?.seconds,
+        maxWidth: 1920,
+        signal,
+      });
 
-    onProgress("poster");
-    await extractPoster(tmpLoop, posterPath, ffmpegPath);
+      onProgress("poster");
+      // Poster + advisory blackness analysis both read the finished loop and
+      // are independent — run them together instead of one after the other.
+      const [, blackness] = await Promise.all([
+        extractPosterBestEffort(tmpLoop, posterPath, ffmpeg, signal),
+        analyzeBlackness(tmpLoop, ffmpeg, signal),
+      ]);
 
-    onProgress("saving", hash);
-    fs.mkdirSync(path.dirname(loopPath), { recursive: true });
-    fs.renameSync(tmpLoop, loopPath);
+      onProgress("saving", hash);
+      fs.mkdirSync(path.dirname(loopPath), { recursive: true });
+      fs.renameSync(tmpLoop, loopPath);
 
-    const blackness = await analyzeBlackness(loopPath, ffmpegPath);
-    enforceLimit(opts.maxCacheBytes);
-
-    onProgress("done", loopPath);
-    return { loopPath, posterPath, hash, blackness, fromCache: false };
+      enforceLimit(opts.maxCacheBytes);
+      onProgress("done", loopPath);
+      return { loopPath, posterPath, hash, blackness, fromCache: false };
+    } catch (err) {
+      await removeWithRetry(tmpLoop);
+      throw err;
+    }
   }
 
   onProgress("opening", `window "${opts.title}"`);
-  const handle = await openSceneWindow(pkgPath, { width: opts.width, height: opts.height, title: opts.title });
+  // Do NOT hand the abort signal to the close path: after a cancel the window
+  // must still be closed.
+  const handle = await openSceneWindow(pkgPath, {
+    width: opts.width,
+    height: opts.height,
+    title: opts.title,
+    signal,
+  });
+  let rawPath: string | undefined;
+  let tmpLoop: string | undefined;
+  let committed = false;
   try {
     onProgress("render-ready", JSON.stringify(handle.client));
     await new Promise((r) => setTimeout(r, 3000)); // let the scene settle
 
     onProgress("recording", `${opts.duration}s @ ${opts.fps}fps`);
-    const rawPath = path.join(path.dirname(loopPath), `raw-${Date.now()}.mp4`);
+    rawPath = path.join(path.dirname(loopPath), `raw-${Date.now()}.mp4`);
     fs.mkdirSync(path.dirname(rawPath), { recursive: true });
-    try {
-      await recordSceneWindow(handle, rawPath, { duration: opts.duration, fps: opts.fps, outWidth: opts.width, outHeight: opts.height }, ffmpegPath);
-    } finally {
-      onProgress("closing");
-      await closeSceneWindow(handle).catch(() => undefined);
-    }
+    await recordSceneWindow(
+      handle,
+      rawPath,
+      { duration: opts.duration, fps: opts.fps, outWidth: opts.width, outHeight: opts.height, signal },
+      ffmpeg,
+    );
+
+    onProgress("closing");
+    await closeSceneWindow(handle).catch(() => undefined);
 
     onProgress("processing", `crossfade ${opts.fadeSec}s`);
-    const tmpLoop = `${loopPath}.tmp.mp4`;
-    await makeSeamless(rawPath, tmpLoop, opts.fadeSec, ffmpegPath);
+    tmpLoop = `${loopPath}.tmp.mp4`;
+    await makeSeamless(rawPath, tmpLoop, opts.fadeSec, ffmpeg, { signal });
 
     onProgress("poster");
-    await extractPoster(tmpLoop, posterPath, ffmpegPath);
+    const [, blackness] = await Promise.all([
+      extractPosterBestEffort(tmpLoop, posterPath, ffmpeg, signal),
+      analyzeBlackness(tmpLoop, ffmpeg, signal),
+    ]);
 
     onProgress("saving", hash);
     fs.mkdirSync(path.dirname(loopPath), { recursive: true });
     fs.renameSync(tmpLoop, loopPath);
-    fs.rmSync(rawPath, { force: true });
+    committed = true;
 
-    const blackness = await analyzeBlackness(loopPath, ffmpegPath);
     enforceLimit(opts.maxCacheBytes);
-
     onProgress("done", loopPath);
     return { loopPath, posterPath, hash, blackness, fromCache: false };
   } finally {
-    // If anything above threw, make sure the WE window never lingers.
+    // Never leave a WE window or a half-written loop behind, including after
+    // an abort/error.
+    if (!committed && tmpLoop) await removeWithRetry(tmpLoop);
+    if (rawPath) await removeWithRetry(rawPath);
     await closeSceneWindow(handle).catch(() => undefined);
   }
 }
 
+/**
+ * Windows keeps a just-killed ffmpeg's output handle open for a moment, so a
+ * single rmSync right after an abort fails with EBUSY and leaves the fragment
+ * behind. Retry briefly until the handle is released.
+ */
+async function removeWithRetry(file: string, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      fs.rmSync(file, { force: true });
+      return;
+    } catch {
+      if (Date.now() >= deadline) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
 /** Grabs a representative frame for Monet color extraction. */
-export async function extractPoster(loopFile: string, posterPath: string, ffmpegPath?: string): Promise<void> {
+export async function extractPoster(
+  loopFile: string,
+  posterPath: string,
+  ffmpegPath?: string,
+  signal?: AbortSignal,
+  seekSec = 1,
+): Promise<void> {
   const ffmpeg = ffmpegPath ?? (await checkFfmpeg()).path;
   if (!ffmpeg) throw new SceneImportError("ffmpeg not found");
   fs.mkdirSync(path.dirname(path.resolve(posterPath)), { recursive: true });
   await execFileP(ffmpeg, [
     "-y", "-loglevel", "error",
-    "-ss", "1", // skip the crossfade's darkest opening moment
+    "-ss", String(seekSec), // skip the crossfade's darkest opening moment
     "-i", loopFile,
     "-frames:v", "1", "-update", "1",
     "-q:v", "2",
     posterPath,
-  ], { timeout: 60_000 });
+  ], { timeout: 60_000, signal });
 }
 
+/**
+ * Poster extraction only feeds Monet colors, so a frame-grab failure must not
+ * throw away an otherwise good loop. Try the usual 1s offset, then frame 0.
+ */
+async function extractPosterBestEffort(
+  loopFile: string,
+  posterPath: string,
+  ffmpegPath: string | undefined,
+  signal?: AbortSignal,
+): Promise<void> {
+  try {
+    await extractPoster(loopFile, posterPath, ffmpegPath, signal, 1);
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err)) throw err;
+    try {
+      await extractPoster(loopFile, posterPath, ffmpegPath, signal, 0);
+    } catch (retryErr) {
+      if (signal?.aborted || isAbortError(retryErr)) throw retryErr;
+      /* no poster: the wallpaper still works, Monet colors fall back to native */
+    }
+  }
+}

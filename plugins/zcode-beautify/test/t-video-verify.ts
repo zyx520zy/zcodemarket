@@ -24,7 +24,7 @@ check("source longer than 60s (truncation branch exercised)", srcDur > 60, `${sr
 
 const OPTS = { fadeSec: 1, maxSeconds: 60 };
 // clear prior cache of this input so "first import" really processes
-const priorHash = computeHash(VIDEO, { kind: "video", maxWidth: 1920, maxSeconds: OPTS.maxSeconds, fadeSec: OPTS.fadeSec });
+const priorHash = await computeHash(VIDEO, { kind: "video", maxWidth: 1920, maxSeconds: OPTS.maxSeconds, fadeSec: OPTS.fadeSec });
 rmSync(path.dirname(getCachePath(priorHash)), { recursive: true, force: true });
 
 const t0 = Date.now();

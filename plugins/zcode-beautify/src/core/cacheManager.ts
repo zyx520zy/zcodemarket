@@ -7,6 +7,12 @@
  * options — so the same wallpaper re-imported at a different path or after a
  * re-download still hits, while changed content or settings miss.
  *
+ * Hashing streams the file in chunks: a 1-2 GB scene .pkg used to be pulled
+ * into memory with readFileSync, which blocked the whole serve process (no
+ * panel progress, no import status) and could exhaust memory. Directory
+ * fingerprints keep the historical manifest format but cap how much file
+ * content gets hashed, so multi-hundred-MB workshop folders stay cheap.
+ *
  * The scenes/ root is capped (default 10 GB) with LRU eviction on
  * last-access time (atime if tracked, mtime otherwise).
  */
@@ -15,6 +21,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "./launch.js";
+
+/** Files are fingerprinted in chunks instead of one readFileSync. */
+const HASH_CHUNK_BYTES = 4 * 1024 * 1024;
+/** Small files inside a wallpaper directory are content-hashed up to this budget. */
+const DIR_CONTENT_BUDGET_BYTES = 256 * 1024 * 1024;
+const DIR_CONTENT_MAX_FILE_BYTES = 16 * 1024 * 1024;
+/** Leftover temp files older than this are considered abandoned. */
+const STALE_TEMP_MS = 30 * 60 * 1000;
 
 export function scenesCacheRoot(): string {
   return path.join(dataDir(), "scenes");
@@ -35,11 +49,12 @@ export function hasCache(hash: string): boolean {
 /**
  * MD5 of the wallpaper's content plus JSON-normalized opts. Directory inputs
  * are fingerprinted via a stable manifest (relative path + size of every
- * file), which stays cheap even for multi-hundred-MB published scenes.
+ * file, plus the content hash of reasonably small files). Async so hashing a
+ * huge .pkg never blocks the serve event loop.
  */
-export function computeHash(pkgPath: string, opts: Record<string, unknown>): string {
+export async function computeHash(pkgPath: string, opts: Record<string, unknown>): Promise<string> {
   const md5 = crypto.createHash("md5");
-  md5.update(fingerprint(pkgPath));
+  md5.update(await fingerprint(pkgPath));
   md5.update(JSON.stringify(normalizeOpts(opts)));
   return md5.digest("hex");
 }
@@ -53,6 +68,45 @@ export function touchCache(hash: string): void {
   } catch {
     /* entry vanished — nothing to touch */
   }
+}
+
+/**
+ * Deletes leftovers of interrupted imports (killed mid-encode): the raw
+ * recording and the half-written `loop.mp4.tmp.mp4`. Only files older than
+ * `maxAgeMs` are removed so a currently running import is never touched.
+ */
+export function cleanupStaleTemps(maxAgeMs = STALE_TEMP_MS): number {
+  const root = scenesCacheRoot();
+  let removed = 0;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  const now = Date.now();
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const dir = path.join(root, entry.name);
+    let files: string[];
+    try {
+      files = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of files) {
+      if (!/^loop\.mp4\.tmp\.mp4$|^raw-.*\.mp4$|^loop\.mp4\.(first|last)\.png$/.test(name)) continue;
+      const file = path.join(dir, name);
+      try {
+        if (now - fs.statSync(file).mtimeMs < maxAgeMs) continue;
+        fs.rmSync(file, { force: true });
+        removed++;
+      } catch {
+        /* vanished or locked — leave it */
+      }
+    }
+  }
+  return removed;
 }
 
 /**
@@ -106,58 +160,18 @@ function normalizeOpts(opts: Record<string, unknown>): Record<string, unknown> {
   return sorted;
 }
 
-function fingerprint(p: string): string {
+async function fingerprint(p: string): Promise<string> {
   let stat: fs.Stats;
   try {
-    stat = fs.statSync(p);
+    stat = await fs.promises.stat(p);
   } catch {
     return `missing:${p}`;
   }
   if (stat.isFile()) {
-    // Hash file bytes in chunks; pkg files are typically < 200 MB.
-    const buf = crypto.createHash("md5");
-    buf.update(fs.readFileSync(p));
-    return `file:${stat.size}:${buf.digest("hex")}`;
+    return `file:${stat.size}:${await hashFileContent(p)}`;
   }
   if (stat.isDirectory()) {
-    const manifest: string[] = [];
-    const walk = (abs: string, rel: string): void => {
-      let items: fs.Dirent[];
-      try {
-        items = fs.readdirSync(abs, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const item of items) {
-        const childAbs = path.join(abs, item.name);
-        const childRel = rel ? `${rel}/${item.name}` : item.name;
-        if (item.isDirectory()) {
-          walk(childAbs, childRel);
-        } else if (item.isFile()) {
-          let size = 0;
-          try {
-            size = fs.statSync(childAbs).size;
-          } catch {
-            /* unreadable file — size 0 keeps the manifest stable */
-          }
-          // Content-hash small files (json/pkg/shaders) so same-size edits
-          // still miss; big binaries (mp4) practically always change size.
-          if (size <= 16 * 1024 * 1024) {
-            let content = "";
-            try {
-              content = crypto.createHash("md5").update(fs.readFileSync(childAbs)).digest("hex");
-            } catch {
-              content = "unreadable";
-            }
-            manifest.push(`${childRel}:${size}:${content}`);
-          } else {
-            manifest.push(`${childRel}:${size}`);
-          }
-        }
-      }
-    };
-    walk(p, "");
-    manifest.sort();
+    const manifest = await directoryManifest(p);
     const buf = crypto.createHash("md5");
     buf.update(manifest.join("\n"));
     return `dir:${manifest.length}:${buf.digest("hex")}`;
@@ -165,12 +179,77 @@ function fingerprint(p: string): string {
   return `other:${p}`;
 }
 
+/** Streams a file into an MD5; keeps memory flat regardless of file size. */
+async function hashFileContent(file: string): Promise<string> {
+  const hash = crypto.createHash("md5");
+  const stream = fs.createReadStream(file, { highWaterMark: HASH_CHUNK_BYTES });
+  for await (const chunk of stream) {
+    hash.update(chunk as Buffer);
+  }
+  return hash.digest("hex");
+}
+
+interface ManifestEntry {
+  rel: string;
+  size: number;
+}
+
+/**
+ * Sorted, deterministic walk of a wallpaper directory. Content hashing is
+ * budgeted: small files are hashed (so same-size edits miss) until the total
+ * budget is spent; everything beyond that contributes size metadata only.
+ */
+async function directoryManifest(dir: string): Promise<string[]> {
+  const entries: ManifestEntry[] = [];
+  await collectFiles(dir);
+  const manifest: string[] = [];
+  let contentBudget = DIR_CONTENT_BUDGET_BYTES;
+  for (const entry of entries) {
+    let content = "";
+    if (entry.size <= DIR_CONTENT_MAX_FILE_BYTES && contentBudget >= entry.size) {
+      contentBudget -= entry.size;
+      try {
+        content = await hashFileContent(path.join(dir, entry.rel));
+      } catch {
+        content = "unreadable";
+      }
+    }
+    manifest.push(content ? `${entry.rel}:${entry.size}:${content}` : `${entry.rel}:${entry.size}`);
+  }
+  return manifest;
+
+  async function collectFiles(abs: string, rel = ""): Promise<void> {
+    let items: fs.Dirent[];
+    try {
+      items = await fs.promises.readdir(abs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const item of items) {
+      const childAbs = path.join(abs, item.name);
+      const childRel = rel ? `${rel}/${item.name}` : item.name;
+      if (item.isDirectory()) {
+        await collectFiles(childAbs, childRel);
+      } else if (item.isFile()) {
+        let size = 0;
+        try {
+          size = (await fs.promises.stat(childAbs)).size;
+        } catch {
+          /* unreadable file — size 0 keeps the manifest stable */
+        }
+        entries.push({ rel: childRel, size });
+      }
+    }
+  }
+}
+
 function dirSize(dir: string): number {
   let total = 0;
-  walkSize(dir);
+  walkSize(dir, 0);
   return total;
 
-  function walkSize(dir: string): void {
+  function walkSize(dir: string, depth: number): void {
     let items: fs.Dirent[];
     try {
       items = fs.readdirSync(dir, { withFileTypes: true });
@@ -179,8 +258,9 @@ function dirSize(dir: string): number {
     }
     for (const item of items) {
       const child = path.join(dir, item.name);
-      if (item.isDirectory()) walkSize(child);
-      else if (item.isFile()) {
+      if (item.isDirectory()) {
+        if (depth < 64) walkSize(child, depth + 1);
+      } else if (item.isFile()) {
         try {
           total += fs.statSync(child).size;
         } catch {

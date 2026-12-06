@@ -22,7 +22,8 @@ import {
   pickRendererTargets,
 } from "./cdp.js";
 import { buildPayload, DEFAULT_CONFIG, type BeautifyConfig } from "./inject.js";
-import { loadWallpaper, type WallpaperAssets } from "./monet.js";
+import { loadWallpaperAssets, type WallpaperAssets } from "./monet.js";
+import { isAbortError } from "./abort.js";
 import { buildPanelScript } from "../panel/panelScript.js";
 import { dataDir, loadConfig, saveConfig } from "./launch.js";
 import { sendMediaFile } from "./media.js";
@@ -33,6 +34,10 @@ import { scenesCacheRoot } from "./cacheManager.js";
 const MAX_WALLPAPER_BYTES = 20 * 1024 * 1024;
 const MAX_BODY_BYTES = MAX_WALLPAPER_BYTES + 1024 * 1024;
 const POLL_MS = 1500;
+/** Monet only needs colors, not a printable copy: a small working image is plenty. */
+const ASSET_MAX_DIMENSION = 640;
+/** Hard ceiling for one import job; aborting cleans up its temp files/window. */
+const IMPORT_TIMEOUT_MS = 15 * 60 * 1000;
 
 export interface ServeOptions {
   cdpPort: number;
@@ -47,6 +52,13 @@ interface HeldSession {
 // One decoded image + extracted theme, reused across slider updates so the
 // panel feels instant. Invalidated whenever the wallpaper file changes.
 let cachedAssets: { file: string; mtimeMs: number; assets: WallpaperAssets } | undefined;
+// Slider changes can arrive while a cold extraction is still running; share
+// the one worker instead of spawning several decodes of the same image.
+let pendingAssets: {
+  file: string;
+  mtimeMs: number;
+  promise: Promise<WallpaperAssets | undefined>;
+} | undefined;
 
 async function getAssets(config: BeautifyConfig): Promise<WallpaperAssets | undefined> {
   const wallpaperPath = config.wallpaperPath;
@@ -62,12 +74,40 @@ async function getAssets(config: BeautifyConfig): Promise<WallpaperAssets | unde
   if (cachedAssets?.file === sourcePath && cachedAssets.mtimeMs === mtimeMs) {
     return cachedAssets.assets;
   }
+  if (pendingAssets?.file === sourcePath && pendingAssets.mtimeMs === mtimeMs) {
+    return pendingAssets.promise;
+  }
+  // Runs in a worker: decoding a large photo used to block the event loop,
+  // which is why the panel and progress polling froze on wallpaper changes.
+  const promise = loadWallpaperAssets(sourcePath, {
+    maxDimension: ASSET_MAX_DIMENSION,
+    needDataUri: false,
+  })
+    .then((assets) => {
+      cachedAssets = { file: sourcePath, mtimeMs, assets };
+      return assets;
+    })
+    .catch(() => undefined) // undecodable wallpaper: inject without Monet rather than not at all
+    .finally(() => {
+      if (pendingAssets?.promise === promise) pendingAssets = undefined;
+    });
+  pendingAssets = { file: sourcePath, mtimeMs, promise };
+  return promise;
+}
+
+/**
+ * In serve mode the wallpaper image is streamed by this API instead of being
+ * embedded as a data URI. Every settings push then stays a few KB (blur/dim/
+ * monet updates no longer resend megabytes into the renderer every 300 ms),
+ * and the wallpaper still shows when Monet extraction fails.
+ */
+function wallpaperMediaUrl(config: BeautifyConfig, apiPort: number): string | undefined {
+  const p = config.wallpaperPath;
+  if (!p || config.mediaType === "video" || !fs.existsSync(p)) return undefined;
   try {
-    const assets = await loadWallpaper(sourcePath);
-    cachedAssets = { file: sourcePath, mtimeMs, assets };
-    return assets;
+    return `http://127.0.0.1:${apiPort}/media/wallpaper?v=${Math.round(fs.statSync(p).mtimeMs)}`;
   } catch {
-    return undefined; // undecodable wallpaper: inject without Monet rather than not at all
+    return undefined;
   }
 }
 
@@ -111,6 +151,8 @@ function sanitize(body: any): Partial<BeautifyConfig> {
 // --- scene import job (one at a time; the panel polls for progress) ----------
 
 interface ImportJob {
+  /** Monotonic id; a cancelled/aborted job may not overwrite its successor. */
+  token: number;
   running: boolean;
   stage: string;
   detail?: string;
@@ -119,7 +161,11 @@ interface ImportJob {
   result?: { loopPath: string; posterPath: string; hash: string; fromCache: boolean };
 }
 
-let importJob: ImportJob = { running: false, stage: "idle" };
+let importSeq = 0;
+let importJob: ImportJob = { token: 0, running: false, stage: "idle" };
+/** Controller of the running import; the cancel endpoint aborts it. */
+let importAbort: AbortController | undefined;
+let importTimeout: NodeJS.Timeout | undefined;
 
 // --- injection session management -------------------------------------------
 
@@ -144,7 +190,7 @@ async function holdSession(
   const session: HeldSession = { conn };
 
   const assets = await getAssets(config);
-  const payload = buildPayload(config, assets);
+  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
@@ -165,9 +211,13 @@ async function holdSession(
 }
 
 /** Re-evaluates the theme bootstrap in every live session after a config change. */
-async function pushConfigToSessions(config: BeautifyConfig): Promise<number> {
-  const assets = await getAssets(config);
-  const payload = buildPayload(config, assets);
+async function pushConfigToSessions(
+  config: BeautifyConfig,
+  apiPort: number,
+  opts: { skipAssets?: boolean } = {},
+): Promise<number> {
+  const assets = opts.skipAssets ? undefined : await getAssets(config);
+  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
@@ -191,6 +241,29 @@ async function pushConfigToSessions(config: BeautifyConfig): Promise<number> {
     }
   }
   return ok;
+}
+
+/**
+ * Pushes a wallpaper/config change immediately (wallpaper URL only) and
+ * refines Monet colors in the background once the worker finishes. Decoding a
+ * 12 MP photo takes ~1 s; making the panel wait for it read as "stuck".
+ */
+async function pushFastThenColors(
+  config: BeautifyConfig,
+  apiPort: number,
+  currentConfig: () => BeautifyConfig,
+): Promise<number> {
+  const windows = await pushConfigToSessions(config, apiPort, { skipAssets: true }).catch(() => 0);
+  void (async () => {
+    const assets = await getAssets(config).catch(() => undefined);
+    if (!assets) return;
+    const now = currentConfig();
+    // Only refine if the user has not changed the wallpaper meanwhile.
+    if (now.wallpaperPath !== config.wallpaperPath || now.mediaType !== config.mediaType) return;
+    if (!now.monet) return;
+    await pushConfigToSessions(now, apiPort).catch(() => 0);
+  })();
+  return windows;
 }
 
 async function poll(config: BeautifyConfig, apiPort: number): Promise<void> {
@@ -325,7 +398,7 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         const patch = sanitize(JSON.parse(await readBody(req)));
         const config = { ...runtimeConfig(), ...patch };
         saveConfig(persisted(config));
-        const windows = await pushConfigToSessions(config).catch(() => 0);
+        const windows = await pushConfigToSessions(config, apiPort).catch(() => 0);
         sendJson(res, 200, { ok: true, windows, ...publicConfig(config) });
         return;
       }
@@ -343,9 +416,15 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         fs.mkdirSync(dataDir(), { recursive: true });
         const dest = path.join(dataDir(), "wallpaper" + IMAGE_EXT[m[1]]);
         fs.writeFileSync(dest, bytes);
-        cachedAssets = { file: dest, mtimeMs: fs.statSync(dest).mtimeMs, assets: await loadWallpaper(dest) };
-        saveConfig(persisted({ ...config, wallpaperPath: dest }));
-        const windows = await pushConfigToSessions({ ...config, wallpaperPath: dest }).catch(() => 0);
+        // The old image's colors are stale; the push below repopulates them in
+        // the worker while the renderer gets the new wallpaper URL.
+        cachedAssets = undefined;
+        saveConfig(persisted({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: undefined, sceneVideoUrl: undefined }));
+        const windows = await pushFastThenColors(
+          { ...config, wallpaperPath: dest, mediaType: "image", sceneHash: undefined, sceneVideoUrl: undefined },
+          apiPort,
+          runtimeConfig,
+        );
         sendJson(res, 200, { ok: true, windows, ...publicConfig({ ...config, wallpaperPath: dest }) });
         return;
       }
@@ -387,7 +466,7 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         }
         const config: BeautifyConfig = { ...DEFAULT_CONFIG, ...saved };
         saveConfig(config);
-        const windows = await pushConfigToSessions(config).catch(() => 0);
+        const windows = await pushFastThenColors(config, apiPort, runtimeConfig);
         sendJson(res, 200, { ok: true, windows, ...publicConfig(config) });
         return;
       }
@@ -413,21 +492,53 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         const scenePath = typeof body?.path === "string" ? body.path.trim() : "";
         if (!scenePath) throw new Error("path is required");
         if (importJob.running) {
-          sendJson(res, 409, { error: "another import is already running", stage: importJob.stage });
+          sendJson(res, 409, { error: "另一个导入任务正在运行", stage: importJob.stage });
           return;
         }
-        importJob = { running: true, stage: "starting" };
-        // Fire-and-forget: the panel polls /api/import-status for progress.
-        void importScene(scenePath, (stage, detail) => {
+
+        const token = ++importSeq;
+        const controller = new AbortController();
+        importAbort = controller;
+        importJob = { token, running: true, stage: "starting" };
+
+        const setStage = (stage: string, detail?: string): void => {
+          if (importJob.token !== token) return; // superseded by cancel + restart
           importJob.stage = stage;
           importJob.detail = detail;
-        })
+        };
+
+        // A stuck WE window / encode must not leave the panel polling forever.
+        importTimeout = setTimeout(() => {
+          if (importJob.token !== token || !importJob.running) return;
+          importJob = {
+            token,
+            running: false,
+            stage: "error",
+            error: `导入超时(${Math.round(IMPORT_TIMEOUT_MS / 60000)} 分钟),已停止 — 可重试,或改用更短的视频壁纸`,
+          };
+          controller.abort();
+        }, IMPORT_TIMEOUT_MS);
+
+        // Fire-and-forget: the panel polls /api/import-status for progress.
+        void importScene(
+          scenePath,
+          setStage,
+          {
+            signal: controller.signal,
+            // Unique per attempt: a stale window from an interrupted import
+            // must not be mistaken for this one (and not be captured instead).
+            title: `WE_Render_${process.pid.toString(36)}_${token}`,
+          },
+        )
           .then(async (result: SceneImportResult) => {
-            importJob = {
-              running: false,
-              stage: "done",
-              result: { loopPath: result.loopPath, posterPath: result.posterPath, hash: result.hash, fromCache: result.fromCache },
-            };
+            if (importJob.token !== token || controller.signal.aborted) {
+              if (importTimeout) {
+                clearTimeout(importTimeout);
+                importTimeout = undefined;
+              }
+              if (importAbort === controller) importAbort = undefined;
+              return;
+            }
             // Adopt the imported scene as the current wallpaper right away.
             const config = runtimeConfig();
             const next: BeautifyConfig = {
@@ -439,10 +550,35 @@ export async function startServe(opts: ServeOptions): Promise<void> {
               sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${result.hash}.mp4`,
             };
             saveConfig(persisted(next));
-            await pushConfigToSessions(next).catch(() => 0);
+            if (importJob.token === token) {
+              importJob = {
+                token,
+                running: false,
+                stage: "done",
+                result: { loopPath: result.loopPath, posterPath: result.posterPath, hash: result.hash, fromCache: result.fromCache },
+              };
+            }
+            if (importTimeout) {
+              clearTimeout(importTimeout);
+              importTimeout = undefined;
+            }
+            if (importAbort === controller) importAbort = undefined;
+            await pushFastThenColors(next, apiPort, runtimeConfig);
           })
           .catch((err: Error) => {
+            if (importJob.token !== token) return;
+            if (importTimeout) {
+              clearTimeout(importTimeout);
+              importTimeout = undefined;
+            }
+            if (importAbort === controller) importAbort = undefined;
+            if (controller.signal.aborted || isAbortError(err)) {
+              // The cancel/timeout path already set the user-facing message.
+              importJob = { ...importJob, running: false, stage: "error" };
+              return;
+            }
             importJob = {
+              token,
               running: false,
               stage: "error",
               error: err.message,
@@ -450,6 +586,25 @@ export async function startServe(opts: ServeOptions): Promise<void> {
             };
           });
         sendJson(res, 200, { ok: true, started: true });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/import-cancel") {
+        if (!importJob.running || !importAbort) {
+          sendJson(res, 200, { ok: true, stage: importJob.stage });
+          return;
+        }
+        importJob = { token: importJob.token, running: false, stage: "error", error: "已取消导入" };
+        if (importTimeout) {
+          clearTimeout(importTimeout);
+          importTimeout = undefined;
+        }
+        const controller = importAbort;
+        importAbort = undefined;
+        // Kills the running ffmpeg/PowerShell; the pipeline removes temp files
+        // and closes the WE window on its way out.
+        controller.abort();
+        sendJson(res, 200, { ok: true, cancelled: true });
         return;
       }
 
@@ -474,7 +629,7 @@ export async function startServe(opts: ServeOptions): Promise<void> {
             sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${body.hash}.mp4`,
           };
           saveConfig(persisted(next));
-          const windows = await pushConfigToSessions(next).catch(() => 0);
+          const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
         }
@@ -487,7 +642,7 @@ export async function startServe(opts: ServeOptions): Promise<void> {
             sceneVideoUrl: undefined,
           };
           saveConfig(persisted(next));
-          const windows = await pushConfigToSessions(next).catch(() => 0);
+          const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
         }
@@ -583,6 +738,22 @@ export async function startServe(opts: ServeOptions): Promise<void> {
         throw new Error("kind must be scene (with hash) or image (with path)");
       }
 
+      // Static wallpaper image for the injected background layer. Serving it over
+// localhost keeps settings pushes tiny (no multi-MB data URI per change) and
+// keeps the picture visible even when Monet color extraction fails.
+      if (req.method === "GET" && url.pathname === "/media/wallpaper") {
+        const config = runtimeConfig();
+        const file = config.wallpaperPath;
+        if (!file || config.mediaType === "video" || !fs.existsSync(file)) {
+          sendJson(res, 404, { error: "wallpaper not found" });
+          return;
+        }
+        if (!sendMediaFile(req, res, file)) {
+          sendJson(res, 404, { error: "wallpaper not found" });
+        }
+        return;
+      }
+
       // Loop video streaming for the injected <video> layer (Range-capable).
       if (req.method === "GET" && url.pathname.startsWith("/media/scene/")) {
         const hash = /^\/media\/scene\/([a-f0-9]{8,64})\.mp4$/.exec(url.pathname)?.[1];
@@ -641,7 +812,7 @@ $d.Title = '选择动态壁纸 (场景 .pkg / 视频 .mp4, 或壁纸目录内任
 $d.Filter = '动态壁纸 (*.pkg;*.json;*.gif;*.jpg;*.png;*.mp4;*.webm)|*.pkg;*.json;*.gif;*.jpg;*.png;*.mp4;*.webm|所有文件 (*.*)|*.*'
 if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }`;
   try {
-    const { stdout } = await promisify(execFile)("powershell", ["-STA", "-NoProfile", "-Command", script], { timeout: 300_000, windowsHide: true });
+    const { stdout } = await promisify(execFile)("powershell", ["-STA", "-NoProfile", "-Command", script], { timeout: 180_000, windowsHide: true });
     return stdout.trim();
   } catch {
     return "";

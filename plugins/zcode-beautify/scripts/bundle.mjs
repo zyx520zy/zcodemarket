@@ -5,7 +5,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 await build({
-  entryPoints: ["dist/cli.js", "dist/mcp/server.js"],
+  // Object form pins output names: the worker is spawned as dist/monetWorker.js
+  // next to the CLI bundle, and dist/mcp/server.js resolves it one level up.
+  entryPoints: {
+    cli: "dist/cli.js",
+    "mcp/server": "dist/mcp/server.js",
+    monetWorker: "dist/core/monetWorker.js",
+  },
   outdir: "dist",
   allowOverwrite: true,
   bundle: true,
@@ -21,8 +27,12 @@ await build({
 });
 
 // Remove the tsc intermediates the bundles were built from, so dist/ holds
-// exactly the two shippable files (they regenerate on the next build).
-const keep = new Set([path.resolve("dist/cli.js"), path.resolve("dist/mcp/server.js")]);
+// exactly the shippable bundles (they regenerate on the next build).
+const keep = new Set([
+  path.resolve("dist/cli.js"),
+  path.resolve("dist/mcp/server.js"),
+  path.resolve("dist/monetWorker.js"),
+]);
 function clean(dir) {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

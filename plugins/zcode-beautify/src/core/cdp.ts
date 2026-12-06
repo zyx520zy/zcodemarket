@@ -109,7 +109,10 @@ export class CdpConnection {
 export interface InjectionPayload {
   /** CSS text covering :root/.dark variable overrides + wallpaper layer styling. */
   css: string;
-  /** Optional data-URI wallpaper image; empty to skip the wallpaper layer. */
+  /**
+   * Wallpaper source: an http://127.0.0.1 URL (serve mode) or a data URI.
+   * Empty to skip the wallpaper layer.
+   */
   wallpaperDataUri?: string;
   /**
    * Optional scene-wallpaper loop video URL (http://127.0.0.1 from serve).
@@ -155,9 +158,11 @@ export function buildBootstrapScript(payload: InjectionPayload): string {
   var MARKER = ${JSON.stringify(marker)};
   if (!window.__zcodeBeautify) window.__zcodeBeautify = {};
   var VIDEO_SRC = ${JSON.stringify(videoSrc)};
-  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC) return;
+  var WALLPAPER_SRC = ${JSON.stringify(payload.wallpaperDataUri ?? "")};
+  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC && window.__zcodeBeautify.wallpaperSrc === WALLPAPER_SRC) return;
   window.__zcodeBeautify.cssText = ${JSON.stringify(payload.css)};
   window.__zcodeBeautify.videoSrc = VIDEO_SRC;
+  window.__zcodeBeautify.wallpaperSrc = WALLPAPER_SRC;
 
   var style = document.getElementById(MARKER + '-style');
   if (!style) {
@@ -278,6 +283,6 @@ export function buildResetScript(marker = "zcode-beautify"): string {
   document.getElementById(${JSON.stringify(marker)} + '-style')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-wallpaper')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-backdrop')?.remove();
-  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; }
+  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; window.__zcodeBeautify.wallpaperSrc = null; }
 })();`;
 }

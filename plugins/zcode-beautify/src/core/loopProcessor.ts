@@ -37,6 +37,8 @@ export interface SeamlessOptions {
   seconds?: number;
   /** Downscale so width <= maxWidth (keeps aspect, even heights). Default no scaling. */
   maxWidth?: number;
+  /** Cancels the encode (kills ffmpeg) when the import is aborted. */
+  signal?: AbortSignal;
 }
 
 export async function makeSeamless(
@@ -49,9 +51,13 @@ export async function makeSeamless(
   const ffmpeg = ffmpegPath ?? (await checkFfmpeg()).path;
   if (!ffmpeg) throw new LoopError("ffmpeg not found — cannot process loop");
 
-  const fullDuration = await probeDuration(input, ffmpeg);
+  const fullDuration = await probeDuration(input, ffmpeg, options.signal);
   if (!Number.isFinite(fullDuration) || fullDuration <= fadeSec + 1) {
-    throw new LoopError(`Input too short for a ${fadeSec}s crossfade (duration ${fullDuration}s)`);
+    throw new LoopError(
+      Number.isFinite(fullDuration)
+        ? `Input too short for a ${fadeSec}s crossfade (duration ${fullDuration}s)`
+        : `无法读取视频时长 — 文件可能已损坏或不是有效的视频 (${input})`,
+    );
   }
   // Long inputs are truncated to a middle segment before the crossfade; the
   // whole file would balloon the cache for minutes-long sources.
@@ -96,9 +102,9 @@ export async function makeSeamless(
     "-movflags", "+faststart",
     "-an",
     output,
-  ], { timeout: 600_000, maxBuffer: 16 * 1024 * 1024 });
+  ], { timeout: 600_000, maxBuffer: 16 * 1024 * 1024, signal: options.signal });
 
-  const outputDuration = await probeDuration(output, ffmpeg);
+  const outputDuration = await probeDuration(output, ffmpeg, options.signal);
   return { inputDuration: duration, outputDuration };
 }
 
@@ -128,14 +134,15 @@ export async function loopSeamSsim(file: string, ffmpegPath?: string): Promise<n
 }
 
 /** Container duration in seconds (ffprobe with an ffmpeg -i fallback). */
-export async function probeDuration(file: string, ffmpegPath: string): Promise<number> {
+export async function probeDuration(file: string, ffmpegPath: string, signal?: AbortSignal): Promise<number> {
   // ffprobe ships next to ffmpeg in standard distributions; fall back to ffmpeg -i.
   const ffprobe = ffmpegPath.replace(/ffmpeg(\.exe)?$/i, "ffprobe$1");
   try {
-    const { stdout } = await exec(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { timeout: 30_000 });
+    const { stdout } = await exec(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { timeout: 30_000, signal });
     return Number(stdout.trim());
-  } catch {
-    const { stderr } = await exec(ffmpegPath, ["-hide_banner", "-i", file, "-f", "null", "-"], { timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const { stderr } = await exec(ffmpegPath, ["-hide_banner", "-i", file, "-f", "null", "-"], { timeout: 30_000, maxBuffer: 4 * 1024 * 1024, signal });
     const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(stderr);
     return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number.NaN;
   }

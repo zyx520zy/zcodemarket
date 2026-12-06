@@ -97,9 +97,11 @@ function buildBootstrapScript(payload) {
   var MARKER = ${JSON.stringify(marker)};
   if (!window.__zcodeBeautify) window.__zcodeBeautify = {};
   var VIDEO_SRC = ${JSON.stringify(videoSrc)};
-  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC) return;
+  var WALLPAPER_SRC = ${JSON.stringify(payload.wallpaperDataUri ?? "")};
+  if (window.__zcodeBeautify.cssText === ${JSON.stringify(payload.css)} && window.__zcodeBeautify.videoSrc === VIDEO_SRC && window.__zcodeBeautify.wallpaperSrc === WALLPAPER_SRC) return;
   window.__zcodeBeautify.cssText = ${JSON.stringify(payload.css)};
   window.__zcodeBeautify.videoSrc = VIDEO_SRC;
+  window.__zcodeBeautify.wallpaperSrc = WALLPAPER_SRC;
 
   var style = document.getElementById(MARKER + '-style');
   if (!style) {
@@ -218,7 +220,7 @@ function buildResetScript(marker = "zcode-beautify") {
   document.getElementById(${JSON.stringify(marker)} + '-style')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-wallpaper')?.remove();
   document.getElementById(${JSON.stringify(marker)} + '-backdrop')?.remove();
-  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; }
+  if (window.__zcodeBeautify) { window.__zcodeBeautify.cssText = null; window.__zcodeBeautify.videoSrc = null; window.__zcodeBeautify.wallpaperSrc = null; }
 })();`;
 }
 var CdpError, CdpConnection;
@@ -294,6 +296,4687 @@ var init_cdp = __esm({
         }
       }
     };
+  }
+});
+
+// node_modules/@material/material-color-utilities/utils/math_utils.js
+function signum(num) {
+  if (num < 0) {
+    return -1;
+  } else if (num === 0) {
+    return 0;
+  } else {
+    return 1;
+  }
+}
+function lerp(start, stop, amount) {
+  return (1 - amount) * start + amount * stop;
+}
+function clampInt(min, max, input) {
+  if (input < min) {
+    return min;
+  } else if (input > max) {
+    return max;
+  }
+  return input;
+}
+function clampDouble(min, max, input) {
+  if (input < min) {
+    return min;
+  } else if (input > max) {
+    return max;
+  }
+  return input;
+}
+function sanitizeDegreesInt(degrees) {
+  degrees = degrees % 360;
+  if (degrees < 0) {
+    degrees = degrees + 360;
+  }
+  return degrees;
+}
+function sanitizeDegreesDouble(degrees) {
+  degrees = degrees % 360;
+  if (degrees < 0) {
+    degrees = degrees + 360;
+  }
+  return degrees;
+}
+function rotationDirection(from, to2) {
+  const increasingDifference = sanitizeDegreesDouble(to2 - from);
+  return increasingDifference <= 180 ? 1 : -1;
+}
+function differenceDegrees(a2, b) {
+  return 180 - Math.abs(Math.abs(a2 - b) - 180);
+}
+function matrixMultiply(row, matrix) {
+  const a2 = row[0] * matrix[0][0] + row[1] * matrix[0][1] + row[2] * matrix[0][2];
+  const b = row[0] * matrix[1][0] + row[1] * matrix[1][1] + row[2] * matrix[1][2];
+  const c3 = row[0] * matrix[2][0] + row[1] * matrix[2][1] + row[2] * matrix[2][2];
+  return [a2, b, c3];
+}
+var init_math_utils = __esm({
+  "node_modules/@material/material-color-utilities/utils/math_utils.js"() {
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/utils/color_utils.js
+function argbFromRgb(red, green, blue) {
+  return (255 << 24 | (red & 255) << 16 | (green & 255) << 8 | blue & 255) >>> 0;
+}
+function argbFromLinrgb(linrgb) {
+  const r2 = delinearized(linrgb[0]);
+  const g = delinearized(linrgb[1]);
+  const b = delinearized(linrgb[2]);
+  return argbFromRgb(r2, g, b);
+}
+function alphaFromArgb(argb) {
+  return argb >> 24 & 255;
+}
+function redFromArgb(argb) {
+  return argb >> 16 & 255;
+}
+function greenFromArgb(argb) {
+  return argb >> 8 & 255;
+}
+function blueFromArgb(argb) {
+  return argb & 255;
+}
+function argbFromXyz(x2, y2, z) {
+  const matrix = XYZ_TO_SRGB;
+  const linearR = matrix[0][0] * x2 + matrix[0][1] * y2 + matrix[0][2] * z;
+  const linearG = matrix[1][0] * x2 + matrix[1][1] * y2 + matrix[1][2] * z;
+  const linearB = matrix[2][0] * x2 + matrix[2][1] * y2 + matrix[2][2] * z;
+  const r2 = delinearized(linearR);
+  const g = delinearized(linearG);
+  const b = delinearized(linearB);
+  return argbFromRgb(r2, g, b);
+}
+function xyzFromArgb(argb) {
+  const r2 = linearized(redFromArgb(argb));
+  const g = linearized(greenFromArgb(argb));
+  const b = linearized(blueFromArgb(argb));
+  return matrixMultiply([r2, g, b], SRGB_TO_XYZ);
+}
+function argbFromLab(l2, a2, b) {
+  const whitePoint = WHITE_POINT_D65;
+  const fy = (l2 + 16) / 116;
+  const fx = a2 / 500 + fy;
+  const fz = fy - b / 200;
+  const xNormalized = labInvf(fx);
+  const yNormalized = labInvf(fy);
+  const zNormalized = labInvf(fz);
+  const x2 = xNormalized * whitePoint[0];
+  const y2 = yNormalized * whitePoint[1];
+  const z = zNormalized * whitePoint[2];
+  return argbFromXyz(x2, y2, z);
+}
+function labFromArgb(argb) {
+  const linearR = linearized(redFromArgb(argb));
+  const linearG = linearized(greenFromArgb(argb));
+  const linearB = linearized(blueFromArgb(argb));
+  const matrix = SRGB_TO_XYZ;
+  const x2 = matrix[0][0] * linearR + matrix[0][1] * linearG + matrix[0][2] * linearB;
+  const y2 = matrix[1][0] * linearR + matrix[1][1] * linearG + matrix[1][2] * linearB;
+  const z = matrix[2][0] * linearR + matrix[2][1] * linearG + matrix[2][2] * linearB;
+  const whitePoint = WHITE_POINT_D65;
+  const xNormalized = x2 / whitePoint[0];
+  const yNormalized = y2 / whitePoint[1];
+  const zNormalized = z / whitePoint[2];
+  const fx = labF(xNormalized);
+  const fy = labF(yNormalized);
+  const fz = labF(zNormalized);
+  const l2 = 116 * fy - 16;
+  const a2 = 500 * (fx - fy);
+  const b = 200 * (fy - fz);
+  return [l2, a2, b];
+}
+function argbFromLstar(lstar) {
+  const y2 = yFromLstar(lstar);
+  const component = delinearized(y2);
+  return argbFromRgb(component, component, component);
+}
+function lstarFromArgb(argb) {
+  const y2 = xyzFromArgb(argb)[1];
+  return 116 * labF(y2 / 100) - 16;
+}
+function yFromLstar(lstar) {
+  return 100 * labInvf((lstar + 16) / 116);
+}
+function lstarFromY(y2) {
+  return labF(y2 / 100) * 116 - 16;
+}
+function linearized(rgbComponent) {
+  const normalized = rgbComponent / 255;
+  if (normalized <= 0.040449936) {
+    return normalized / 12.92 * 100;
+  } else {
+    return Math.pow((normalized + 0.055) / 1.055, 2.4) * 100;
+  }
+}
+function delinearized(rgbComponent) {
+  const normalized = rgbComponent / 100;
+  let delinearized2 = 0;
+  if (normalized <= 31308e-7) {
+    delinearized2 = normalized * 12.92;
+  } else {
+    delinearized2 = 1.055 * Math.pow(normalized, 1 / 2.4) - 0.055;
+  }
+  return clampInt(0, 255, Math.round(delinearized2 * 255));
+}
+function whitePointD65() {
+  return WHITE_POINT_D65;
+}
+function labF(t2) {
+  const e2 = 216 / 24389;
+  const kappa = 24389 / 27;
+  if (t2 > e2) {
+    return Math.pow(t2, 1 / 3);
+  } else {
+    return (kappa * t2 + 16) / 116;
+  }
+}
+function labInvf(ft) {
+  const e2 = 216 / 24389;
+  const kappa = 24389 / 27;
+  const ft3 = ft * ft * ft;
+  if (ft3 > e2) {
+    return ft3;
+  } else {
+    return (116 * ft - 16) / kappa;
+  }
+}
+var SRGB_TO_XYZ, XYZ_TO_SRGB, WHITE_POINT_D65;
+var init_color_utils = __esm({
+  "node_modules/@material/material-color-utilities/utils/color_utils.js"() {
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    SRGB_TO_XYZ = [
+      [0.41233895, 0.35762064, 0.18051042],
+      [0.2126, 0.7152, 0.0722],
+      [0.01932141, 0.11916382, 0.95034478]
+    ];
+    XYZ_TO_SRGB = [
+      [
+        3.2413774792388685,
+        -1.5376652402851851,
+        -0.49885366846268053
+      ],
+      [
+        -0.9691452513005321,
+        1.8758853451067872,
+        0.04156585616912061
+      ],
+      [
+        0.05562093689691305,
+        -0.20395524564742123,
+        1.0571799111220335
+      ]
+    ];
+    WHITE_POINT_D65 = [95.047, 100, 108.883];
+  }
+});
+
+// node_modules/@material/material-color-utilities/hct/viewing_conditions.js
+var ViewingConditions;
+var init_viewing_conditions = __esm({
+  "node_modules/@material/material-color-utilities/hct/viewing_conditions.js"() {
+    init_color_utils();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    ViewingConditions = class _ViewingConditions {
+      /**
+       * Create ViewingConditions from a simple, physically relevant, set of
+       * parameters.
+       *
+       * @param whitePoint White point, measured in the XYZ color space.
+       *     default = D65, or sunny day afternoon
+       * @param adaptingLuminance The luminance of the adapting field. Informally,
+       *     how bright it is in the room where the color is viewed. Can be
+       *     calculated from lux by multiplying lux by 0.0586. default = 11.72,
+       *     or 200 lux.
+       * @param backgroundLstar The lightness of the area surrounding the color.
+       *     measured by L* in L*a*b*. default = 50.0
+       * @param surround A general description of the lighting surrounding the
+       *     color. 0 is pitch dark, like watching a movie in a theater. 1.0 is a
+       *     dimly light room, like watching TV at home at night. 2.0 means there
+       *     is no difference between the lighting on the color and around it.
+       *     default = 2.0
+       * @param discountingIlluminant Whether the eye accounts for the tint of the
+       *     ambient lighting, such as knowing an apple is still red in green light.
+       *     default = false, the eye does not perform this process on
+       *       self-luminous objects like displays.
+       */
+      static make(whitePoint = whitePointD65(), adaptingLuminance = 200 / Math.PI * yFromLstar(50) / 100, backgroundLstar = 50, surround = 2, discountingIlluminant = false) {
+        const xyz = whitePoint;
+        const rW = xyz[0] * 0.401288 + xyz[1] * 0.650173 + xyz[2] * -0.051461;
+        const gW = xyz[0] * -0.250268 + xyz[1] * 1.204414 + xyz[2] * 0.045854;
+        const bW = xyz[0] * -2079e-6 + xyz[1] * 0.048952 + xyz[2] * 0.953127;
+        const f2 = 0.8 + surround / 10;
+        const c3 = f2 >= 0.9 ? lerp(0.59, 0.69, (f2 - 0.9) * 10) : lerp(0.525, 0.59, (f2 - 0.8) * 10);
+        let d = discountingIlluminant ? 1 : f2 * (1 - 1 / 3.6 * Math.exp((-adaptingLuminance - 42) / 92));
+        d = d > 1 ? 1 : d < 0 ? 0 : d;
+        const nc = f2;
+        const rgbD = [
+          d * (100 / rW) + 1 - d,
+          d * (100 / gW) + 1 - d,
+          d * (100 / bW) + 1 - d
+        ];
+        const k = 1 / (5 * adaptingLuminance + 1);
+        const k4 = k * k * k * k;
+        const k4F = 1 - k4;
+        const fl = k4 * adaptingLuminance + 0.1 * k4F * k4F * Math.cbrt(5 * adaptingLuminance);
+        const n2 = yFromLstar(backgroundLstar) / whitePoint[1];
+        const z = 1.48 + Math.sqrt(n2);
+        const nbb = 0.725 / Math.pow(n2, 0.2);
+        const ncb = nbb;
+        const rgbAFactors = [
+          Math.pow(fl * rgbD[0] * rW / 100, 0.42),
+          Math.pow(fl * rgbD[1] * gW / 100, 0.42),
+          Math.pow(fl * rgbD[2] * bW / 100, 0.42)
+        ];
+        const rgbA = [
+          400 * rgbAFactors[0] / (rgbAFactors[0] + 27.13),
+          400 * rgbAFactors[1] / (rgbAFactors[1] + 27.13),
+          400 * rgbAFactors[2] / (rgbAFactors[2] + 27.13)
+        ];
+        const aw = (2 * rgbA[0] + rgbA[1] + 0.05 * rgbA[2]) * nbb;
+        return new _ViewingConditions(n2, aw, nbb, ncb, c3, nc, rgbD, fl, Math.pow(fl, 0.25), z);
+      }
+      /**
+       * Parameters are intermediate values of the CAM16 conversion process. Their
+       * names are shorthand for technical color science terminology, this class
+       * would not benefit from documenting them individually. A brief overview
+       * is available in the CAM16 specification, and a complete overview requires
+       * a color science textbook, such as Fairchild's Color Appearance Models.
+       */
+      constructor(n2, aw, nbb, ncb, c3, nc, rgbD, fl, fLRoot, z) {
+        this.n = n2;
+        this.aw = aw;
+        this.nbb = nbb;
+        this.ncb = ncb;
+        this.c = c3;
+        this.nc = nc;
+        this.rgbD = rgbD;
+        this.fl = fl;
+        this.fLRoot = fLRoot;
+        this.z = z;
+      }
+    };
+    ViewingConditions.DEFAULT = ViewingConditions.make();
+  }
+});
+
+// node_modules/@material/material-color-utilities/hct/cam16.js
+var Cam16;
+var init_cam16 = __esm({
+  "node_modules/@material/material-color-utilities/hct/cam16.js"() {
+    init_color_utils();
+    init_math_utils();
+    init_viewing_conditions();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    Cam16 = class _Cam16 {
+      /**
+       * All of the CAM16 dimensions can be calculated from 3 of the dimensions, in
+       * the following combinations:
+       *      -  {j or q} and {c, m, or s} and hue
+       *      - jstar, astar, bstar
+       * Prefer using a static method that constructs from 3 of those dimensions.
+       * This constructor is intended for those methods to use to return all
+       * possible dimensions.
+       *
+       * @param hue
+       * @param chroma informally, colorfulness / color intensity. like saturation
+       *     in HSL, except perceptually accurate.
+       * @param j lightness
+       * @param q brightness; ratio of lightness to white point's lightness
+       * @param m colorfulness
+       * @param s saturation; ratio of chroma to white point's chroma
+       * @param jstar CAM16-UCS J coordinate
+       * @param astar CAM16-UCS a coordinate
+       * @param bstar CAM16-UCS b coordinate
+       */
+      constructor(hue, chroma, j, q, m, s2, jstar, astar, bstar) {
+        this.hue = hue;
+        this.chroma = chroma;
+        this.j = j;
+        this.q = q;
+        this.m = m;
+        this.s = s2;
+        this.jstar = jstar;
+        this.astar = astar;
+        this.bstar = bstar;
+      }
+      /**
+       * CAM16 instances also have coordinates in the CAM16-UCS space, called J*,
+       * a*, b*, or jstar, astar, bstar in code. CAM16-UCS is included in the CAM16
+       * specification, and is used to measure distances between colors.
+       */
+      distance(other) {
+        const dJ = this.jstar - other.jstar;
+        const dA = this.astar - other.astar;
+        const dB = this.bstar - other.bstar;
+        const dEPrime = Math.sqrt(dJ * dJ + dA * dA + dB * dB);
+        const dE = 1.41 * Math.pow(dEPrime, 0.63);
+        return dE;
+      }
+      /**
+       * @param argb ARGB representation of a color.
+       * @return CAM16 color, assuming the color was viewed in default viewing
+       *     conditions.
+       */
+      static fromInt(argb) {
+        return _Cam16.fromIntInViewingConditions(argb, ViewingConditions.DEFAULT);
+      }
+      /**
+       * @param argb ARGB representation of a color.
+       * @param viewingConditions Information about the environment where the color
+       *     was observed.
+       * @return CAM16 color.
+       */
+      static fromIntInViewingConditions(argb, viewingConditions) {
+        const red = (argb & 16711680) >> 16;
+        const green = (argb & 65280) >> 8;
+        const blue = argb & 255;
+        const redL = linearized(red);
+        const greenL = linearized(green);
+        const blueL = linearized(blue);
+        const x2 = 0.41233895 * redL + 0.35762064 * greenL + 0.18051042 * blueL;
+        const y2 = 0.2126 * redL + 0.7152 * greenL + 0.0722 * blueL;
+        const z = 0.01932141 * redL + 0.11916382 * greenL + 0.95034478 * blueL;
+        const rC = 0.401288 * x2 + 0.650173 * y2 - 0.051461 * z;
+        const gC = -0.250268 * x2 + 1.204414 * y2 + 0.045854 * z;
+        const bC = -2079e-6 * x2 + 0.048952 * y2 + 0.953127 * z;
+        const rD = viewingConditions.rgbD[0] * rC;
+        const gD = viewingConditions.rgbD[1] * gC;
+        const bD = viewingConditions.rgbD[2] * bC;
+        const rAF = Math.pow(viewingConditions.fl * Math.abs(rD) / 100, 0.42);
+        const gAF = Math.pow(viewingConditions.fl * Math.abs(gD) / 100, 0.42);
+        const bAF = Math.pow(viewingConditions.fl * Math.abs(bD) / 100, 0.42);
+        const rA = signum(rD) * 400 * rAF / (rAF + 27.13);
+        const gA = signum(gD) * 400 * gAF / (gAF + 27.13);
+        const bA = signum(bD) * 400 * bAF / (bAF + 27.13);
+        const a2 = (11 * rA + -12 * gA + bA) / 11;
+        const b = (rA + gA - 2 * bA) / 9;
+        const u2 = (20 * rA + 20 * gA + 21 * bA) / 20;
+        const p2 = (40 * rA + 20 * gA + bA) / 20;
+        const atan2 = Math.atan2(b, a2);
+        const atanDegrees = atan2 * 180 / Math.PI;
+        const hue = atanDegrees < 0 ? atanDegrees + 360 : atanDegrees >= 360 ? atanDegrees - 360 : atanDegrees;
+        const hueRadians = hue * Math.PI / 180;
+        const ac = p2 * viewingConditions.nbb;
+        const j = 100 * Math.pow(ac / viewingConditions.aw, viewingConditions.c * viewingConditions.z);
+        const q = 4 / viewingConditions.c * Math.sqrt(j / 100) * (viewingConditions.aw + 4) * viewingConditions.fLRoot;
+        const huePrime = hue < 20.14 ? hue + 360 : hue;
+        const eHue = 0.25 * (Math.cos(huePrime * Math.PI / 180 + 2) + 3.8);
+        const p1 = 5e4 / 13 * eHue * viewingConditions.nc * viewingConditions.ncb;
+        const t2 = p1 * Math.sqrt(a2 * a2 + b * b) / (u2 + 0.305);
+        const alpha = Math.pow(t2, 0.9) * Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73);
+        const c3 = alpha * Math.sqrt(j / 100);
+        const m = c3 * viewingConditions.fLRoot;
+        const s2 = 50 * Math.sqrt(alpha * viewingConditions.c / (viewingConditions.aw + 4));
+        const jstar = (1 + 100 * 7e-3) * j / (1 + 7e-3 * j);
+        const mstar = 1 / 0.0228 * Math.log(1 + 0.0228 * m);
+        const astar = mstar * Math.cos(hueRadians);
+        const bstar = mstar * Math.sin(hueRadians);
+        return new _Cam16(hue, c3, j, q, m, s2, jstar, astar, bstar);
+      }
+      /**
+       * @param j CAM16 lightness
+       * @param c CAM16 chroma
+       * @param h CAM16 hue
+       */
+      static fromJch(j, c3, h) {
+        return _Cam16.fromJchInViewingConditions(j, c3, h, ViewingConditions.DEFAULT);
+      }
+      /**
+       * @param j CAM16 lightness
+       * @param c CAM16 chroma
+       * @param h CAM16 hue
+       * @param viewingConditions Information about the environment where the color
+       *     was observed.
+       */
+      static fromJchInViewingConditions(j, c3, h, viewingConditions) {
+        const q = 4 / viewingConditions.c * Math.sqrt(j / 100) * (viewingConditions.aw + 4) * viewingConditions.fLRoot;
+        const m = c3 * viewingConditions.fLRoot;
+        const alpha = c3 / Math.sqrt(j / 100);
+        const s2 = 50 * Math.sqrt(alpha * viewingConditions.c / (viewingConditions.aw + 4));
+        const hueRadians = h * Math.PI / 180;
+        const jstar = (1 + 100 * 7e-3) * j / (1 + 7e-3 * j);
+        const mstar = 1 / 0.0228 * Math.log(1 + 0.0228 * m);
+        const astar = mstar * Math.cos(hueRadians);
+        const bstar = mstar * Math.sin(hueRadians);
+        return new _Cam16(h, c3, j, q, m, s2, jstar, astar, bstar);
+      }
+      /**
+       * @param jstar CAM16-UCS lightness.
+       * @param astar CAM16-UCS a dimension. Like a* in L*a*b*, it is a Cartesian
+       *     coordinate on the Y axis.
+       * @param bstar CAM16-UCS b dimension. Like a* in L*a*b*, it is a Cartesian
+       *     coordinate on the X axis.
+       */
+      static fromUcs(jstar, astar, bstar) {
+        return _Cam16.fromUcsInViewingConditions(jstar, astar, bstar, ViewingConditions.DEFAULT);
+      }
+      /**
+       * @param jstar CAM16-UCS lightness.
+       * @param astar CAM16-UCS a dimension. Like a* in L*a*b*, it is a Cartesian
+       *     coordinate on the Y axis.
+       * @param bstar CAM16-UCS b dimension. Like a* in L*a*b*, it is a Cartesian
+       *     coordinate on the X axis.
+       * @param viewingConditions Information about the environment where the color
+       *     was observed.
+       */
+      static fromUcsInViewingConditions(jstar, astar, bstar, viewingConditions) {
+        const a2 = astar;
+        const b = bstar;
+        const m = Math.sqrt(a2 * a2 + b * b);
+        const M = (Math.exp(m * 0.0228) - 1) / 0.0228;
+        const c3 = M / viewingConditions.fLRoot;
+        let h = Math.atan2(b, a2) * (180 / Math.PI);
+        if (h < 0) {
+          h += 360;
+        }
+        const j = jstar / (1 - (jstar - 100) * 7e-3);
+        return _Cam16.fromJchInViewingConditions(j, c3, h, viewingConditions);
+      }
+      /**
+       *  @return ARGB representation of color, assuming the color was viewed in
+       *     default viewing conditions, which are near-identical to the default
+       *     viewing conditions for sRGB.
+       */
+      toInt() {
+        return this.viewed(ViewingConditions.DEFAULT);
+      }
+      /**
+       * @param viewingConditions Information about the environment where the color
+       *     will be viewed.
+       * @return ARGB representation of color
+       */
+      viewed(viewingConditions) {
+        const alpha = this.chroma === 0 || this.j === 0 ? 0 : this.chroma / Math.sqrt(this.j / 100);
+        const t2 = Math.pow(alpha / Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73), 1 / 0.9);
+        const hRad = this.hue * Math.PI / 180;
+        const eHue = 0.25 * (Math.cos(hRad + 2) + 3.8);
+        const ac = viewingConditions.aw * Math.pow(this.j / 100, 1 / viewingConditions.c / viewingConditions.z);
+        const p1 = eHue * (5e4 / 13) * viewingConditions.nc * viewingConditions.ncb;
+        const p2 = ac / viewingConditions.nbb;
+        const hSin = Math.sin(hRad);
+        const hCos = Math.cos(hRad);
+        const gamma = 23 * (p2 + 0.305) * t2 / (23 * p1 + 11 * t2 * hCos + 108 * t2 * hSin);
+        const a2 = gamma * hCos;
+        const b = gamma * hSin;
+        const rA = (460 * p2 + 451 * a2 + 288 * b) / 1403;
+        const gA = (460 * p2 - 891 * a2 - 261 * b) / 1403;
+        const bA = (460 * p2 - 220 * a2 - 6300 * b) / 1403;
+        const rCBase = Math.max(0, 27.13 * Math.abs(rA) / (400 - Math.abs(rA)));
+        const rC = signum(rA) * (100 / viewingConditions.fl) * Math.pow(rCBase, 1 / 0.42);
+        const gCBase = Math.max(0, 27.13 * Math.abs(gA) / (400 - Math.abs(gA)));
+        const gC = signum(gA) * (100 / viewingConditions.fl) * Math.pow(gCBase, 1 / 0.42);
+        const bCBase = Math.max(0, 27.13 * Math.abs(bA) / (400 - Math.abs(bA)));
+        const bC = signum(bA) * (100 / viewingConditions.fl) * Math.pow(bCBase, 1 / 0.42);
+        const rF = rC / viewingConditions.rgbD[0];
+        const gF = gC / viewingConditions.rgbD[1];
+        const bF = bC / viewingConditions.rgbD[2];
+        const x2 = 1.86206786 * rF - 1.01125463 * gF + 0.14918677 * bF;
+        const y2 = 0.38752654 * rF + 0.62144744 * gF - 897398e-8 * bF;
+        const z = -0.0158415 * rF - 0.03412294 * gF + 1.04996444 * bF;
+        const argb = argbFromXyz(x2, y2, z);
+        return argb;
+      }
+      /// Given color expressed in XYZ and viewed in [viewingConditions], convert to
+      /// CAM16.
+      static fromXyzInViewingConditions(x2, y2, z, viewingConditions) {
+        const rC = 0.401288 * x2 + 0.650173 * y2 - 0.051461 * z;
+        const gC = -0.250268 * x2 + 1.204414 * y2 + 0.045854 * z;
+        const bC = -2079e-6 * x2 + 0.048952 * y2 + 0.953127 * z;
+        const rD = viewingConditions.rgbD[0] * rC;
+        const gD = viewingConditions.rgbD[1] * gC;
+        const bD = viewingConditions.rgbD[2] * bC;
+        const rAF = Math.pow(viewingConditions.fl * Math.abs(rD) / 100, 0.42);
+        const gAF = Math.pow(viewingConditions.fl * Math.abs(gD) / 100, 0.42);
+        const bAF = Math.pow(viewingConditions.fl * Math.abs(bD) / 100, 0.42);
+        const rA = signum(rD) * 400 * rAF / (rAF + 27.13);
+        const gA = signum(gD) * 400 * gAF / (gAF + 27.13);
+        const bA = signum(bD) * 400 * bAF / (bAF + 27.13);
+        const a2 = (11 * rA + -12 * gA + bA) / 11;
+        const b = (rA + gA - 2 * bA) / 9;
+        const u2 = (20 * rA + 20 * gA + 21 * bA) / 20;
+        const p2 = (40 * rA + 20 * gA + bA) / 20;
+        const atan2 = Math.atan2(b, a2);
+        const atanDegrees = atan2 * 180 / Math.PI;
+        const hue = atanDegrees < 0 ? atanDegrees + 360 : atanDegrees >= 360 ? atanDegrees - 360 : atanDegrees;
+        const hueRadians = hue * Math.PI / 180;
+        const ac = p2 * viewingConditions.nbb;
+        const J = 100 * Math.pow(ac / viewingConditions.aw, viewingConditions.c * viewingConditions.z);
+        const Q = 4 / viewingConditions.c * Math.sqrt(J / 100) * (viewingConditions.aw + 4) * viewingConditions.fLRoot;
+        const huePrime = hue < 20.14 ? hue + 360 : hue;
+        const eHue = 1 / 4 * (Math.cos(huePrime * Math.PI / 180 + 2) + 3.8);
+        const p1 = 5e4 / 13 * eHue * viewingConditions.nc * viewingConditions.ncb;
+        const t2 = p1 * Math.sqrt(a2 * a2 + b * b) / (u2 + 0.305);
+        const alpha = Math.pow(t2, 0.9) * Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73);
+        const C2 = alpha * Math.sqrt(J / 100);
+        const M = C2 * viewingConditions.fLRoot;
+        const s2 = 50 * Math.sqrt(alpha * viewingConditions.c / (viewingConditions.aw + 4));
+        const jstar = (1 + 100 * 7e-3) * J / (1 + 7e-3 * J);
+        const mstar = Math.log(1 + 0.0228 * M) / 0.0228;
+        const astar = mstar * Math.cos(hueRadians);
+        const bstar = mstar * Math.sin(hueRadians);
+        return new _Cam16(hue, C2, J, Q, M, s2, jstar, astar, bstar);
+      }
+      /// XYZ representation of CAM16 seen in [viewingConditions].
+      xyzInViewingConditions(viewingConditions) {
+        const alpha = this.chroma === 0 || this.j === 0 ? 0 : this.chroma / Math.sqrt(this.j / 100);
+        const t2 = Math.pow(alpha / Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73), 1 / 0.9);
+        const hRad = this.hue * Math.PI / 180;
+        const eHue = 0.25 * (Math.cos(hRad + 2) + 3.8);
+        const ac = viewingConditions.aw * Math.pow(this.j / 100, 1 / viewingConditions.c / viewingConditions.z);
+        const p1 = eHue * (5e4 / 13) * viewingConditions.nc * viewingConditions.ncb;
+        const p2 = ac / viewingConditions.nbb;
+        const hSin = Math.sin(hRad);
+        const hCos = Math.cos(hRad);
+        const gamma = 23 * (p2 + 0.305) * t2 / (23 * p1 + 11 * t2 * hCos + 108 * t2 * hSin);
+        const a2 = gamma * hCos;
+        const b = gamma * hSin;
+        const rA = (460 * p2 + 451 * a2 + 288 * b) / 1403;
+        const gA = (460 * p2 - 891 * a2 - 261 * b) / 1403;
+        const bA = (460 * p2 - 220 * a2 - 6300 * b) / 1403;
+        const rCBase = Math.max(0, 27.13 * Math.abs(rA) / (400 - Math.abs(rA)));
+        const rC = signum(rA) * (100 / viewingConditions.fl) * Math.pow(rCBase, 1 / 0.42);
+        const gCBase = Math.max(0, 27.13 * Math.abs(gA) / (400 - Math.abs(gA)));
+        const gC = signum(gA) * (100 / viewingConditions.fl) * Math.pow(gCBase, 1 / 0.42);
+        const bCBase = Math.max(0, 27.13 * Math.abs(bA) / (400 - Math.abs(bA)));
+        const bC = signum(bA) * (100 / viewingConditions.fl) * Math.pow(bCBase, 1 / 0.42);
+        const rF = rC / viewingConditions.rgbD[0];
+        const gF = gC / viewingConditions.rgbD[1];
+        const bF = bC / viewingConditions.rgbD[2];
+        const x2 = 1.86206786 * rF - 1.01125463 * gF + 0.14918677 * bF;
+        const y2 = 0.38752654 * rF + 0.62144744 * gF - 897398e-8 * bF;
+        const z = -0.0158415 * rF - 0.03412294 * gF + 1.04996444 * bF;
+        return [x2, y2, z];
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/hct/hct_solver.js
+var HctSolver;
+var init_hct_solver = __esm({
+  "node_modules/@material/material-color-utilities/hct/hct_solver.js"() {
+    init_color_utils();
+    init_math_utils();
+    init_cam16();
+    init_viewing_conditions();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    HctSolver = class _HctSolver {
+      /**
+       * Sanitizes a small enough angle in radians.
+       *
+       * @param angle An angle in radians; must not deviate too much
+       * from 0.
+       * @return A coterminal angle between 0 and 2pi.
+       */
+      static sanitizeRadians(angle) {
+        return (angle + Math.PI * 8) % (Math.PI * 2);
+      }
+      /**
+       * Delinearizes an RGB component, returning a floating-point
+       * number.
+       *
+       * @param rgbComponent 0.0 <= rgb_component <= 100.0, represents
+       * linear R/G/B channel
+       * @return 0.0 <= output <= 255.0, color channel converted to
+       * regular RGB space
+       */
+      static trueDelinearized(rgbComponent) {
+        const normalized = rgbComponent / 100;
+        let delinearized2 = 0;
+        if (normalized <= 31308e-7) {
+          delinearized2 = normalized * 12.92;
+        } else {
+          delinearized2 = 1.055 * Math.pow(normalized, 1 / 2.4) - 0.055;
+        }
+        return delinearized2 * 255;
+      }
+      static chromaticAdaptation(component) {
+        const af = Math.pow(Math.abs(component), 0.42);
+        return signum(component) * 400 * af / (af + 27.13);
+      }
+      /**
+       * Returns the hue of a linear RGB color in CAM16.
+       *
+       * @param linrgb The linear RGB coordinates of a color.
+       * @return The hue of the color in CAM16, in radians.
+       */
+      static hueOf(linrgb) {
+        const scaledDiscount = matrixMultiply(linrgb, _HctSolver.SCALED_DISCOUNT_FROM_LINRGB);
+        const rA = _HctSolver.chromaticAdaptation(scaledDiscount[0]);
+        const gA = _HctSolver.chromaticAdaptation(scaledDiscount[1]);
+        const bA = _HctSolver.chromaticAdaptation(scaledDiscount[2]);
+        const a2 = (11 * rA + -12 * gA + bA) / 11;
+        const b = (rA + gA - 2 * bA) / 9;
+        return Math.atan2(b, a2);
+      }
+      static areInCyclicOrder(a2, b, c3) {
+        const deltaAB = _HctSolver.sanitizeRadians(b - a2);
+        const deltaAC = _HctSolver.sanitizeRadians(c3 - a2);
+        return deltaAB < deltaAC;
+      }
+      /**
+       * Solves the lerp equation.
+       *
+       * @param source The starting number.
+       * @param mid The number in the middle.
+       * @param target The ending number.
+       * @return A number t such that lerp(source, target, t) = mid.
+       */
+      static intercept(source, mid, target) {
+        return (mid - source) / (target - source);
+      }
+      static lerpPoint(source, t2, target) {
+        return [
+          source[0] + (target[0] - source[0]) * t2,
+          source[1] + (target[1] - source[1]) * t2,
+          source[2] + (target[2] - source[2]) * t2
+        ];
+      }
+      /**
+       * Intersects a segment with a plane.
+       *
+       * @param source The coordinates of point A.
+       * @param coordinate The R-, G-, or B-coordinate of the plane.
+       * @param target The coordinates of point B.
+       * @param axis The axis the plane is perpendicular with. (0: R, 1:
+       * G, 2: B)
+       * @return The intersection point of the segment AB with the plane
+       * R=coordinate, G=coordinate, or B=coordinate
+       */
+      static setCoordinate(source, coordinate, target, axis) {
+        const t2 = _HctSolver.intercept(source[axis], coordinate, target[axis]);
+        return _HctSolver.lerpPoint(source, t2, target);
+      }
+      static isBounded(x2) {
+        return 0 <= x2 && x2 <= 100;
+      }
+      /**
+       * Returns the nth possible vertex of the polygonal intersection.
+       *
+       * @param y The Y value of the plane.
+       * @param n The zero-based index of the point. 0 <= n <= 11.
+       * @return The nth possible vertex of the polygonal intersection
+       * of the y plane and the RGB cube, in linear RGB coordinates, if
+       * it exists. If this possible vertex lies outside of the cube,
+       * [-1.0, -1.0, -1.0] is returned.
+       */
+      static nthVertex(y2, n2) {
+        const kR = _HctSolver.Y_FROM_LINRGB[0];
+        const kG = _HctSolver.Y_FROM_LINRGB[1];
+        const kB = _HctSolver.Y_FROM_LINRGB[2];
+        const coordA = n2 % 4 <= 1 ? 0 : 100;
+        const coordB = n2 % 2 === 0 ? 0 : 100;
+        if (n2 < 4) {
+          const g = coordA;
+          const b = coordB;
+          const r2 = (y2 - g * kG - b * kB) / kR;
+          if (_HctSolver.isBounded(r2)) {
+            return [r2, g, b];
+          } else {
+            return [-1, -1, -1];
+          }
+        } else if (n2 < 8) {
+          const b = coordA;
+          const r2 = coordB;
+          const g = (y2 - r2 * kR - b * kB) / kG;
+          if (_HctSolver.isBounded(g)) {
+            return [r2, g, b];
+          } else {
+            return [-1, -1, -1];
+          }
+        } else {
+          const r2 = coordA;
+          const g = coordB;
+          const b = (y2 - r2 * kR - g * kG) / kB;
+          if (_HctSolver.isBounded(b)) {
+            return [r2, g, b];
+          } else {
+            return [-1, -1, -1];
+          }
+        }
+      }
+      /**
+       * Finds the segment containing the desired color.
+       *
+       * @param y The Y value of the color.
+       * @param targetHue The hue of the color.
+       * @return A list of two sets of linear RGB coordinates, each
+       * corresponding to an endpoint of the segment containing the
+       * desired color.
+       */
+      static bisectToSegment(y2, targetHue) {
+        let left = [-1, -1, -1];
+        let right = left;
+        let leftHue = 0;
+        let rightHue = 0;
+        let initialized = false;
+        let uncut = true;
+        for (let n2 = 0; n2 < 12; n2++) {
+          const mid = _HctSolver.nthVertex(y2, n2);
+          if (mid[0] < 0) {
+            continue;
+          }
+          const midHue = _HctSolver.hueOf(mid);
+          if (!initialized) {
+            left = mid;
+            right = mid;
+            leftHue = midHue;
+            rightHue = midHue;
+            initialized = true;
+            continue;
+          }
+          if (uncut || _HctSolver.areInCyclicOrder(leftHue, midHue, rightHue)) {
+            uncut = false;
+            if (_HctSolver.areInCyclicOrder(leftHue, targetHue, midHue)) {
+              right = mid;
+              rightHue = midHue;
+            } else {
+              left = mid;
+              leftHue = midHue;
+            }
+          }
+        }
+        return [left, right];
+      }
+      static midpoint(a2, b) {
+        return [
+          (a2[0] + b[0]) / 2,
+          (a2[1] + b[1]) / 2,
+          (a2[2] + b[2]) / 2
+        ];
+      }
+      static criticalPlaneBelow(x2) {
+        return Math.floor(x2 - 0.5);
+      }
+      static criticalPlaneAbove(x2) {
+        return Math.ceil(x2 - 0.5);
+      }
+      /**
+       * Finds a color with the given Y and hue on the boundary of the
+       * cube.
+       *
+       * @param y The Y value of the color.
+       * @param targetHue The hue of the color.
+       * @return The desired color, in linear RGB coordinates.
+       */
+      static bisectToLimit(y2, targetHue) {
+        const segment = _HctSolver.bisectToSegment(y2, targetHue);
+        let left = segment[0];
+        let leftHue = _HctSolver.hueOf(left);
+        let right = segment[1];
+        for (let axis = 0; axis < 3; axis++) {
+          if (left[axis] !== right[axis]) {
+            let lPlane = -1;
+            let rPlane = 255;
+            if (left[axis] < right[axis]) {
+              lPlane = _HctSolver.criticalPlaneBelow(_HctSolver.trueDelinearized(left[axis]));
+              rPlane = _HctSolver.criticalPlaneAbove(_HctSolver.trueDelinearized(right[axis]));
+            } else {
+              lPlane = _HctSolver.criticalPlaneAbove(_HctSolver.trueDelinearized(left[axis]));
+              rPlane = _HctSolver.criticalPlaneBelow(_HctSolver.trueDelinearized(right[axis]));
+            }
+            for (let i2 = 0; i2 < 8; i2++) {
+              if (Math.abs(rPlane - lPlane) <= 1) {
+                break;
+              } else {
+                const mPlane = Math.floor((lPlane + rPlane) / 2);
+                const midPlaneCoordinate = _HctSolver.CRITICAL_PLANES[mPlane];
+                const mid = _HctSolver.setCoordinate(left, midPlaneCoordinate, right, axis);
+                const midHue = _HctSolver.hueOf(mid);
+                if (_HctSolver.areInCyclicOrder(leftHue, targetHue, midHue)) {
+                  right = mid;
+                  rPlane = mPlane;
+                } else {
+                  left = mid;
+                  leftHue = midHue;
+                  lPlane = mPlane;
+                }
+              }
+            }
+          }
+        }
+        return _HctSolver.midpoint(left, right);
+      }
+      static inverseChromaticAdaptation(adapted) {
+        const adaptedAbs = Math.abs(adapted);
+        const base = Math.max(0, 27.13 * adaptedAbs / (400 - adaptedAbs));
+        return signum(adapted) * Math.pow(base, 1 / 0.42);
+      }
+      /**
+       * Finds a color with the given hue, chroma, and Y.
+       *
+       * @param hueRadians The desired hue in radians.
+       * @param chroma The desired chroma.
+       * @param y The desired Y.
+       * @return The desired color as a hexadecimal integer, if found; 0
+       * otherwise.
+       */
+      static findResultByJ(hueRadians, chroma, y2) {
+        let j = Math.sqrt(y2) * 11;
+        const viewingConditions = ViewingConditions.DEFAULT;
+        const tInnerCoeff = 1 / Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73);
+        const eHue = 0.25 * (Math.cos(hueRadians + 2) + 3.8);
+        const p1 = eHue * (5e4 / 13) * viewingConditions.nc * viewingConditions.ncb;
+        const hSin = Math.sin(hueRadians);
+        const hCos = Math.cos(hueRadians);
+        for (let iterationRound = 0; iterationRound < 5; iterationRound++) {
+          const jNormalized = j / 100;
+          const alpha = chroma === 0 || j === 0 ? 0 : chroma / Math.sqrt(jNormalized);
+          const t2 = Math.pow(alpha * tInnerCoeff, 1 / 0.9);
+          const ac = viewingConditions.aw * Math.pow(jNormalized, 1 / viewingConditions.c / viewingConditions.z);
+          const p2 = ac / viewingConditions.nbb;
+          const gamma = 23 * (p2 + 0.305) * t2 / (23 * p1 + 11 * t2 * hCos + 108 * t2 * hSin);
+          const a2 = gamma * hCos;
+          const b = gamma * hSin;
+          const rA = (460 * p2 + 451 * a2 + 288 * b) / 1403;
+          const gA = (460 * p2 - 891 * a2 - 261 * b) / 1403;
+          const bA = (460 * p2 - 220 * a2 - 6300 * b) / 1403;
+          const rCScaled = _HctSolver.inverseChromaticAdaptation(rA);
+          const gCScaled = _HctSolver.inverseChromaticAdaptation(gA);
+          const bCScaled = _HctSolver.inverseChromaticAdaptation(bA);
+          const linrgb = matrixMultiply([rCScaled, gCScaled, bCScaled], _HctSolver.LINRGB_FROM_SCALED_DISCOUNT);
+          if (linrgb[0] < 0 || linrgb[1] < 0 || linrgb[2] < 0) {
+            return 0;
+          }
+          const kR = _HctSolver.Y_FROM_LINRGB[0];
+          const kG = _HctSolver.Y_FROM_LINRGB[1];
+          const kB = _HctSolver.Y_FROM_LINRGB[2];
+          const fnj = kR * linrgb[0] + kG * linrgb[1] + kB * linrgb[2];
+          if (fnj <= 0) {
+            return 0;
+          }
+          if (iterationRound === 4 || Math.abs(fnj - y2) < 2e-3) {
+            if (linrgb[0] > 100.01 || linrgb[1] > 100.01 || linrgb[2] > 100.01) {
+              return 0;
+            }
+            return argbFromLinrgb(linrgb);
+          }
+          j = j - (fnj - y2) * j / (2 * fnj);
+        }
+        return 0;
+      }
+      /**
+       * Finds an sRGB color with the given hue, chroma, and L*, if
+       * possible.
+       *
+       * @param hueDegrees The desired hue, in degrees.
+       * @param chroma The desired chroma.
+       * @param lstar The desired L*.
+       * @return A hexadecimal representing the sRGB color. The color
+       * has sufficiently close hue, chroma, and L* to the desired
+       * values, if possible; otherwise, the hue and L* will be
+       * sufficiently close, and chroma will be maximized.
+       */
+      static solveToInt(hueDegrees, chroma, lstar) {
+        if (chroma < 1e-4 || lstar < 1e-4 || lstar > 99.9999) {
+          return argbFromLstar(lstar);
+        }
+        hueDegrees = sanitizeDegreesDouble(hueDegrees);
+        const hueRadians = hueDegrees / 180 * Math.PI;
+        const y2 = yFromLstar(lstar);
+        const exactAnswer = _HctSolver.findResultByJ(hueRadians, chroma, y2);
+        if (exactAnswer !== 0) {
+          return exactAnswer;
+        }
+        const linrgb = _HctSolver.bisectToLimit(y2, hueRadians);
+        return argbFromLinrgb(linrgb);
+      }
+      /**
+       * Finds an sRGB color with the given hue, chroma, and L*, if
+       * possible.
+       *
+       * @param hueDegrees The desired hue, in degrees.
+       * @param chroma The desired chroma.
+       * @param lstar The desired L*.
+       * @return An CAM16 object representing the sRGB color. The color
+       * has sufficiently close hue, chroma, and L* to the desired
+       * values, if possible; otherwise, the hue and L* will be
+       * sufficiently close, and chroma will be maximized.
+       */
+      static solveToCam(hueDegrees, chroma, lstar) {
+        return Cam16.fromInt(_HctSolver.solveToInt(hueDegrees, chroma, lstar));
+      }
+    };
+    HctSolver.SCALED_DISCOUNT_FROM_LINRGB = [
+      [
+        0.001200833568784504,
+        0.002389694492170889,
+        2795742885861124e-19
+      ],
+      [
+        5891086651375999e-19,
+        0.0029785502573438758,
+        3270666104008398e-19
+      ],
+      [
+        10146692491640572e-20,
+        5364214359186694e-19,
+        0.0032979401770712076
+      ]
+    ];
+    HctSolver.LINRGB_FROM_SCALED_DISCOUNT = [
+      [
+        1373.2198709594231,
+        -1100.4251190754821,
+        -7.278681089101213
+      ],
+      [
+        -271.815969077903,
+        559.6580465940733,
+        -32.46047482791194
+      ],
+      [
+        1.9622899599665666,
+        -57.173814538844006,
+        308.7233197812385
+      ]
+    ];
+    HctSolver.Y_FROM_LINRGB = [0.2126, 0.7152, 0.0722];
+    HctSolver.CRITICAL_PLANES = [
+      0.015176349177441876,
+      0.045529047532325624,
+      0.07588174588720938,
+      0.10623444424209313,
+      0.13658714259697685,
+      0.16693984095186062,
+      0.19729253930674434,
+      0.2276452376616281,
+      0.2579979360165119,
+      0.28835063437139563,
+      0.3188300904430532,
+      0.350925934958123,
+      0.3848314933096426,
+      0.42057480301049466,
+      0.458183274052838,
+      0.4976837250274023,
+      0.5391024159806381,
+      0.5824650784040898,
+      0.6277969426914107,
+      0.6751227633498623,
+      0.7244668422128921,
+      0.775853049866786,
+      0.829304845476233,
+      0.8848452951698498,
+      0.942497089126609,
+      1.0022825574869039,
+      1.0642236851973577,
+      1.1283421258858297,
+      1.1946592148522128,
+      1.2631959812511864,
+      1.3339731595349034,
+      1.407011200216447,
+      1.4823302800086415,
+      1.5599503113873272,
+      1.6398909516233677,
+      1.7221716113234105,
+      1.8068114625156377,
+      1.8938294463134073,
+      1.9832442801866852,
+      2.075074464868551,
+      2.1693382909216234,
+      2.2660538449872063,
+      2.36523901573795,
+      2.4669114995532007,
+      2.5710888059345764,
+      2.6777882626779785,
+      2.7870270208169257,
+      2.898822059350997,
+      3.0131901897720907,
+      3.1301480604002863,
+      3.2497121605402226,
+      3.3718988244681087,
+      3.4967242352587946,
+      3.624204428461639,
+      3.754355295633311,
+      3.887192587735158,
+      4.022731918402185,
+      4.160988767090289,
+      4.301978482107941,
+      4.445716283538092,
+      4.592217266055746,
+      4.741496401646282,
+      4.893568542229298,
+      5.048448422192488,
+      5.20615066083972,
+      5.3666897647573375,
+      5.5300801301023865,
+      5.696336044816294,
+      5.865471690767354,
+      6.037501145825082,
+      6.212438385869475,
+      6.390297286737924,
+      6.571091626112461,
+      6.7548350853498045,
+      6.941541251256611,
+      7.131223617812143,
+      7.323895587840543,
+      7.5195704746346665,
+      7.7182615035334345,
+      7.919981813454504,
+      8.124744458384042,
+      8.332562408825165,
+      8.543448553206703,
+      8.757415699253682,
+      8.974476575321063,
+      9.194643831691977,
+      9.417930041841839,
+      9.644347703669503,
+      9.873909240696694,
+      10.106627003236781,
+      10.342513269534024,
+      10.58158024687427,
+      10.8238400726681,
+      11.069304815507364,
+      11.317986476196008,
+      11.569896988756009,
+      11.825048221409341,
+      12.083451977536606,
+      12.345119996613247,
+      12.610063955123938,
+      12.878295467455942,
+      13.149826086772048,
+      13.42466730586372,
+      13.702830557985108,
+      13.984327217668513,
+      14.269168601521828,
+      14.55736596900856,
+      14.848930523210871,
+      15.143873411576273,
+      15.44220572664832,
+      15.743938506781891,
+      16.04908273684337,
+      16.35764934889634,
+      16.66964922287304,
+      16.985093187232053,
+      17.30399201960269,
+      17.62635644741625,
+      17.95219714852476,
+      18.281524751807332,
+      18.614349837764564,
+      18.95068293910138,
+      19.290534541298456,
+      19.633915083172692,
+      19.98083495742689,
+      20.331304511189067,
+      20.685334046541502,
+      21.042933821039977,
+      21.404114048223256,
+      21.76888489811322,
+      22.137256497705877,
+      22.50923893145328,
+      22.884842241736916,
+      23.264076429332462,
+      23.6469514538663,
+      24.033477234264016,
+      24.42366364919083,
+      24.817520537484558,
+      25.21505769858089,
+      25.61628489293138,
+      26.021211842414342,
+      26.429848230738664,
+      26.842203703840827,
+      27.258287870275353,
+      27.678110301598522,
+      28.10168053274597,
+      28.529008062403893,
+      28.96010235337422,
+      29.39497283293396,
+      29.83362889318845,
+      30.276079891419332,
+      30.722335150426627,
+      31.172403958865512,
+      31.62629557157785,
+      32.08401920991837,
+      32.54558406207592,
+      33.010999283389665,
+      33.4802739966603,
+      33.953417292456834,
+      34.430438229418264,
+      34.911345834551085,
+      35.39614910352207,
+      35.88485700094671,
+      36.37747846067349,
+      36.87402238606382,
+      37.37449765026789,
+      37.87891309649659,
+      38.38727753828926,
+      38.89959975977785,
+      39.41588851594697,
+      39.93615253289054,
+      40.460400508064545,
+      40.98864111053629,
+      41.520882981230194,
+      42.05713473317016,
+      42.597404951718396,
+      43.141702194811224,
+      43.6900349931913,
+      44.24241185063697,
+      44.798841244188324,
+      45.35933162437017,
+      45.92389141541209,
+      46.49252901546552,
+      47.065252796817916,
+      47.64207110610409,
+      48.22299226451468,
+      48.808024568002054,
+      49.3971762874833,
+      49.9904556690408,
+      50.587870934119984,
+      51.189430279724725,
+      51.79514187861014,
+      52.40501387947288,
+      53.0190544071392,
+      53.637271562750364,
+      54.259673423945976,
+      54.88626804504493,
+      55.517063457223934,
+      56.15206766869424,
+      56.79128866487574,
+      57.43473440856916,
+      58.08241284012621,
+      58.734331877617365,
+      59.39049941699807,
+      60.05092333227251,
+      60.715611475655585,
+      61.38457167773311,
+      62.057811747619894,
+      62.7353394731159,
+      63.417162620860914,
+      64.10328893648692,
+      64.79372614476921,
+      65.48848194977529,
+      66.18756403501224,
+      66.89098006357258,
+      67.59873767827808,
+      68.31084450182222,
+      69.02730813691093,
+      69.74813616640164,
+      70.47333615344107,
+      71.20291564160104,
+      71.93688215501312,
+      72.67524319850172,
+      73.41800625771542,
+      74.16517879925733,
+      74.9167682708136,
+      75.67278210128072,
+      76.43322770089146,
+      77.1981124613393,
+      77.96744375590167,
+      78.74122893956174,
+      79.51947534912904,
+      80.30219030335869,
+      81.08938110306934,
+      81.88105503125999,
+      82.67721935322541,
+      83.4778813166706,
+      84.28304815182372,
+      85.09272707154808,
+      85.90692527145302,
+      86.72564993000343,
+      87.54890820862819,
+      88.3767072518277,
+      89.2090541872801,
+      90.04595612594655,
+      90.88742016217518,
+      91.73345337380438,
+      92.58406282226491,
+      93.43925555268066,
+      94.29903859396902,
+      95.16341895893969,
+      96.03240364439274,
+      96.9059996312159,
+      97.78421388448044,
+      98.6670533535366,
+      99.55452497210776
+    ];
+  }
+});
+
+// node_modules/@material/material-color-utilities/hct/hct.js
+var Hct;
+var init_hct = __esm({
+  "node_modules/@material/material-color-utilities/hct/hct.js"() {
+    init_color_utils();
+    init_cam16();
+    init_hct_solver();
+    init_viewing_conditions();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    Hct = class _Hct {
+      static from(hue, chroma, tone) {
+        return new _Hct(HctSolver.solveToInt(hue, chroma, tone));
+      }
+      /**
+       * @param argb ARGB representation of a color.
+       * @return HCT representation of a color in default viewing conditions
+       */
+      static fromInt(argb) {
+        return new _Hct(argb);
+      }
+      toInt() {
+        return this.argb;
+      }
+      /**
+       * A number, in degrees, representing ex. red, orange, yellow, etc.
+       * Ranges from 0 <= hue < 360.
+       */
+      get hue() {
+        return this.internalHue;
+      }
+      /**
+       * @param newHue 0 <= newHue < 360; invalid values are corrected.
+       * Chroma may decrease because chroma has a different maximum for any given
+       * hue and tone.
+       */
+      set hue(newHue) {
+        this.setInternalState(HctSolver.solveToInt(newHue, this.internalChroma, this.internalTone));
+      }
+      get chroma() {
+        return this.internalChroma;
+      }
+      /**
+       * @param newChroma 0 <= newChroma < ?
+       * Chroma may decrease because chroma has a different maximum for any given
+       * hue and tone.
+       */
+      set chroma(newChroma) {
+        this.setInternalState(HctSolver.solveToInt(this.internalHue, newChroma, this.internalTone));
+      }
+      /** Lightness. Ranges from 0 to 100. */
+      get tone() {
+        return this.internalTone;
+      }
+      /**
+       * @param newTone 0 <= newTone <= 100; invalid valids are corrected.
+       * Chroma may decrease because chroma has a different maximum for any given
+       * hue and tone.
+       */
+      set tone(newTone) {
+        this.setInternalState(HctSolver.solveToInt(this.internalHue, this.internalChroma, newTone));
+      }
+      constructor(argb) {
+        this.argb = argb;
+        const cam = Cam16.fromInt(argb);
+        this.internalHue = cam.hue;
+        this.internalChroma = cam.chroma;
+        this.internalTone = lstarFromArgb(argb);
+        this.argb = argb;
+      }
+      setInternalState(argb) {
+        const cam = Cam16.fromInt(argb);
+        this.internalHue = cam.hue;
+        this.internalChroma = cam.chroma;
+        this.internalTone = lstarFromArgb(argb);
+        this.argb = argb;
+      }
+      /**
+       * Translates a color into different [ViewingConditions].
+       *
+       * Colors change appearance. They look different with lights on versus off,
+       * the same color, as in hex code, on white looks different when on black.
+       * This is called color relativity, most famously explicated by Josef Albers
+       * in Interaction of Color.
+       *
+       * In color science, color appearance models can account for this and
+       * calculate the appearance of a color in different settings. HCT is based on
+       * CAM16, a color appearance model, and uses it to make these calculations.
+       *
+       * See [ViewingConditions.make] for parameters affecting color appearance.
+       */
+      inViewingConditions(vc) {
+        const cam = Cam16.fromInt(this.toInt());
+        const viewedInVc = cam.xyzInViewingConditions(vc);
+        const recastInVc = Cam16.fromXyzInViewingConditions(viewedInVc[0], viewedInVc[1], viewedInVc[2], ViewingConditions.make());
+        const recastHct = _Hct.from(recastInVc.hue, recastInVc.chroma, lstarFromY(viewedInVc[1]));
+        return recastHct;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/blend/blend.js
+var Blend;
+var init_blend = __esm({
+  "node_modules/@material/material-color-utilities/blend/blend.js"() {
+    init_cam16();
+    init_hct();
+    init_color_utils();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    Blend = class _Blend {
+      /**
+       * Blend the design color's HCT hue towards the key color's HCT
+       * hue, in a way that leaves the original color recognizable and
+       * recognizably shifted towards the key color.
+       *
+       * @param designColor ARGB representation of an arbitrary color.
+       * @param sourceColor ARGB representation of the main theme color.
+       * @return The design color with a hue shifted towards the
+       * system's color, a slightly warmer/cooler variant of the design
+       * color's hue.
+       */
+      static harmonize(designColor, sourceColor) {
+        const fromHct = Hct.fromInt(designColor);
+        const toHct = Hct.fromInt(sourceColor);
+        const differenceDegrees2 = differenceDegrees(fromHct.hue, toHct.hue);
+        const rotationDegrees = Math.min(differenceDegrees2 * 0.5, 15);
+        const outputHue = sanitizeDegreesDouble(fromHct.hue + rotationDegrees * rotationDirection(fromHct.hue, toHct.hue));
+        return Hct.from(outputHue, fromHct.chroma, fromHct.tone).toInt();
+      }
+      /**
+       * Blends hue from one color into another. The chroma and tone of
+       * the original color are maintained.
+       *
+       * @param from ARGB representation of color
+       * @param to ARGB representation of color
+       * @param amount how much blending to perform; 0.0 >= and <= 1.0
+       * @return from, with a hue blended towards to. Chroma and tone
+       * are constant.
+       */
+      static hctHue(from, to2, amount) {
+        const ucs = _Blend.cam16Ucs(from, to2, amount);
+        const ucsCam = Cam16.fromInt(ucs);
+        const fromCam = Cam16.fromInt(from);
+        const blended = Hct.from(ucsCam.hue, fromCam.chroma, lstarFromArgb(from));
+        return blended.toInt();
+      }
+      /**
+       * Blend in CAM16-UCS space.
+       *
+       * @param from ARGB representation of color
+       * @param to ARGB representation of color
+       * @param amount how much blending to perform; 0.0 >= and <= 1.0
+       * @return from, blended towards to. Hue, chroma, and tone will
+       * change.
+       */
+      static cam16Ucs(from, to2, amount) {
+        const fromCam = Cam16.fromInt(from);
+        const toCam = Cam16.fromInt(to2);
+        const fromJ = fromCam.jstar;
+        const fromA = fromCam.astar;
+        const fromB = fromCam.bstar;
+        const toJ = toCam.jstar;
+        const toA = toCam.astar;
+        const toB = toCam.bstar;
+        const jstar = fromJ + (toJ - fromJ) * amount;
+        const astar = fromA + (toA - fromA) * amount;
+        const bstar = fromB + (toB - fromB) * amount;
+        return Cam16.fromUcs(jstar, astar, bstar).toInt();
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/contrast/contrast.js
+var Contrast;
+var init_contrast = __esm({
+  "node_modules/@material/material-color-utilities/contrast/contrast.js"() {
+    init_color_utils();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    Contrast = class _Contrast {
+      /**
+       * Returns a contrast ratio, which ranges from 1 to 21.
+       *
+       * @param toneA Tone between 0 and 100. Values outside will be clamped.
+       * @param toneB Tone between 0 and 100. Values outside will be clamped.
+       */
+      static ratioOfTones(toneA, toneB) {
+        toneA = clampDouble(0, 100, toneA);
+        toneB = clampDouble(0, 100, toneB);
+        return _Contrast.ratioOfYs(yFromLstar(toneA), yFromLstar(toneB));
+      }
+      static ratioOfYs(y1, y2) {
+        const lighter = y1 > y2 ? y1 : y2;
+        const darker = lighter === y2 ? y1 : y2;
+        return (lighter + 5) / (darker + 5);
+      }
+      /**
+       * Returns a tone >= tone parameter that ensures ratio parameter.
+       * Return value is between 0 and 100.
+       * Returns -1 if ratio cannot be achieved with tone parameter.
+       *
+       * @param tone Tone return value must contrast with.
+       * Range is 0 to 100. Invalid values will result in -1 being returned.
+       * @param ratio Contrast ratio of return value and tone.
+       * Range is 1 to 21, invalid values have undefined behavior.
+       */
+      static lighter(tone, ratio) {
+        if (tone < 0 || tone > 100) {
+          return -1;
+        }
+        const darkY = yFromLstar(tone);
+        const lightY = ratio * (darkY + 5) - 5;
+        const realContrast = _Contrast.ratioOfYs(lightY, darkY);
+        const delta = Math.abs(realContrast - ratio);
+        if (realContrast < ratio && delta > 0.04) {
+          return -1;
+        }
+        const returnValue = lstarFromY(lightY) + 0.4;
+        if (returnValue < 0 || returnValue > 100) {
+          return -1;
+        }
+        return returnValue;
+      }
+      /**
+       * Returns a tone <= tone parameter that ensures ratio parameter.
+       * Return value is between 0 and 100.
+       * Returns -1 if ratio cannot be achieved with tone parameter.
+       *
+       * @param tone Tone return value must contrast with.
+       * Range is 0 to 100. Invalid values will result in -1 being returned.
+       * @param ratio Contrast ratio of return value and tone.
+       * Range is 1 to 21, invalid values have undefined behavior.
+       */
+      static darker(tone, ratio) {
+        if (tone < 0 || tone > 100) {
+          return -1;
+        }
+        const lightY = yFromLstar(tone);
+        const darkY = (lightY + 5) / ratio - 5;
+        const realContrast = _Contrast.ratioOfYs(lightY, darkY);
+        const delta = Math.abs(realContrast - ratio);
+        if (realContrast < ratio && delta > 0.04) {
+          return -1;
+        }
+        const returnValue = lstarFromY(darkY) - 0.4;
+        if (returnValue < 0 || returnValue > 100) {
+          return -1;
+        }
+        return returnValue;
+      }
+      /**
+       * Returns a tone >= tone parameter that ensures ratio parameter.
+       * Return value is between 0 and 100.
+       * Returns 100 if ratio cannot be achieved with tone parameter.
+       *
+       * This method is unsafe because the returned value is guaranteed to be in
+       * bounds for tone, i.e. between 0 and 100. However, that value may not reach
+       * the ratio with tone. For example, there is no color lighter than T100.
+       *
+       * @param tone Tone return value must contrast with.
+       * Range is 0 to 100. Invalid values will result in 100 being returned.
+       * @param ratio Desired contrast ratio of return value and tone parameter.
+       * Range is 1 to 21, invalid values have undefined behavior.
+       */
+      static lighterUnsafe(tone, ratio) {
+        const lighterSafe = _Contrast.lighter(tone, ratio);
+        return lighterSafe < 0 ? 100 : lighterSafe;
+      }
+      /**
+       * Returns a tone >= tone parameter that ensures ratio parameter.
+       * Return value is between 0 and 100.
+       * Returns 100 if ratio cannot be achieved with tone parameter.
+       *
+       * This method is unsafe because the returned value is guaranteed to be in
+       * bounds for tone, i.e. between 0 and 100. However, that value may not reach
+       * the [ratio with [tone]. For example, there is no color darker than T0.
+       *
+       * @param tone Tone return value must contrast with.
+       * Range is 0 to 100. Invalid values will result in 0 being returned.
+       * @param ratio Desired contrast ratio of return value and tone parameter.
+       * Range is 1 to 21, invalid values have undefined behavior.
+       */
+      static darkerUnsafe(tone, ratio) {
+        const darkerSafe = _Contrast.darker(tone, ratio);
+        return darkerSafe < 0 ? 0 : darkerSafe;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/dislike/dislike_analyzer.js
+var DislikeAnalyzer;
+var init_dislike_analyzer = __esm({
+  "node_modules/@material/material-color-utilities/dislike/dislike_analyzer.js"() {
+    init_hct();
+    /**
+     * @license
+     * Copyright 2023 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    DislikeAnalyzer = class _DislikeAnalyzer {
+      /**
+       * Returns true if a color is disliked.
+       *
+       * @param hct A color to be judged.
+       * @return Whether the color is disliked.
+       *
+       * Disliked is defined as a dark yellow-green that is not neutral.
+       */
+      static isDisliked(hct) {
+        const huePasses = Math.round(hct.hue) >= 90 && Math.round(hct.hue) <= 111;
+        const chromaPasses = Math.round(hct.chroma) > 16;
+        const tonePasses = Math.round(hct.tone) < 65;
+        return huePasses && chromaPasses && tonePasses;
+      }
+      /**
+       * If a color is disliked, lighten it to make it likable.
+       *
+       * @param hct A color to be judged.
+       * @return A new color if the original color is disliked, or the original
+       *   color if it is acceptable.
+       */
+      static fixIfDisliked(hct) {
+        if (_DislikeAnalyzer.isDisliked(hct)) {
+          return Hct.from(hct.hue, hct.chroma, 70);
+        }
+        return hct;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/dynamiccolor/dynamic_color.js
+var DynamicColor;
+var init_dynamic_color = __esm({
+  "node_modules/@material/material-color-utilities/dynamiccolor/dynamic_color.js"() {
+    init_contrast();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    DynamicColor = class _DynamicColor {
+      /**
+       * Create a DynamicColor defined by a TonalPalette and HCT tone.
+       *
+       * @param args Functions with DynamicScheme as input. Must provide a palette
+       * and tone. May provide a background DynamicColor and ToneDeltaConstraint.
+       */
+      static fromPalette(args) {
+        return new _DynamicColor(args.name ?? "", args.palette, args.tone, args.isBackground ?? false, args.background, args.secondBackground, args.contrastCurve, args.toneDeltaPair);
+      }
+      /**
+       * The base constructor for DynamicColor.
+       *
+       * _Strongly_ prefer using one of the convenience constructors. This class is
+       * arguably too flexible to ensure it can support any scenario. Functional
+       * arguments allow  overriding without risks that come with subclasses.
+       *
+       * For example, the default behavior of adjust tone at max contrast
+       * to be at a 7.0 ratio with its background is principled and
+       * matches accessibility guidance. That does not mean it's the desired
+       * approach for _every_ design system, and every color pairing,
+       * always, in every case.
+       *
+       * @param name The name of the dynamic color. Defaults to empty.
+       * @param palette Function that provides a TonalPalette given
+       * DynamicScheme. A TonalPalette is defined by a hue and chroma, so this
+       * replaces the need to specify hue/chroma. By providing a tonal palette, when
+       * contrast adjustments are made, intended chroma can be preserved.
+       * @param tone Function that provides a tone, given a DynamicScheme.
+       * @param isBackground Whether this dynamic color is a background, with
+       * some other color as the foreground. Defaults to false.
+       * @param background The background of the dynamic color (as a function of a
+       *     `DynamicScheme`), if it exists.
+       * @param secondBackground A second background of the dynamic color (as a
+       *     function of a `DynamicScheme`), if it
+       * exists.
+       * @param contrastCurve A `ContrastCurve` object specifying how its contrast
+       * against its background should behave in various contrast levels options.
+       * @param toneDeltaPair A `ToneDeltaPair` object specifying a tone delta
+       * constraint between two colors. One of them must be the color being
+       * constructed.
+       */
+      constructor(name, palette2, tone, isBackground, background, secondBackground, contrastCurve, toneDeltaPair) {
+        this.name = name;
+        this.palette = palette2;
+        this.tone = tone;
+        this.isBackground = isBackground;
+        this.background = background;
+        this.secondBackground = secondBackground;
+        this.contrastCurve = contrastCurve;
+        this.toneDeltaPair = toneDeltaPair;
+        this.hctCache = /* @__PURE__ */ new Map();
+        if (!background && secondBackground) {
+          throw new Error(`Color ${name} has secondBackgrounddefined, but background is not defined.`);
+        }
+        if (!background && contrastCurve) {
+          throw new Error(`Color ${name} has contrastCurvedefined, but background is not defined.`);
+        }
+        if (background && !contrastCurve) {
+          throw new Error(`Color ${name} has backgrounddefined, but contrastCurve is not defined.`);
+        }
+      }
+      /**
+       * Return a ARGB integer (i.e. a hex code).
+       *
+       * @param scheme Defines the conditions of the user interface, for example,
+       * whether or not it is dark mode or light mode, and what the desired
+       * contrast level is.
+       */
+      getArgb(scheme) {
+        return this.getHct(scheme).toInt();
+      }
+      /**
+       * Return a color, expressed in the HCT color space, that this
+       * DynamicColor is under the conditions in scheme.
+       *
+       * @param scheme Defines the conditions of the user interface, for example,
+       * whether or not it is dark mode or light mode, and what the desired
+       * contrast level is.
+       */
+      getHct(scheme) {
+        const cachedAnswer = this.hctCache.get(scheme);
+        if (cachedAnswer != null) {
+          return cachedAnswer;
+        }
+        const tone = this.getTone(scheme);
+        const answer = this.palette(scheme).getHct(tone);
+        if (this.hctCache.size > 4) {
+          this.hctCache.clear();
+        }
+        this.hctCache.set(scheme, answer);
+        return answer;
+      }
+      /**
+       * Return a tone, T in the HCT color space, that this DynamicColor is under
+       * the conditions in scheme.
+       *
+       * @param scheme Defines the conditions of the user interface, for example,
+       * whether or not it is dark mode or light mode, and what the desired
+       * contrast level is.
+       */
+      getTone(scheme) {
+        const decreasingContrast = scheme.contrastLevel < 0;
+        if (this.toneDeltaPair) {
+          const toneDeltaPair = this.toneDeltaPair(scheme);
+          const roleA = toneDeltaPair.roleA;
+          const roleB = toneDeltaPair.roleB;
+          const delta = toneDeltaPair.delta;
+          const polarity = toneDeltaPair.polarity;
+          const stayTogether = toneDeltaPair.stayTogether;
+          const bg = this.background(scheme);
+          const bgTone = bg.getTone(scheme);
+          const aIsNearer = polarity === "nearer" || polarity === "lighter" && !scheme.isDark || polarity === "darker" && scheme.isDark;
+          const nearer = aIsNearer ? roleA : roleB;
+          const farther = aIsNearer ? roleB : roleA;
+          const amNearer = this.name === nearer.name;
+          const expansionDir = scheme.isDark ? 1 : -1;
+          const nContrast = nearer.contrastCurve.get(scheme.contrastLevel);
+          const fContrast = farther.contrastCurve.get(scheme.contrastLevel);
+          const nInitialTone = nearer.tone(scheme);
+          let nTone = Contrast.ratioOfTones(bgTone, nInitialTone) >= nContrast ? nInitialTone : _DynamicColor.foregroundTone(bgTone, nContrast);
+          const fInitialTone = farther.tone(scheme);
+          let fTone = Contrast.ratioOfTones(bgTone, fInitialTone) >= fContrast ? fInitialTone : _DynamicColor.foregroundTone(bgTone, fContrast);
+          if (decreasingContrast) {
+            nTone = _DynamicColor.foregroundTone(bgTone, nContrast);
+            fTone = _DynamicColor.foregroundTone(bgTone, fContrast);
+          }
+          if ((fTone - nTone) * expansionDir >= delta) {
+          } else {
+            fTone = clampDouble(0, 100, nTone + delta * expansionDir);
+            if ((fTone - nTone) * expansionDir >= delta) {
+            } else {
+              nTone = clampDouble(0, 100, fTone - delta * expansionDir);
+            }
+          }
+          if (50 <= nTone && nTone < 60) {
+            if (expansionDir > 0) {
+              nTone = 60;
+              fTone = Math.max(fTone, nTone + delta * expansionDir);
+            } else {
+              nTone = 49;
+              fTone = Math.min(fTone, nTone + delta * expansionDir);
+            }
+          } else if (50 <= fTone && fTone < 60) {
+            if (stayTogether) {
+              if (expansionDir > 0) {
+                nTone = 60;
+                fTone = Math.max(fTone, nTone + delta * expansionDir);
+              } else {
+                nTone = 49;
+                fTone = Math.min(fTone, nTone + delta * expansionDir);
+              }
+            } else {
+              if (expansionDir > 0) {
+                fTone = 60;
+              } else {
+                fTone = 49;
+              }
+            }
+          }
+          return amNearer ? nTone : fTone;
+        } else {
+          let answer = this.tone(scheme);
+          if (this.background == null) {
+            return answer;
+          }
+          const bgTone = this.background(scheme).getTone(scheme);
+          const desiredRatio = this.contrastCurve.get(scheme.contrastLevel);
+          if (Contrast.ratioOfTones(bgTone, answer) >= desiredRatio) {
+          } else {
+            answer = _DynamicColor.foregroundTone(bgTone, desiredRatio);
+          }
+          if (decreasingContrast) {
+            answer = _DynamicColor.foregroundTone(bgTone, desiredRatio);
+          }
+          if (this.isBackground && 50 <= answer && answer < 60) {
+            if (Contrast.ratioOfTones(49, bgTone) >= desiredRatio) {
+              answer = 49;
+            } else {
+              answer = 60;
+            }
+          }
+          if (this.secondBackground) {
+            const [bg1, bg2] = [this.background, this.secondBackground];
+            const [bgTone1, bgTone2] = [bg1(scheme).getTone(scheme), bg2(scheme).getTone(scheme)];
+            const [upper, lower] = [Math.max(bgTone1, bgTone2), Math.min(bgTone1, bgTone2)];
+            if (Contrast.ratioOfTones(upper, answer) >= desiredRatio && Contrast.ratioOfTones(lower, answer) >= desiredRatio) {
+              return answer;
+            }
+            const lightOption = Contrast.lighter(upper, desiredRatio);
+            const darkOption = Contrast.darker(lower, desiredRatio);
+            const availables = [];
+            if (lightOption !== -1)
+              availables.push(lightOption);
+            if (darkOption !== -1)
+              availables.push(darkOption);
+            const prefersLight = _DynamicColor.tonePrefersLightForeground(bgTone1) || _DynamicColor.tonePrefersLightForeground(bgTone2);
+            if (prefersLight) {
+              return lightOption < 0 ? 100 : lightOption;
+            }
+            if (availables.length === 1) {
+              return availables[0];
+            }
+            return darkOption < 0 ? 0 : darkOption;
+          }
+          return answer;
+        }
+      }
+      /**
+       * Given a background tone, find a foreground tone, while ensuring they reach
+       * a contrast ratio that is as close to [ratio] as possible.
+       *
+       * @param bgTone Tone in HCT. Range is 0 to 100, undefined behavior when it
+       *     falls outside that range.
+       * @param ratio The contrast ratio desired between bgTone and the return
+       *     value.
+       */
+      static foregroundTone(bgTone, ratio) {
+        const lighterTone = Contrast.lighterUnsafe(bgTone, ratio);
+        const darkerTone = Contrast.darkerUnsafe(bgTone, ratio);
+        const lighterRatio = Contrast.ratioOfTones(lighterTone, bgTone);
+        const darkerRatio = Contrast.ratioOfTones(darkerTone, bgTone);
+        const preferLighter = _DynamicColor.tonePrefersLightForeground(bgTone);
+        if (preferLighter) {
+          const negligibleDifference = Math.abs(lighterRatio - darkerRatio) < 0.1 && lighterRatio < ratio && darkerRatio < ratio;
+          return lighterRatio >= ratio || lighterRatio >= darkerRatio || negligibleDifference ? lighterTone : darkerTone;
+        } else {
+          return darkerRatio >= ratio || darkerRatio >= lighterRatio ? darkerTone : lighterTone;
+        }
+      }
+      /**
+       * Returns whether [tone] prefers a light foreground.
+       *
+       * People prefer white foregrounds on ~T60-70. Observed over time, and also
+       * by Andrew Somers during research for APCA.
+       *
+       * T60 used as to create the smallest discontinuity possible when skipping
+       * down to T49 in order to ensure light foregrounds.
+       * Since `tertiaryContainer` in dark monochrome scheme requires a tone of
+       * 60, it should not be adjusted. Therefore, 60 is excluded here.
+       */
+      static tonePrefersLightForeground(tone) {
+        return Math.round(tone) < 60;
+      }
+      /**
+       * Returns whether [tone] can reach a contrast ratio of 4.5 with a lighter
+       * color.
+       */
+      static toneAllowsLightForeground(tone) {
+        return Math.round(tone) <= 49;
+      }
+      /**
+       * Adjust a tone such that white has 4.5 contrast, if the tone is
+       * reasonably close to supporting it.
+       */
+      static enableLightForeground(tone) {
+        if (_DynamicColor.tonePrefersLightForeground(tone) && !_DynamicColor.toneAllowsLightForeground(tone)) {
+          return 49;
+        }
+        return tone;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/palettes/tonal_palette.js
+var TonalPalette, KeyColor;
+var init_tonal_palette = __esm({
+  "node_modules/@material/material-color-utilities/palettes/tonal_palette.js"() {
+    init_hct();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    TonalPalette = class _TonalPalette {
+      /**
+       * @param argb ARGB representation of a color
+       * @return Tones matching that color's hue and chroma.
+       */
+      static fromInt(argb) {
+        const hct = Hct.fromInt(argb);
+        return _TonalPalette.fromHct(hct);
+      }
+      /**
+       * @param hct Hct
+       * @return Tones matching that color's hue and chroma.
+       */
+      static fromHct(hct) {
+        return new _TonalPalette(hct.hue, hct.chroma, hct);
+      }
+      /**
+       * @param hue HCT hue
+       * @param chroma HCT chroma
+       * @return Tones matching hue and chroma.
+       */
+      static fromHueAndChroma(hue, chroma) {
+        const keyColor = new KeyColor(hue, chroma).create();
+        return new _TonalPalette(hue, chroma, keyColor);
+      }
+      constructor(hue, chroma, keyColor) {
+        this.hue = hue;
+        this.chroma = chroma;
+        this.keyColor = keyColor;
+        this.cache = /* @__PURE__ */ new Map();
+      }
+      /**
+       * @param tone HCT tone, measured from 0 to 100.
+       * @return ARGB representation of a color with that tone.
+       */
+      tone(tone) {
+        let argb = this.cache.get(tone);
+        if (argb === void 0) {
+          argb = Hct.from(this.hue, this.chroma, tone).toInt();
+          this.cache.set(tone, argb);
+        }
+        return argb;
+      }
+      /**
+       * @param tone HCT tone.
+       * @return HCT representation of a color with that tone.
+       */
+      getHct(tone) {
+        return Hct.fromInt(this.tone(tone));
+      }
+    };
+    KeyColor = class {
+      constructor(hue, requestedChroma) {
+        this.hue = hue;
+        this.requestedChroma = requestedChroma;
+        this.chromaCache = /* @__PURE__ */ new Map();
+        this.maxChromaValue = 200;
+      }
+      /**
+       * Creates a key color from a [hue] and a [chroma].
+       * The key color is the first tone, starting from T50, matching the given hue
+       * and chroma.
+       *
+       * @return Key color [Hct]
+       */
+      create() {
+        const pivotTone = 50;
+        const toneStepSize = 1;
+        const epsilon = 0.01;
+        let lowerTone = 0;
+        let upperTone = 100;
+        while (lowerTone < upperTone) {
+          const midTone = Math.floor((lowerTone + upperTone) / 2);
+          const isAscending = this.maxChroma(midTone) < this.maxChroma(midTone + toneStepSize);
+          const sufficientChroma = this.maxChroma(midTone) >= this.requestedChroma - epsilon;
+          if (sufficientChroma) {
+            if (Math.abs(lowerTone - pivotTone) < Math.abs(upperTone - pivotTone)) {
+              upperTone = midTone;
+            } else {
+              if (lowerTone === midTone) {
+                return Hct.from(this.hue, this.requestedChroma, lowerTone);
+              }
+              lowerTone = midTone;
+            }
+          } else {
+            if (isAscending) {
+              lowerTone = midTone + toneStepSize;
+            } else {
+              upperTone = midTone;
+            }
+          }
+        }
+        return Hct.from(this.hue, this.requestedChroma, lowerTone);
+      }
+      // Find the maximum chroma for a given tone
+      maxChroma(tone) {
+        if (this.chromaCache.has(tone)) {
+          return this.chromaCache.get(tone);
+        }
+        const chroma = Hct.from(this.hue, this.maxChromaValue, tone).chroma;
+        this.chromaCache.set(tone, chroma);
+        return chroma;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/dynamiccolor/contrast_curve.js
+var ContrastCurve;
+var init_contrast_curve = __esm({
+  "node_modules/@material/material-color-utilities/dynamiccolor/contrast_curve.js"() {
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2023 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    ContrastCurve = class {
+      /**
+       * Creates a `ContrastCurve` object.
+       *
+       * @param low Value for contrast level -1.0
+       * @param normal Value for contrast level 0.0
+       * @param medium Value for contrast level 0.5
+       * @param high Value for contrast level 1.0
+       */
+      constructor(low, normal, medium, high) {
+        this.low = low;
+        this.normal = normal;
+        this.medium = medium;
+        this.high = high;
+      }
+      /**
+       * Returns the value at a given contrast level.
+       *
+       * @param contrastLevel The contrast level. 0.0 is the default (normal); -1.0
+       *     is the lowest; 1.0 is the highest.
+       * @return The value. For contrast ratios, a number between 1.0 and 21.0.
+       */
+      get(contrastLevel) {
+        if (contrastLevel <= -1) {
+          return this.low;
+        } else if (contrastLevel < 0) {
+          return lerp(this.low, this.normal, (contrastLevel - -1) / 1);
+        } else if (contrastLevel < 0.5) {
+          return lerp(this.normal, this.medium, (contrastLevel - 0) / 0.5);
+        } else if (contrastLevel < 1) {
+          return lerp(this.medium, this.high, (contrastLevel - 0.5) / 0.5);
+        } else {
+          return this.high;
+        }
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/dynamiccolor/tone_delta_pair.js
+var ToneDeltaPair;
+var init_tone_delta_pair = __esm({
+  "node_modules/@material/material-color-utilities/dynamiccolor/tone_delta_pair.js"() {
+    /**
+     * @license
+     * Copyright 2023 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    ToneDeltaPair = class {
+      /**
+       * Documents a constraint in tone distance between two DynamicColors.
+       *
+       * The polarity is an adjective that describes "A", compared to "B".
+       *
+       * For instance, ToneDeltaPair(A, B, 15, 'darker', stayTogether) states that
+       * A's tone should be at least 15 darker than B's.
+       *
+       * 'nearer' and 'farther' describes closeness to the surface roles. For
+       * instance, ToneDeltaPair(A, B, 10, 'nearer', stayTogether) states that A
+       * should be 10 lighter than B in light mode, and 10 darker than B in dark
+       * mode.
+       *
+       * @param roleA The first role in a pair.
+       * @param roleB The second role in a pair.
+       * @param delta Required difference between tones. Absolute value, negative
+       * values have undefined behavior.
+       * @param polarity The relative relation between tones of roleA and roleB,
+       * as described above.
+       * @param stayTogether Whether these two roles should stay on the same side of
+       * the "awkward zone" (T50-59). This is necessary for certain cases where
+       * one role has two backgrounds.
+       */
+      constructor(roleA, roleB, delta, polarity, stayTogether) {
+        this.roleA = roleA;
+        this.roleB = roleB;
+        this.delta = delta;
+        this.polarity = polarity;
+        this.stayTogether = stayTogether;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/dynamiccolor/variant.js
+var Variant;
+var init_variant = __esm({
+  "node_modules/@material/material-color-utilities/dynamiccolor/variant.js"() {
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    (function(Variant2) {
+      Variant2[Variant2["MONOCHROME"] = 0] = "MONOCHROME";
+      Variant2[Variant2["NEUTRAL"] = 1] = "NEUTRAL";
+      Variant2[Variant2["TONAL_SPOT"] = 2] = "TONAL_SPOT";
+      Variant2[Variant2["VIBRANT"] = 3] = "VIBRANT";
+      Variant2[Variant2["EXPRESSIVE"] = 4] = "EXPRESSIVE";
+      Variant2[Variant2["FIDELITY"] = 5] = "FIDELITY";
+      Variant2[Variant2["CONTENT"] = 6] = "CONTENT";
+      Variant2[Variant2["RAINBOW"] = 7] = "RAINBOW";
+      Variant2[Variant2["FRUIT_SALAD"] = 8] = "FRUIT_SALAD";
+    })(Variant || (Variant = {}));
+  }
+});
+
+// node_modules/@material/material-color-utilities/dynamiccolor/material_dynamic_colors.js
+function isFidelity(scheme) {
+  return scheme.variant === Variant.FIDELITY || scheme.variant === Variant.CONTENT;
+}
+function isMonochrome(scheme) {
+  return scheme.variant === Variant.MONOCHROME;
+}
+function findDesiredChromaByTone(hue, chroma, tone, byDecreasingTone) {
+  let answer = tone;
+  let closestToChroma = Hct.from(hue, chroma, tone);
+  if (closestToChroma.chroma < chroma) {
+    let chromaPeak = closestToChroma.chroma;
+    while (closestToChroma.chroma < chroma) {
+      answer += byDecreasingTone ? -1 : 1;
+      const potentialSolution = Hct.from(hue, chroma, answer);
+      if (chromaPeak > potentialSolution.chroma) {
+        break;
+      }
+      if (Math.abs(potentialSolution.chroma - chroma) < 0.4) {
+        break;
+      }
+      const potentialDelta = Math.abs(potentialSolution.chroma - chroma);
+      const currentDelta = Math.abs(closestToChroma.chroma - chroma);
+      if (potentialDelta < currentDelta) {
+        closestToChroma = potentialSolution;
+      }
+      chromaPeak = Math.max(chromaPeak, potentialSolution.chroma);
+    }
+  }
+  return answer;
+}
+var MaterialDynamicColors;
+var init_material_dynamic_colors = __esm({
+  "node_modules/@material/material-color-utilities/dynamiccolor/material_dynamic_colors.js"() {
+    init_dislike_analyzer();
+    init_hct();
+    init_contrast_curve();
+    init_dynamic_color();
+    init_tone_delta_pair();
+    init_variant();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    MaterialDynamicColors = class _MaterialDynamicColors {
+      static highestSurface(s2) {
+        return s2.isDark ? _MaterialDynamicColors.surfaceBright : _MaterialDynamicColors.surfaceDim;
+      }
+    };
+    MaterialDynamicColors.contentAccentToneDelta = 15;
+    MaterialDynamicColors.primaryPaletteKeyColor = DynamicColor.fromPalette({
+      name: "primary_palette_key_color",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => s2.primaryPalette.keyColor.tone
+    });
+    MaterialDynamicColors.secondaryPaletteKeyColor = DynamicColor.fromPalette({
+      name: "secondary_palette_key_color",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => s2.secondaryPalette.keyColor.tone
+    });
+    MaterialDynamicColors.tertiaryPaletteKeyColor = DynamicColor.fromPalette({
+      name: "tertiary_palette_key_color",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => s2.tertiaryPalette.keyColor.tone
+    });
+    MaterialDynamicColors.neutralPaletteKeyColor = DynamicColor.fromPalette({
+      name: "neutral_palette_key_color",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.neutralPalette.keyColor.tone
+    });
+    MaterialDynamicColors.neutralVariantPaletteKeyColor = DynamicColor.fromPalette({
+      name: "neutral_variant_palette_key_color",
+      palette: (s2) => s2.neutralVariantPalette,
+      tone: (s2) => s2.neutralVariantPalette.keyColor.tone
+    });
+    MaterialDynamicColors.background = DynamicColor.fromPalette({
+      name: "background",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? 6 : 98,
+      isBackground: true
+    });
+    MaterialDynamicColors.onBackground = DynamicColor.fromPalette({
+      name: "on_background",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? 90 : 10,
+      background: (s2) => MaterialDynamicColors.background,
+      contrastCurve: new ContrastCurve(3, 3, 4.5, 7)
+    });
+    MaterialDynamicColors.surface = DynamicColor.fromPalette({
+      name: "surface",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? 6 : 98,
+      isBackground: true
+    });
+    MaterialDynamicColors.surfaceDim = DynamicColor.fromPalette({
+      name: "surface_dim",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? 6 : new ContrastCurve(87, 87, 80, 75).get(s2.contrastLevel),
+      isBackground: true
+    });
+    MaterialDynamicColors.surfaceBright = DynamicColor.fromPalette({
+      name: "surface_bright",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? new ContrastCurve(24, 24, 29, 34).get(s2.contrastLevel) : 98,
+      isBackground: true
+    });
+    MaterialDynamicColors.surfaceContainerLowest = DynamicColor.fromPalette({
+      name: "surface_container_lowest",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? new ContrastCurve(4, 4, 2, 0).get(s2.contrastLevel) : 100,
+      isBackground: true
+    });
+    MaterialDynamicColors.surfaceContainerLow = DynamicColor.fromPalette({
+      name: "surface_container_low",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? new ContrastCurve(10, 10, 11, 12).get(s2.contrastLevel) : new ContrastCurve(96, 96, 96, 95).get(s2.contrastLevel),
+      isBackground: true
+    });
+    MaterialDynamicColors.surfaceContainer = DynamicColor.fromPalette({
+      name: "surface_container",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? new ContrastCurve(12, 12, 16, 20).get(s2.contrastLevel) : new ContrastCurve(94, 94, 92, 90).get(s2.contrastLevel),
+      isBackground: true
+    });
+    MaterialDynamicColors.surfaceContainerHigh = DynamicColor.fromPalette({
+      name: "surface_container_high",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? new ContrastCurve(17, 17, 21, 25).get(s2.contrastLevel) : new ContrastCurve(92, 92, 88, 85).get(s2.contrastLevel),
+      isBackground: true
+    });
+    MaterialDynamicColors.surfaceContainerHighest = DynamicColor.fromPalette({
+      name: "surface_container_highest",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? new ContrastCurve(22, 22, 26, 30).get(s2.contrastLevel) : new ContrastCurve(90, 90, 84, 80).get(s2.contrastLevel),
+      isBackground: true
+    });
+    MaterialDynamicColors.onSurface = DynamicColor.fromPalette({
+      name: "on_surface",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? 90 : 10,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.surfaceVariant = DynamicColor.fromPalette({
+      name: "surface_variant",
+      palette: (s2) => s2.neutralVariantPalette,
+      tone: (s2) => s2.isDark ? 30 : 90,
+      isBackground: true
+    });
+    MaterialDynamicColors.onSurfaceVariant = DynamicColor.fromPalette({
+      name: "on_surface_variant",
+      palette: (s2) => s2.neutralVariantPalette,
+      tone: (s2) => s2.isDark ? 80 : 30,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+    MaterialDynamicColors.inverseSurface = DynamicColor.fromPalette({
+      name: "inverse_surface",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? 90 : 20
+    });
+    MaterialDynamicColors.inverseOnSurface = DynamicColor.fromPalette({
+      name: "inverse_on_surface",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => s2.isDark ? 20 : 95,
+      background: (s2) => MaterialDynamicColors.inverseSurface,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.outline = DynamicColor.fromPalette({
+      name: "outline",
+      palette: (s2) => s2.neutralVariantPalette,
+      tone: (s2) => s2.isDark ? 60 : 50,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1.5, 3, 4.5, 7)
+    });
+    MaterialDynamicColors.outlineVariant = DynamicColor.fromPalette({
+      name: "outline_variant",
+      palette: (s2) => s2.neutralVariantPalette,
+      tone: (s2) => s2.isDark ? 30 : 80,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5)
+    });
+    MaterialDynamicColors.shadow = DynamicColor.fromPalette({
+      name: "shadow",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => 0
+    });
+    MaterialDynamicColors.scrim = DynamicColor.fromPalette({
+      name: "scrim",
+      palette: (s2) => s2.neutralPalette,
+      tone: (s2) => 0
+    });
+    MaterialDynamicColors.surfaceTint = DynamicColor.fromPalette({
+      name: "surface_tint",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => s2.isDark ? 80 : 40,
+      isBackground: true
+    });
+    MaterialDynamicColors.primary = DynamicColor.fromPalette({
+      name: "primary",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 100 : 0;
+        }
+        return s2.isDark ? 80 : 40;
+      },
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryContainer, MaterialDynamicColors.primary, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onPrimary = DynamicColor.fromPalette({
+      name: "on_primary",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 10 : 90;
+        }
+        return s2.isDark ? 20 : 100;
+      },
+      background: (s2) => MaterialDynamicColors.primary,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.primaryContainer = DynamicColor.fromPalette({
+      name: "primary_container",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => {
+        if (isFidelity(s2)) {
+          return s2.sourceColorHct.tone;
+        }
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 85 : 25;
+        }
+        return s2.isDark ? 30 : 90;
+      },
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryContainer, MaterialDynamicColors.primary, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onPrimaryContainer = DynamicColor.fromPalette({
+      name: "on_primary_container",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => {
+        if (isFidelity(s2)) {
+          return DynamicColor.foregroundTone(MaterialDynamicColors.primaryContainer.tone(s2), 4.5);
+        }
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 0 : 100;
+        }
+        return s2.isDark ? 90 : 30;
+      },
+      background: (s2) => MaterialDynamicColors.primaryContainer,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+    MaterialDynamicColors.inversePrimary = DynamicColor.fromPalette({
+      name: "inverse_primary",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => s2.isDark ? 40 : 80,
+      background: (s2) => MaterialDynamicColors.inverseSurface,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 7)
+    });
+    MaterialDynamicColors.secondary = DynamicColor.fromPalette({
+      name: "secondary",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => s2.isDark ? 80 : 40,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryContainer, MaterialDynamicColors.secondary, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onSecondary = DynamicColor.fromPalette({
+      name: "on_secondary",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 10 : 100;
+        } else {
+          return s2.isDark ? 20 : 100;
+        }
+      },
+      background: (s2) => MaterialDynamicColors.secondary,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.secondaryContainer = DynamicColor.fromPalette({
+      name: "secondary_container",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => {
+        const initialTone = s2.isDark ? 30 : 90;
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 30 : 85;
+        }
+        if (!isFidelity(s2)) {
+          return initialTone;
+        }
+        return findDesiredChromaByTone(s2.secondaryPalette.hue, s2.secondaryPalette.chroma, initialTone, s2.isDark ? false : true);
+      },
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryContainer, MaterialDynamicColors.secondary, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onSecondaryContainer = DynamicColor.fromPalette({
+      name: "on_secondary_container",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 90 : 10;
+        }
+        if (!isFidelity(s2)) {
+          return s2.isDark ? 90 : 30;
+        }
+        return DynamicColor.foregroundTone(MaterialDynamicColors.secondaryContainer.tone(s2), 4.5);
+      },
+      background: (s2) => MaterialDynamicColors.secondaryContainer,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+    MaterialDynamicColors.tertiary = DynamicColor.fromPalette({
+      name: "tertiary",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 90 : 25;
+        }
+        return s2.isDark ? 80 : 40;
+      },
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryContainer, MaterialDynamicColors.tertiary, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onTertiary = DynamicColor.fromPalette({
+      name: "on_tertiary",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 10 : 90;
+        }
+        return s2.isDark ? 20 : 100;
+      },
+      background: (s2) => MaterialDynamicColors.tertiary,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.tertiaryContainer = DynamicColor.fromPalette({
+      name: "tertiary_container",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 60 : 49;
+        }
+        if (!isFidelity(s2)) {
+          return s2.isDark ? 30 : 90;
+        }
+        const proposedHct = s2.tertiaryPalette.getHct(s2.sourceColorHct.tone);
+        return DislikeAnalyzer.fixIfDisliked(proposedHct).tone;
+      },
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryContainer, MaterialDynamicColors.tertiary, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onTertiaryContainer = DynamicColor.fromPalette({
+      name: "on_tertiary_container",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 0 : 100;
+        }
+        if (!isFidelity(s2)) {
+          return s2.isDark ? 90 : 30;
+        }
+        return DynamicColor.foregroundTone(MaterialDynamicColors.tertiaryContainer.tone(s2), 4.5);
+      },
+      background: (s2) => MaterialDynamicColors.tertiaryContainer,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+    MaterialDynamicColors.error = DynamicColor.fromPalette({
+      name: "error",
+      palette: (s2) => s2.errorPalette,
+      tone: (s2) => s2.isDark ? 80 : 40,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.errorContainer, MaterialDynamicColors.error, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onError = DynamicColor.fromPalette({
+      name: "on_error",
+      palette: (s2) => s2.errorPalette,
+      tone: (s2) => s2.isDark ? 20 : 100,
+      background: (s2) => MaterialDynamicColors.error,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.errorContainer = DynamicColor.fromPalette({
+      name: "error_container",
+      palette: (s2) => s2.errorPalette,
+      tone: (s2) => s2.isDark ? 30 : 90,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.errorContainer, MaterialDynamicColors.error, 10, "nearer", false)
+    });
+    MaterialDynamicColors.onErrorContainer = DynamicColor.fromPalette({
+      name: "on_error_container",
+      palette: (s2) => s2.errorPalette,
+      tone: (s2) => {
+        if (isMonochrome(s2)) {
+          return s2.isDark ? 90 : 10;
+        }
+        return s2.isDark ? 90 : 30;
+      },
+      background: (s2) => MaterialDynamicColors.errorContainer,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+    MaterialDynamicColors.primaryFixed = DynamicColor.fromPalette({
+      name: "primary_fixed",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 40 : 90,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryFixed, MaterialDynamicColors.primaryFixedDim, 10, "lighter", true)
+    });
+    MaterialDynamicColors.primaryFixedDim = DynamicColor.fromPalette({
+      name: "primary_fixed_dim",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 30 : 80,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryFixed, MaterialDynamicColors.primaryFixedDim, 10, "lighter", true)
+    });
+    MaterialDynamicColors.onPrimaryFixed = DynamicColor.fromPalette({
+      name: "on_primary_fixed",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 100 : 10,
+      background: (s2) => MaterialDynamicColors.primaryFixedDim,
+      secondBackground: (s2) => MaterialDynamicColors.primaryFixed,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.onPrimaryFixedVariant = DynamicColor.fromPalette({
+      name: "on_primary_fixed_variant",
+      palette: (s2) => s2.primaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 90 : 30,
+      background: (s2) => MaterialDynamicColors.primaryFixedDim,
+      secondBackground: (s2) => MaterialDynamicColors.primaryFixed,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+    MaterialDynamicColors.secondaryFixed = DynamicColor.fromPalette({
+      name: "secondary_fixed",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 80 : 90,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryFixed, MaterialDynamicColors.secondaryFixedDim, 10, "lighter", true)
+    });
+    MaterialDynamicColors.secondaryFixedDim = DynamicColor.fromPalette({
+      name: "secondary_fixed_dim",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 70 : 80,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryFixed, MaterialDynamicColors.secondaryFixedDim, 10, "lighter", true)
+    });
+    MaterialDynamicColors.onSecondaryFixed = DynamicColor.fromPalette({
+      name: "on_secondary_fixed",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => 10,
+      background: (s2) => MaterialDynamicColors.secondaryFixedDim,
+      secondBackground: (s2) => MaterialDynamicColors.secondaryFixed,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.onSecondaryFixedVariant = DynamicColor.fromPalette({
+      name: "on_secondary_fixed_variant",
+      palette: (s2) => s2.secondaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 25 : 30,
+      background: (s2) => MaterialDynamicColors.secondaryFixedDim,
+      secondBackground: (s2) => MaterialDynamicColors.secondaryFixed,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+    MaterialDynamicColors.tertiaryFixed = DynamicColor.fromPalette({
+      name: "tertiary_fixed",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 40 : 90,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryFixed, MaterialDynamicColors.tertiaryFixedDim, 10, "lighter", true)
+    });
+    MaterialDynamicColors.tertiaryFixedDim = DynamicColor.fromPalette({
+      name: "tertiary_fixed_dim",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 30 : 80,
+      isBackground: true,
+      background: (s2) => MaterialDynamicColors.highestSurface(s2),
+      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
+      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryFixed, MaterialDynamicColors.tertiaryFixedDim, 10, "lighter", true)
+    });
+    MaterialDynamicColors.onTertiaryFixed = DynamicColor.fromPalette({
+      name: "on_tertiary_fixed",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 100 : 10,
+      background: (s2) => MaterialDynamicColors.tertiaryFixedDim,
+      secondBackground: (s2) => MaterialDynamicColors.tertiaryFixed,
+      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
+    });
+    MaterialDynamicColors.onTertiaryFixedVariant = DynamicColor.fromPalette({
+      name: "on_tertiary_fixed_variant",
+      palette: (s2) => s2.tertiaryPalette,
+      tone: (s2) => isMonochrome(s2) ? 90 : 30,
+      background: (s2) => MaterialDynamicColors.tertiaryFixedDim,
+      secondBackground: (s2) => MaterialDynamicColors.tertiaryFixed,
+      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
+    });
+  }
+});
+
+// node_modules/@material/material-color-utilities/dynamiccolor/dynamic_scheme.js
+var DynamicScheme;
+var init_dynamic_scheme = __esm({
+  "node_modules/@material/material-color-utilities/dynamiccolor/dynamic_scheme.js"() {
+    init_hct();
+    init_tonal_palette();
+    init_math_utils();
+    init_material_dynamic_colors();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    DynamicScheme = class {
+      constructor(args) {
+        this.sourceColorArgb = args.sourceColorArgb;
+        this.variant = args.variant;
+        this.contrastLevel = args.contrastLevel;
+        this.isDark = args.isDark;
+        this.sourceColorHct = Hct.fromInt(args.sourceColorArgb);
+        this.primaryPalette = args.primaryPalette;
+        this.secondaryPalette = args.secondaryPalette;
+        this.tertiaryPalette = args.tertiaryPalette;
+        this.neutralPalette = args.neutralPalette;
+        this.neutralVariantPalette = args.neutralVariantPalette;
+        this.errorPalette = TonalPalette.fromHueAndChroma(25, 84);
+      }
+      /**
+       * Support design spec'ing Dynamic Color by schemes that specify hue
+       * rotations that should be applied at certain breakpoints.
+       * @param sourceColor the source color of the theme, in HCT.
+       * @param hues The "breakpoints", i.e. the hues at which a rotation should
+       * be apply.
+       * @param rotations The rotation that should be applied when source color's
+       * hue is >= the same index in hues array, and <= the hue at the next index
+       * in hues array.
+       */
+      static getRotatedHue(sourceColor, hues, rotations) {
+        const sourceHue = sourceColor.hue;
+        if (hues.length !== rotations.length) {
+          throw new Error(`mismatch between hue length ${hues.length} & rotations ${rotations.length}`);
+        }
+        if (rotations.length === 1) {
+          return sanitizeDegreesDouble(sourceColor.hue + rotations[0]);
+        }
+        const size = hues.length;
+        for (let i2 = 0; i2 <= size - 2; i2++) {
+          const thisHue = hues[i2];
+          const nextHue = hues[i2 + 1];
+          if (thisHue < sourceHue && sourceHue < nextHue) {
+            return sanitizeDegreesDouble(sourceHue + rotations[i2]);
+          }
+        }
+        return sourceHue;
+      }
+      getArgb(dynamicColor) {
+        return dynamicColor.getArgb(this);
+      }
+      getHct(dynamicColor) {
+        return dynamicColor.getHct(this);
+      }
+      get primaryPaletteKeyColor() {
+        return this.getArgb(MaterialDynamicColors.primaryPaletteKeyColor);
+      }
+      get secondaryPaletteKeyColor() {
+        return this.getArgb(MaterialDynamicColors.secondaryPaletteKeyColor);
+      }
+      get tertiaryPaletteKeyColor() {
+        return this.getArgb(MaterialDynamicColors.tertiaryPaletteKeyColor);
+      }
+      get neutralPaletteKeyColor() {
+        return this.getArgb(MaterialDynamicColors.neutralPaletteKeyColor);
+      }
+      get neutralVariantPaletteKeyColor() {
+        return this.getArgb(MaterialDynamicColors.neutralVariantPaletteKeyColor);
+      }
+      get background() {
+        return this.getArgb(MaterialDynamicColors.background);
+      }
+      get onBackground() {
+        return this.getArgb(MaterialDynamicColors.onBackground);
+      }
+      get surface() {
+        return this.getArgb(MaterialDynamicColors.surface);
+      }
+      get surfaceDim() {
+        return this.getArgb(MaterialDynamicColors.surfaceDim);
+      }
+      get surfaceBright() {
+        return this.getArgb(MaterialDynamicColors.surfaceBright);
+      }
+      get surfaceContainerLowest() {
+        return this.getArgb(MaterialDynamicColors.surfaceContainerLowest);
+      }
+      get surfaceContainerLow() {
+        return this.getArgb(MaterialDynamicColors.surfaceContainerLow);
+      }
+      get surfaceContainer() {
+        return this.getArgb(MaterialDynamicColors.surfaceContainer);
+      }
+      get surfaceContainerHigh() {
+        return this.getArgb(MaterialDynamicColors.surfaceContainerHigh);
+      }
+      get surfaceContainerHighest() {
+        return this.getArgb(MaterialDynamicColors.surfaceContainerHighest);
+      }
+      get onSurface() {
+        return this.getArgb(MaterialDynamicColors.onSurface);
+      }
+      get surfaceVariant() {
+        return this.getArgb(MaterialDynamicColors.surfaceVariant);
+      }
+      get onSurfaceVariant() {
+        return this.getArgb(MaterialDynamicColors.onSurfaceVariant);
+      }
+      get inverseSurface() {
+        return this.getArgb(MaterialDynamicColors.inverseSurface);
+      }
+      get inverseOnSurface() {
+        return this.getArgb(MaterialDynamicColors.inverseOnSurface);
+      }
+      get outline() {
+        return this.getArgb(MaterialDynamicColors.outline);
+      }
+      get outlineVariant() {
+        return this.getArgb(MaterialDynamicColors.outlineVariant);
+      }
+      get shadow() {
+        return this.getArgb(MaterialDynamicColors.shadow);
+      }
+      get scrim() {
+        return this.getArgb(MaterialDynamicColors.scrim);
+      }
+      get surfaceTint() {
+        return this.getArgb(MaterialDynamicColors.surfaceTint);
+      }
+      get primary() {
+        return this.getArgb(MaterialDynamicColors.primary);
+      }
+      get onPrimary() {
+        return this.getArgb(MaterialDynamicColors.onPrimary);
+      }
+      get primaryContainer() {
+        return this.getArgb(MaterialDynamicColors.primaryContainer);
+      }
+      get onPrimaryContainer() {
+        return this.getArgb(MaterialDynamicColors.onPrimaryContainer);
+      }
+      get inversePrimary() {
+        return this.getArgb(MaterialDynamicColors.inversePrimary);
+      }
+      get secondary() {
+        return this.getArgb(MaterialDynamicColors.secondary);
+      }
+      get onSecondary() {
+        return this.getArgb(MaterialDynamicColors.onSecondary);
+      }
+      get secondaryContainer() {
+        return this.getArgb(MaterialDynamicColors.secondaryContainer);
+      }
+      get onSecondaryContainer() {
+        return this.getArgb(MaterialDynamicColors.onSecondaryContainer);
+      }
+      get tertiary() {
+        return this.getArgb(MaterialDynamicColors.tertiary);
+      }
+      get onTertiary() {
+        return this.getArgb(MaterialDynamicColors.onTertiary);
+      }
+      get tertiaryContainer() {
+        return this.getArgb(MaterialDynamicColors.tertiaryContainer);
+      }
+      get onTertiaryContainer() {
+        return this.getArgb(MaterialDynamicColors.onTertiaryContainer);
+      }
+      get error() {
+        return this.getArgb(MaterialDynamicColors.error);
+      }
+      get onError() {
+        return this.getArgb(MaterialDynamicColors.onError);
+      }
+      get errorContainer() {
+        return this.getArgb(MaterialDynamicColors.errorContainer);
+      }
+      get onErrorContainer() {
+        return this.getArgb(MaterialDynamicColors.onErrorContainer);
+      }
+      get primaryFixed() {
+        return this.getArgb(MaterialDynamicColors.primaryFixed);
+      }
+      get primaryFixedDim() {
+        return this.getArgb(MaterialDynamicColors.primaryFixedDim);
+      }
+      get onPrimaryFixed() {
+        return this.getArgb(MaterialDynamicColors.onPrimaryFixed);
+      }
+      get onPrimaryFixedVariant() {
+        return this.getArgb(MaterialDynamicColors.onPrimaryFixedVariant);
+      }
+      get secondaryFixed() {
+        return this.getArgb(MaterialDynamicColors.secondaryFixed);
+      }
+      get secondaryFixedDim() {
+        return this.getArgb(MaterialDynamicColors.secondaryFixedDim);
+      }
+      get onSecondaryFixed() {
+        return this.getArgb(MaterialDynamicColors.onSecondaryFixed);
+      }
+      get onSecondaryFixedVariant() {
+        return this.getArgb(MaterialDynamicColors.onSecondaryFixedVariant);
+      }
+      get tertiaryFixed() {
+        return this.getArgb(MaterialDynamicColors.tertiaryFixed);
+      }
+      get tertiaryFixedDim() {
+        return this.getArgb(MaterialDynamicColors.tertiaryFixedDim);
+      }
+      get onTertiaryFixed() {
+        return this.getArgb(MaterialDynamicColors.onTertiaryFixed);
+      }
+      get onTertiaryFixedVariant() {
+        return this.getArgb(MaterialDynamicColors.onTertiaryFixedVariant);
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/palettes/core_palette.js
+var CorePalette;
+var init_core_palette = __esm({
+  "node_modules/@material/material-color-utilities/palettes/core_palette.js"() {
+    init_hct();
+    init_tonal_palette();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    CorePalette = class _CorePalette {
+      /**
+       * @param argb ARGB representation of a color
+       */
+      static of(argb) {
+        return new _CorePalette(argb, false);
+      }
+      /**
+       * @param argb ARGB representation of a color
+       */
+      static contentOf(argb) {
+        return new _CorePalette(argb, true);
+      }
+      /**
+       * Create a [CorePalette] from a set of colors
+       */
+      static fromColors(colors) {
+        return _CorePalette.createPaletteFromColors(false, colors);
+      }
+      /**
+       * Create a content [CorePalette] from a set of colors
+       */
+      static contentFromColors(colors) {
+        return _CorePalette.createPaletteFromColors(true, colors);
+      }
+      static createPaletteFromColors(content, colors) {
+        const palette2 = new _CorePalette(colors.primary, content);
+        if (colors.secondary) {
+          const p2 = new _CorePalette(colors.secondary, content);
+          palette2.a2 = p2.a1;
+        }
+        if (colors.tertiary) {
+          const p2 = new _CorePalette(colors.tertiary, content);
+          palette2.a3 = p2.a1;
+        }
+        if (colors.error) {
+          const p2 = new _CorePalette(colors.error, content);
+          palette2.error = p2.a1;
+        }
+        if (colors.neutral) {
+          const p2 = new _CorePalette(colors.neutral, content);
+          palette2.n1 = p2.n1;
+        }
+        if (colors.neutralVariant) {
+          const p2 = new _CorePalette(colors.neutralVariant, content);
+          palette2.n2 = p2.n2;
+        }
+        return palette2;
+      }
+      constructor(argb, isContent) {
+        const hct = Hct.fromInt(argb);
+        const hue = hct.hue;
+        const chroma = hct.chroma;
+        if (isContent) {
+          this.a1 = TonalPalette.fromHueAndChroma(hue, chroma);
+          this.a2 = TonalPalette.fromHueAndChroma(hue, chroma / 3);
+          this.a3 = TonalPalette.fromHueAndChroma(hue + 60, chroma / 2);
+          this.n1 = TonalPalette.fromHueAndChroma(hue, Math.min(chroma / 12, 4));
+          this.n2 = TonalPalette.fromHueAndChroma(hue, Math.min(chroma / 6, 8));
+        } else {
+          this.a1 = TonalPalette.fromHueAndChroma(hue, Math.max(48, chroma));
+          this.a2 = TonalPalette.fromHueAndChroma(hue, 16);
+          this.a3 = TonalPalette.fromHueAndChroma(hue + 60, 24);
+          this.n1 = TonalPalette.fromHueAndChroma(hue, 4);
+          this.n2 = TonalPalette.fromHueAndChroma(hue, 8);
+        }
+        this.error = TonalPalette.fromHueAndChroma(25, 84);
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/quantize/lab_point_provider.js
+var LabPointProvider;
+var init_lab_point_provider = __esm({
+  "node_modules/@material/material-color-utilities/quantize/lab_point_provider.js"() {
+    init_color_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    LabPointProvider = class {
+      /**
+       * Convert a color represented in ARGB to a 3-element array of L*a*b*
+       * coordinates of the color.
+       */
+      fromInt(argb) {
+        return labFromArgb(argb);
+      }
+      /**
+       * Convert a 3-element array to a color represented in ARGB.
+       */
+      toInt(point) {
+        return argbFromLab(point[0], point[1], point[2]);
+      }
+      /**
+       * Standard CIE 1976 delta E formula also takes the square root, unneeded
+       * here. This method is used by quantization algorithms to compare distance,
+       * and the relative ordering is the same, with or without a square root.
+       *
+       * This relatively minor optimization is helpful because this method is
+       * called at least once for each pixel in an image.
+       */
+      distance(from, to2) {
+        const dL = from[0] - to2[0];
+        const dA = from[1] - to2[1];
+        const dB = from[2] - to2[2];
+        return dL * dL + dA * dA + dB * dB;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/quantize/quantizer_wsmeans.js
+var MAX_ITERATIONS, MIN_MOVEMENT_DISTANCE, QuantizerWsmeans, DistanceAndIndex;
+var init_quantizer_wsmeans = __esm({
+  "node_modules/@material/material-color-utilities/quantize/quantizer_wsmeans.js"() {
+    init_lab_point_provider();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    MAX_ITERATIONS = 10;
+    MIN_MOVEMENT_DISTANCE = 3;
+    QuantizerWsmeans = class {
+      /**
+       * @param inputPixels Colors in ARGB format.
+       * @param startingClusters Defines the initial state of the quantizer. Passing
+       *     an empty array is fine, the implementation will create its own initial
+       *     state that leads to reproducible results for the same inputs.
+       *     Passing an array that is the result of Wu quantization leads to higher
+       *     quality results.
+       * @param maxColors The number of colors to divide the image into. A lower
+       *     number of colors may be returned.
+       * @return Colors in ARGB format.
+       */
+      static quantize(inputPixels, startingClusters, maxColors) {
+        const pixelToCount = /* @__PURE__ */ new Map();
+        const points = new Array();
+        const pixels = new Array();
+        const pointProvider = new LabPointProvider();
+        let pointCount = 0;
+        for (let i2 = 0; i2 < inputPixels.length; i2++) {
+          const inputPixel = inputPixels[i2];
+          const pixelCount = pixelToCount.get(inputPixel);
+          if (pixelCount === void 0) {
+            pointCount++;
+            points.push(pointProvider.fromInt(inputPixel));
+            pixels.push(inputPixel);
+            pixelToCount.set(inputPixel, 1);
+          } else {
+            pixelToCount.set(inputPixel, pixelCount + 1);
+          }
+        }
+        const counts = new Array();
+        for (let i2 = 0; i2 < pointCount; i2++) {
+          const pixel = pixels[i2];
+          const count = pixelToCount.get(pixel);
+          if (count !== void 0) {
+            counts[i2] = count;
+          }
+        }
+        let clusterCount = Math.min(maxColors, pointCount);
+        if (startingClusters.length > 0) {
+          clusterCount = Math.min(clusterCount, startingClusters.length);
+        }
+        const clusters = new Array();
+        for (let i2 = 0; i2 < startingClusters.length; i2++) {
+          clusters.push(pointProvider.fromInt(startingClusters[i2]));
+        }
+        const additionalClustersNeeded = clusterCount - clusters.length;
+        if (startingClusters.length === 0 && additionalClustersNeeded > 0) {
+          for (let i2 = 0; i2 < additionalClustersNeeded; i2++) {
+            const l2 = Math.random() * 100;
+            const a2 = Math.random() * (100 - -100 + 1) + -100;
+            const b = Math.random() * (100 - -100 + 1) + -100;
+            clusters.push(new Array(l2, a2, b));
+          }
+        }
+        const clusterIndices = new Array();
+        for (let i2 = 0; i2 < pointCount; i2++) {
+          clusterIndices.push(Math.floor(Math.random() * clusterCount));
+        }
+        const indexMatrix = new Array();
+        for (let i2 = 0; i2 < clusterCount; i2++) {
+          indexMatrix.push(new Array());
+          for (let j = 0; j < clusterCount; j++) {
+            indexMatrix[i2].push(0);
+          }
+        }
+        const distanceToIndexMatrix = new Array();
+        for (let i2 = 0; i2 < clusterCount; i2++) {
+          distanceToIndexMatrix.push(new Array());
+          for (let j = 0; j < clusterCount; j++) {
+            distanceToIndexMatrix[i2].push(new DistanceAndIndex());
+          }
+        }
+        const pixelCountSums = new Array();
+        for (let i2 = 0; i2 < clusterCount; i2++) {
+          pixelCountSums.push(0);
+        }
+        for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+          for (let i2 = 0; i2 < clusterCount; i2++) {
+            for (let j = i2 + 1; j < clusterCount; j++) {
+              const distance3 = pointProvider.distance(clusters[i2], clusters[j]);
+              distanceToIndexMatrix[j][i2].distance = distance3;
+              distanceToIndexMatrix[j][i2].index = i2;
+              distanceToIndexMatrix[i2][j].distance = distance3;
+              distanceToIndexMatrix[i2][j].index = j;
+            }
+            distanceToIndexMatrix[i2].sort();
+            for (let j = 0; j < clusterCount; j++) {
+              indexMatrix[i2][j] = distanceToIndexMatrix[i2][j].index;
+            }
+          }
+          let pointsMoved = 0;
+          for (let i2 = 0; i2 < pointCount; i2++) {
+            const point = points[i2];
+            const previousClusterIndex = clusterIndices[i2];
+            const previousCluster = clusters[previousClusterIndex];
+            const previousDistance = pointProvider.distance(point, previousCluster);
+            let minimumDistance = previousDistance;
+            let newClusterIndex = -1;
+            for (let j = 0; j < clusterCount; j++) {
+              if (distanceToIndexMatrix[previousClusterIndex][j].distance >= 4 * previousDistance) {
+                continue;
+              }
+              const distance3 = pointProvider.distance(point, clusters[j]);
+              if (distance3 < minimumDistance) {
+                minimumDistance = distance3;
+                newClusterIndex = j;
+              }
+            }
+            if (newClusterIndex !== -1) {
+              const distanceChange = Math.abs(Math.sqrt(minimumDistance) - Math.sqrt(previousDistance));
+              if (distanceChange > MIN_MOVEMENT_DISTANCE) {
+                pointsMoved++;
+                clusterIndices[i2] = newClusterIndex;
+              }
+            }
+          }
+          if (pointsMoved === 0 && iteration !== 0) {
+            break;
+          }
+          const componentASums = new Array(clusterCount).fill(0);
+          const componentBSums = new Array(clusterCount).fill(0);
+          const componentCSums = new Array(clusterCount).fill(0);
+          for (let i2 = 0; i2 < clusterCount; i2++) {
+            pixelCountSums[i2] = 0;
+          }
+          for (let i2 = 0; i2 < pointCount; i2++) {
+            const clusterIndex = clusterIndices[i2];
+            const point = points[i2];
+            const count = counts[i2];
+            pixelCountSums[clusterIndex] += count;
+            componentASums[clusterIndex] += point[0] * count;
+            componentBSums[clusterIndex] += point[1] * count;
+            componentCSums[clusterIndex] += point[2] * count;
+          }
+          for (let i2 = 0; i2 < clusterCount; i2++) {
+            const count = pixelCountSums[i2];
+            if (count === 0) {
+              clusters[i2] = [0, 0, 0];
+              continue;
+            }
+            const a2 = componentASums[i2] / count;
+            const b = componentBSums[i2] / count;
+            const c3 = componentCSums[i2] / count;
+            clusters[i2] = [a2, b, c3];
+          }
+        }
+        const argbToPopulation = /* @__PURE__ */ new Map();
+        for (let i2 = 0; i2 < clusterCount; i2++) {
+          const count = pixelCountSums[i2];
+          if (count === 0) {
+            continue;
+          }
+          const possibleNewCluster = pointProvider.toInt(clusters[i2]);
+          if (argbToPopulation.has(possibleNewCluster)) {
+            continue;
+          }
+          argbToPopulation.set(possibleNewCluster, count);
+        }
+        return argbToPopulation;
+      }
+    };
+    DistanceAndIndex = class {
+      constructor() {
+        this.distance = -1;
+        this.index = -1;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/quantize/quantizer_map.js
+var QuantizerMap;
+var init_quantizer_map = __esm({
+  "node_modules/@material/material-color-utilities/quantize/quantizer_map.js"() {
+    init_color_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    QuantizerMap = class {
+      /**
+       * @param pixels Colors in ARGB format.
+       * @return A Map with keys of ARGB colors, and values of the number of times
+       *     the color appears in the image.
+       */
+      static quantize(pixels) {
+        const countByColor = /* @__PURE__ */ new Map();
+        for (let i2 = 0; i2 < pixels.length; i2++) {
+          const pixel = pixels[i2];
+          const alpha = alphaFromArgb(pixel);
+          if (alpha < 255) {
+            continue;
+          }
+          countByColor.set(pixel, (countByColor.get(pixel) ?? 0) + 1);
+        }
+        return countByColor;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/quantize/quantizer_wu.js
+var INDEX_BITS, SIDE_LENGTH, TOTAL_SIZE, directions, QuantizerWu, Box, CreateBoxesResult, MaximizeResult;
+var init_quantizer_wu = __esm({
+  "node_modules/@material/material-color-utilities/quantize/quantizer_wu.js"() {
+    init_color_utils();
+    init_quantizer_map();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    INDEX_BITS = 5;
+    SIDE_LENGTH = 33;
+    TOTAL_SIZE = 35937;
+    directions = {
+      RED: "red",
+      GREEN: "green",
+      BLUE: "blue"
+    };
+    QuantizerWu = class {
+      constructor(weights = [], momentsR = [], momentsG = [], momentsB = [], moments = [], cubes = []) {
+        this.weights = weights;
+        this.momentsR = momentsR;
+        this.momentsG = momentsG;
+        this.momentsB = momentsB;
+        this.moments = moments;
+        this.cubes = cubes;
+      }
+      /**
+       * @param pixels Colors in ARGB format.
+       * @param maxColors The number of colors to divide the image into. A lower
+       *     number of colors may be returned.
+       * @return Colors in ARGB format.
+       */
+      quantize(pixels, maxColors) {
+        this.constructHistogram(pixels);
+        this.computeMoments();
+        const createBoxesResult = this.createBoxes(maxColors);
+        const results = this.createResult(createBoxesResult.resultCount);
+        return results;
+      }
+      constructHistogram(pixels) {
+        this.weights = Array.from({ length: TOTAL_SIZE }).fill(0);
+        this.momentsR = Array.from({ length: TOTAL_SIZE }).fill(0);
+        this.momentsG = Array.from({ length: TOTAL_SIZE }).fill(0);
+        this.momentsB = Array.from({ length: TOTAL_SIZE }).fill(0);
+        this.moments = Array.from({ length: TOTAL_SIZE }).fill(0);
+        const countByColor = QuantizerMap.quantize(pixels);
+        for (const [pixel, count] of countByColor.entries()) {
+          const red = redFromArgb(pixel);
+          const green = greenFromArgb(pixel);
+          const blue = blueFromArgb(pixel);
+          const bitsToRemove = 8 - INDEX_BITS;
+          const iR = (red >> bitsToRemove) + 1;
+          const iG = (green >> bitsToRemove) + 1;
+          const iB = (blue >> bitsToRemove) + 1;
+          const index = this.getIndex(iR, iG, iB);
+          this.weights[index] = (this.weights[index] ?? 0) + count;
+          this.momentsR[index] += count * red;
+          this.momentsG[index] += count * green;
+          this.momentsB[index] += count * blue;
+          this.moments[index] += count * (red * red + green * green + blue * blue);
+        }
+      }
+      computeMoments() {
+        for (let r2 = 1; r2 < SIDE_LENGTH; r2++) {
+          const area = Array.from({ length: SIDE_LENGTH }).fill(0);
+          const areaR = Array.from({ length: SIDE_LENGTH }).fill(0);
+          const areaG = Array.from({ length: SIDE_LENGTH }).fill(0);
+          const areaB = Array.from({ length: SIDE_LENGTH }).fill(0);
+          const area2 = Array.from({ length: SIDE_LENGTH }).fill(0);
+          for (let g = 1; g < SIDE_LENGTH; g++) {
+            let line = 0;
+            let lineR = 0;
+            let lineG = 0;
+            let lineB = 0;
+            let line2 = 0;
+            for (let b = 1; b < SIDE_LENGTH; b++) {
+              const index = this.getIndex(r2, g, b);
+              line += this.weights[index];
+              lineR += this.momentsR[index];
+              lineG += this.momentsG[index];
+              lineB += this.momentsB[index];
+              line2 += this.moments[index];
+              area[b] += line;
+              areaR[b] += lineR;
+              areaG[b] += lineG;
+              areaB[b] += lineB;
+              area2[b] += line2;
+              const previousIndex = this.getIndex(r2 - 1, g, b);
+              this.weights[index] = this.weights[previousIndex] + area[b];
+              this.momentsR[index] = this.momentsR[previousIndex] + areaR[b];
+              this.momentsG[index] = this.momentsG[previousIndex] + areaG[b];
+              this.momentsB[index] = this.momentsB[previousIndex] + areaB[b];
+              this.moments[index] = this.moments[previousIndex] + area2[b];
+            }
+          }
+        }
+      }
+      createBoxes(maxColors) {
+        this.cubes = Array.from({ length: maxColors }).fill(0).map(() => new Box());
+        const volumeVariance = Array.from({ length: maxColors }).fill(0);
+        this.cubes[0].r0 = 0;
+        this.cubes[0].g0 = 0;
+        this.cubes[0].b0 = 0;
+        this.cubes[0].r1 = SIDE_LENGTH - 1;
+        this.cubes[0].g1 = SIDE_LENGTH - 1;
+        this.cubes[0].b1 = SIDE_LENGTH - 1;
+        let generatedColorCount = maxColors;
+        let next = 0;
+        for (let i2 = 1; i2 < maxColors; i2++) {
+          if (this.cut(this.cubes[next], this.cubes[i2])) {
+            volumeVariance[next] = this.cubes[next].vol > 1 ? this.variance(this.cubes[next]) : 0;
+            volumeVariance[i2] = this.cubes[i2].vol > 1 ? this.variance(this.cubes[i2]) : 0;
+          } else {
+            volumeVariance[next] = 0;
+            i2--;
+          }
+          next = 0;
+          let temp = volumeVariance[0];
+          for (let j = 1; j <= i2; j++) {
+            if (volumeVariance[j] > temp) {
+              temp = volumeVariance[j];
+              next = j;
+            }
+          }
+          if (temp <= 0) {
+            generatedColorCount = i2 + 1;
+            break;
+          }
+        }
+        return new CreateBoxesResult(maxColors, generatedColorCount);
+      }
+      createResult(colorCount) {
+        const colors = [];
+        for (let i2 = 0; i2 < colorCount; ++i2) {
+          const cube = this.cubes[i2];
+          const weight = this.volume(cube, this.weights);
+          if (weight > 0) {
+            const r2 = Math.round(this.volume(cube, this.momentsR) / weight);
+            const g = Math.round(this.volume(cube, this.momentsG) / weight);
+            const b = Math.round(this.volume(cube, this.momentsB) / weight);
+            const color = 255 << 24 | (r2 & 255) << 16 | (g & 255) << 8 | b & 255;
+            colors.push(color);
+          }
+        }
+        return colors;
+      }
+      variance(cube) {
+        const dr = this.volume(cube, this.momentsR);
+        const dg = this.volume(cube, this.momentsG);
+        const db = this.volume(cube, this.momentsB);
+        const xx = this.moments[this.getIndex(cube.r1, cube.g1, cube.b1)] - this.moments[this.getIndex(cube.r1, cube.g1, cube.b0)] - this.moments[this.getIndex(cube.r1, cube.g0, cube.b1)] + this.moments[this.getIndex(cube.r1, cube.g0, cube.b0)] - this.moments[this.getIndex(cube.r0, cube.g1, cube.b1)] + this.moments[this.getIndex(cube.r0, cube.g1, cube.b0)] + this.moments[this.getIndex(cube.r0, cube.g0, cube.b1)] - this.moments[this.getIndex(cube.r0, cube.g0, cube.b0)];
+        const hypotenuse = dr * dr + dg * dg + db * db;
+        const volume = this.volume(cube, this.weights);
+        return xx - hypotenuse / volume;
+      }
+      cut(one, two) {
+        const wholeR = this.volume(one, this.momentsR);
+        const wholeG = this.volume(one, this.momentsG);
+        const wholeB = this.volume(one, this.momentsB);
+        const wholeW = this.volume(one, this.weights);
+        const maxRResult = this.maximize(one, directions.RED, one.r0 + 1, one.r1, wholeR, wholeG, wholeB, wholeW);
+        const maxGResult = this.maximize(one, directions.GREEN, one.g0 + 1, one.g1, wholeR, wholeG, wholeB, wholeW);
+        const maxBResult = this.maximize(one, directions.BLUE, one.b0 + 1, one.b1, wholeR, wholeG, wholeB, wholeW);
+        let direction;
+        const maxR = maxRResult.maximum;
+        const maxG = maxGResult.maximum;
+        const maxB = maxBResult.maximum;
+        if (maxR >= maxG && maxR >= maxB) {
+          if (maxRResult.cutLocation < 0) {
+            return false;
+          }
+          direction = directions.RED;
+        } else if (maxG >= maxR && maxG >= maxB) {
+          direction = directions.GREEN;
+        } else {
+          direction = directions.BLUE;
+        }
+        two.r1 = one.r1;
+        two.g1 = one.g1;
+        two.b1 = one.b1;
+        switch (direction) {
+          case directions.RED:
+            one.r1 = maxRResult.cutLocation;
+            two.r0 = one.r1;
+            two.g0 = one.g0;
+            two.b0 = one.b0;
+            break;
+          case directions.GREEN:
+            one.g1 = maxGResult.cutLocation;
+            two.r0 = one.r0;
+            two.g0 = one.g1;
+            two.b0 = one.b0;
+            break;
+          case directions.BLUE:
+            one.b1 = maxBResult.cutLocation;
+            two.r0 = one.r0;
+            two.g0 = one.g0;
+            two.b0 = one.b1;
+            break;
+          default:
+            throw new Error("unexpected direction " + direction);
+        }
+        one.vol = (one.r1 - one.r0) * (one.g1 - one.g0) * (one.b1 - one.b0);
+        two.vol = (two.r1 - two.r0) * (two.g1 - two.g0) * (two.b1 - two.b0);
+        return true;
+      }
+      maximize(cube, direction, first, last, wholeR, wholeG, wholeB, wholeW) {
+        const bottomR = this.bottom(cube, direction, this.momentsR);
+        const bottomG = this.bottom(cube, direction, this.momentsG);
+        const bottomB = this.bottom(cube, direction, this.momentsB);
+        const bottomW = this.bottom(cube, direction, this.weights);
+        let max = 0;
+        let cut = -1;
+        let halfR = 0;
+        let halfG = 0;
+        let halfB = 0;
+        let halfW = 0;
+        for (let i2 = first; i2 < last; i2++) {
+          halfR = bottomR + this.top(cube, direction, i2, this.momentsR);
+          halfG = bottomG + this.top(cube, direction, i2, this.momentsG);
+          halfB = bottomB + this.top(cube, direction, i2, this.momentsB);
+          halfW = bottomW + this.top(cube, direction, i2, this.weights);
+          if (halfW === 0) {
+            continue;
+          }
+          let tempNumerator = (halfR * halfR + halfG * halfG + halfB * halfB) * 1;
+          let tempDenominator = halfW * 1;
+          let temp = tempNumerator / tempDenominator;
+          halfR = wholeR - halfR;
+          halfG = wholeG - halfG;
+          halfB = wholeB - halfB;
+          halfW = wholeW - halfW;
+          if (halfW === 0) {
+            continue;
+          }
+          tempNumerator = (halfR * halfR + halfG * halfG + halfB * halfB) * 1;
+          tempDenominator = halfW * 1;
+          temp += tempNumerator / tempDenominator;
+          if (temp > max) {
+            max = temp;
+            cut = i2;
+          }
+        }
+        return new MaximizeResult(cut, max);
+      }
+      volume(cube, moment) {
+        return moment[this.getIndex(cube.r1, cube.g1, cube.b1)] - moment[this.getIndex(cube.r1, cube.g1, cube.b0)] - moment[this.getIndex(cube.r1, cube.g0, cube.b1)] + moment[this.getIndex(cube.r1, cube.g0, cube.b0)] - moment[this.getIndex(cube.r0, cube.g1, cube.b1)] + moment[this.getIndex(cube.r0, cube.g1, cube.b0)] + moment[this.getIndex(cube.r0, cube.g0, cube.b1)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
+      }
+      bottom(cube, direction, moment) {
+        switch (direction) {
+          case directions.RED:
+            return -moment[this.getIndex(cube.r0, cube.g1, cube.b1)] + moment[this.getIndex(cube.r0, cube.g1, cube.b0)] + moment[this.getIndex(cube.r0, cube.g0, cube.b1)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
+          case directions.GREEN:
+            return -moment[this.getIndex(cube.r1, cube.g0, cube.b1)] + moment[this.getIndex(cube.r1, cube.g0, cube.b0)] + moment[this.getIndex(cube.r0, cube.g0, cube.b1)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
+          case directions.BLUE:
+            return -moment[this.getIndex(cube.r1, cube.g1, cube.b0)] + moment[this.getIndex(cube.r1, cube.g0, cube.b0)] + moment[this.getIndex(cube.r0, cube.g1, cube.b0)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
+          default:
+            throw new Error("unexpected direction $direction");
+        }
+      }
+      top(cube, direction, position, moment) {
+        switch (direction) {
+          case directions.RED:
+            return moment[this.getIndex(position, cube.g1, cube.b1)] - moment[this.getIndex(position, cube.g1, cube.b0)] - moment[this.getIndex(position, cube.g0, cube.b1)] + moment[this.getIndex(position, cube.g0, cube.b0)];
+          case directions.GREEN:
+            return moment[this.getIndex(cube.r1, position, cube.b1)] - moment[this.getIndex(cube.r1, position, cube.b0)] - moment[this.getIndex(cube.r0, position, cube.b1)] + moment[this.getIndex(cube.r0, position, cube.b0)];
+          case directions.BLUE:
+            return moment[this.getIndex(cube.r1, cube.g1, position)] - moment[this.getIndex(cube.r1, cube.g0, position)] - moment[this.getIndex(cube.r0, cube.g1, position)] + moment[this.getIndex(cube.r0, cube.g0, position)];
+          default:
+            throw new Error("unexpected direction $direction");
+        }
+      }
+      getIndex(r2, g, b) {
+        return (r2 << INDEX_BITS * 2) + (r2 << INDEX_BITS + 1) + r2 + (g << INDEX_BITS) + g + b;
+      }
+    };
+    Box = class {
+      constructor(r0 = 0, r1 = 0, g0 = 0, g1 = 0, b0 = 0, b1 = 0, vol = 0) {
+        this.r0 = r0;
+        this.r1 = r1;
+        this.g0 = g0;
+        this.g1 = g1;
+        this.b0 = b0;
+        this.b1 = b1;
+        this.vol = vol;
+      }
+    };
+    CreateBoxesResult = class {
+      /**
+       * @param requestedCount how many colors the caller asked to be returned from
+       *     quantization.
+       * @param resultCount the actual number of colors achieved from quantization.
+       *     May be lower than the requested count.
+       */
+      constructor(requestedCount, resultCount) {
+        this.requestedCount = requestedCount;
+        this.resultCount = resultCount;
+      }
+    };
+    MaximizeResult = class {
+      constructor(cutLocation, maximum) {
+        this.cutLocation = cutLocation;
+        this.maximum = maximum;
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/quantize/quantizer_celebi.js
+var QuantizerCelebi;
+var init_quantizer_celebi = __esm({
+  "node_modules/@material/material-color-utilities/quantize/quantizer_celebi.js"() {
+    init_quantizer_wsmeans();
+    init_quantizer_wu();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    QuantizerCelebi = class {
+      /**
+       * @param pixels Colors in ARGB format.
+       * @param maxColors The number of colors to divide the image into. A lower
+       *     number of colors may be returned.
+       * @return Map with keys of colors in ARGB format, and values of number of
+       *     pixels in the original image that correspond to the color in the
+       *     quantized image.
+       */
+      static quantize(pixels, maxColors) {
+        const wu = new QuantizerWu();
+        const wuResult = wu.quantize(pixels, maxColors);
+        return QuantizerWsmeans.quantize(pixels, wuResult, maxColors);
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme.js
+var Scheme;
+var init_scheme = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme.js"() {
+    init_core_palette();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    Scheme = class _Scheme {
+      get primary() {
+        return this.props.primary;
+      }
+      get onPrimary() {
+        return this.props.onPrimary;
+      }
+      get primaryContainer() {
+        return this.props.primaryContainer;
+      }
+      get onPrimaryContainer() {
+        return this.props.onPrimaryContainer;
+      }
+      get secondary() {
+        return this.props.secondary;
+      }
+      get onSecondary() {
+        return this.props.onSecondary;
+      }
+      get secondaryContainer() {
+        return this.props.secondaryContainer;
+      }
+      get onSecondaryContainer() {
+        return this.props.onSecondaryContainer;
+      }
+      get tertiary() {
+        return this.props.tertiary;
+      }
+      get onTertiary() {
+        return this.props.onTertiary;
+      }
+      get tertiaryContainer() {
+        return this.props.tertiaryContainer;
+      }
+      get onTertiaryContainer() {
+        return this.props.onTertiaryContainer;
+      }
+      get error() {
+        return this.props.error;
+      }
+      get onError() {
+        return this.props.onError;
+      }
+      get errorContainer() {
+        return this.props.errorContainer;
+      }
+      get onErrorContainer() {
+        return this.props.onErrorContainer;
+      }
+      get background() {
+        return this.props.background;
+      }
+      get onBackground() {
+        return this.props.onBackground;
+      }
+      get surface() {
+        return this.props.surface;
+      }
+      get onSurface() {
+        return this.props.onSurface;
+      }
+      get surfaceVariant() {
+        return this.props.surfaceVariant;
+      }
+      get onSurfaceVariant() {
+        return this.props.onSurfaceVariant;
+      }
+      get outline() {
+        return this.props.outline;
+      }
+      get outlineVariant() {
+        return this.props.outlineVariant;
+      }
+      get shadow() {
+        return this.props.shadow;
+      }
+      get scrim() {
+        return this.props.scrim;
+      }
+      get inverseSurface() {
+        return this.props.inverseSurface;
+      }
+      get inverseOnSurface() {
+        return this.props.inverseOnSurface;
+      }
+      get inversePrimary() {
+        return this.props.inversePrimary;
+      }
+      /**
+       * @param argb ARGB representation of a color.
+       * @return Light Material color scheme, based on the color's hue.
+       */
+      static light(argb) {
+        return _Scheme.lightFromCorePalette(CorePalette.of(argb));
+      }
+      /**
+       * @param argb ARGB representation of a color.
+       * @return Dark Material color scheme, based on the color's hue.
+       */
+      static dark(argb) {
+        return _Scheme.darkFromCorePalette(CorePalette.of(argb));
+      }
+      /**
+       * @param argb ARGB representation of a color.
+       * @return Light Material content color scheme, based on the color's hue.
+       */
+      static lightContent(argb) {
+        return _Scheme.lightFromCorePalette(CorePalette.contentOf(argb));
+      }
+      /**
+       * @param argb ARGB representation of a color.
+       * @return Dark Material content color scheme, based on the color's hue.
+       */
+      static darkContent(argb) {
+        return _Scheme.darkFromCorePalette(CorePalette.contentOf(argb));
+      }
+      /**
+       * Light scheme from core palette
+       */
+      static lightFromCorePalette(core) {
+        return new _Scheme({
+          primary: core.a1.tone(40),
+          onPrimary: core.a1.tone(100),
+          primaryContainer: core.a1.tone(90),
+          onPrimaryContainer: core.a1.tone(10),
+          secondary: core.a2.tone(40),
+          onSecondary: core.a2.tone(100),
+          secondaryContainer: core.a2.tone(90),
+          onSecondaryContainer: core.a2.tone(10),
+          tertiary: core.a3.tone(40),
+          onTertiary: core.a3.tone(100),
+          tertiaryContainer: core.a3.tone(90),
+          onTertiaryContainer: core.a3.tone(10),
+          error: core.error.tone(40),
+          onError: core.error.tone(100),
+          errorContainer: core.error.tone(90),
+          onErrorContainer: core.error.tone(10),
+          background: core.n1.tone(99),
+          onBackground: core.n1.tone(10),
+          surface: core.n1.tone(99),
+          onSurface: core.n1.tone(10),
+          surfaceVariant: core.n2.tone(90),
+          onSurfaceVariant: core.n2.tone(30),
+          outline: core.n2.tone(50),
+          outlineVariant: core.n2.tone(80),
+          shadow: core.n1.tone(0),
+          scrim: core.n1.tone(0),
+          inverseSurface: core.n1.tone(20),
+          inverseOnSurface: core.n1.tone(95),
+          inversePrimary: core.a1.tone(80)
+        });
+      }
+      /**
+       * Dark scheme from core palette
+       */
+      static darkFromCorePalette(core) {
+        return new _Scheme({
+          primary: core.a1.tone(80),
+          onPrimary: core.a1.tone(20),
+          primaryContainer: core.a1.tone(30),
+          onPrimaryContainer: core.a1.tone(90),
+          secondary: core.a2.tone(80),
+          onSecondary: core.a2.tone(20),
+          secondaryContainer: core.a2.tone(30),
+          onSecondaryContainer: core.a2.tone(90),
+          tertiary: core.a3.tone(80),
+          onTertiary: core.a3.tone(20),
+          tertiaryContainer: core.a3.tone(30),
+          onTertiaryContainer: core.a3.tone(90),
+          error: core.error.tone(80),
+          onError: core.error.tone(20),
+          errorContainer: core.error.tone(30),
+          onErrorContainer: core.error.tone(80),
+          background: core.n1.tone(10),
+          onBackground: core.n1.tone(90),
+          surface: core.n1.tone(10),
+          onSurface: core.n1.tone(90),
+          surfaceVariant: core.n2.tone(30),
+          onSurfaceVariant: core.n2.tone(80),
+          outline: core.n2.tone(60),
+          outlineVariant: core.n2.tone(30),
+          shadow: core.n1.tone(0),
+          scrim: core.n1.tone(0),
+          inverseSurface: core.n1.tone(90),
+          inverseOnSurface: core.n1.tone(20),
+          inversePrimary: core.a1.tone(40)
+        });
+      }
+      constructor(props) {
+        this.props = props;
+      }
+      toJSON() {
+        return {
+          ...this.props
+        };
+      }
+    };
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_android.js
+var init_scheme_android = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_android.js"() {
+    init_core_palette();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/temperature/temperature_cache.js
+var init_temperature_cache = __esm({
+  "node_modules/@material/material-color-utilities/temperature/temperature_cache.js"() {
+    init_hct();
+    init_color_utils();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2023 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_content.js
+var init_scheme_content = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_content.js"() {
+    init_dislike_analyzer();
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    init_temperature_cache();
+    /**
+     * @license
+     * Copyright 2023 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_expressive.js
+var SchemeExpressive;
+var init_scheme_expressive = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_expressive.js"() {
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    SchemeExpressive = class _SchemeExpressive extends DynamicScheme {
+      constructor(sourceColorHct, isDark2, contrastLevel) {
+        super({
+          sourceColorArgb: sourceColorHct.toInt(),
+          variant: Variant.EXPRESSIVE,
+          contrastLevel,
+          isDark: isDark2,
+          primaryPalette: TonalPalette.fromHueAndChroma(sanitizeDegreesDouble(sourceColorHct.hue + 240), 40),
+          secondaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeExpressive.hues, _SchemeExpressive.secondaryRotations), 24),
+          tertiaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeExpressive.hues, _SchemeExpressive.tertiaryRotations), 32),
+          neutralPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue + 15, 8),
+          neutralVariantPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue + 15, 12)
+        });
+      }
+    };
+    SchemeExpressive.hues = [
+      0,
+      21,
+      51,
+      121,
+      151,
+      191,
+      271,
+      321,
+      360
+    ];
+    SchemeExpressive.secondaryRotations = [
+      45,
+      95,
+      45,
+      20,
+      45,
+      90,
+      45,
+      45,
+      45
+    ];
+    SchemeExpressive.tertiaryRotations = [
+      120,
+      120,
+      20,
+      45,
+      20,
+      15,
+      20,
+      120,
+      120
+    ];
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_fidelity.js
+var init_scheme_fidelity = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_fidelity.js"() {
+    init_dislike_analyzer();
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    init_temperature_cache();
+    /**
+     * @license
+     * Copyright 2023 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_fruit_salad.js
+var init_scheme_fruit_salad = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_fruit_salad.js"() {
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_monochrome.js
+var init_scheme_monochrome = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_monochrome.js"() {
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_neutral.js
+var init_scheme_neutral = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_neutral.js"() {
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_rainbow.js
+var init_scheme_rainbow = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_rainbow.js"() {
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_tonal_spot.js
+var init_scheme_tonal_spot = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_tonal_spot.js"() {
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/scheme/scheme_vibrant.js
+var SchemeVibrant;
+var init_scheme_vibrant = __esm({
+  "node_modules/@material/material-color-utilities/scheme/scheme_vibrant.js"() {
+    init_dynamic_scheme();
+    init_variant();
+    init_tonal_palette();
+    /**
+     * @license
+     * Copyright 2022 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    SchemeVibrant = class _SchemeVibrant extends DynamicScheme {
+      constructor(sourceColorHct, isDark2, contrastLevel) {
+        super({
+          sourceColorArgb: sourceColorHct.toInt(),
+          variant: Variant.VIBRANT,
+          contrastLevel,
+          isDark: isDark2,
+          primaryPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue, 200),
+          secondaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeVibrant.hues, _SchemeVibrant.secondaryRotations), 24),
+          tertiaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeVibrant.hues, _SchemeVibrant.tertiaryRotations), 32),
+          neutralPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue, 10),
+          neutralVariantPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue, 12)
+        });
+      }
+    };
+    SchemeVibrant.hues = [
+      0,
+      41,
+      61,
+      101,
+      131,
+      181,
+      251,
+      301,
+      360
+    ];
+    SchemeVibrant.secondaryRotations = [
+      18,
+      15,
+      10,
+      12,
+      15,
+      18,
+      15,
+      12,
+      12
+    ];
+    SchemeVibrant.tertiaryRotations = [
+      35,
+      30,
+      20,
+      25,
+      30,
+      35,
+      30,
+      25,
+      25
+    ];
+  }
+});
+
+// node_modules/@material/material-color-utilities/score/score.js
+function compare(a2, b) {
+  if (a2.score > b.score) {
+    return -1;
+  } else if (a2.score < b.score) {
+    return 1;
+  }
+  return 0;
+}
+var SCORE_OPTION_DEFAULTS, Score;
+var init_score = __esm({
+  "node_modules/@material/material-color-utilities/score/score.js"() {
+    init_hct();
+    init_math_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+    SCORE_OPTION_DEFAULTS = {
+      desired: 4,
+      fallbackColorARGB: 4282549748,
+      filter: true
+      // Avoid unsuitable colors.
+    };
+    Score = class _Score {
+      constructor() {
+      }
+      /**
+       * Given a map with keys of colors and values of how often the color appears,
+       * rank the colors based on suitability for being used for a UI theme.
+       *
+       * @param colorsToPopulation map with keys of colors and values of how often
+       *     the color appears, usually from a source image.
+       * @param {ScoreOptions} options optional parameters.
+       * @return Colors sorted by suitability for a UI theme. The most suitable
+       *     color is the first item, the least suitable is the last. There will
+       *     always be at least one color returned. If all the input colors
+       *     were not suitable for a theme, a default fallback color will be
+       *     provided, Google Blue.
+       */
+      static score(colorsToPopulation, options) {
+        const { desired, fallbackColorARGB, filter } = { ...SCORE_OPTION_DEFAULTS, ...options };
+        const colorsHct = [];
+        const huePopulation = new Array(360).fill(0);
+        let populationSum = 0;
+        for (const [argb, population] of colorsToPopulation.entries()) {
+          const hct = Hct.fromInt(argb);
+          colorsHct.push(hct);
+          const hue = Math.floor(hct.hue);
+          huePopulation[hue] += population;
+          populationSum += population;
+        }
+        const hueExcitedProportions = new Array(360).fill(0);
+        for (let hue = 0; hue < 360; hue++) {
+          const proportion = huePopulation[hue] / populationSum;
+          for (let i2 = hue - 14; i2 < hue + 16; i2++) {
+            const neighborHue = sanitizeDegreesInt(i2);
+            hueExcitedProportions[neighborHue] += proportion;
+          }
+        }
+        const scoredHct = new Array();
+        for (const hct of colorsHct) {
+          const hue = sanitizeDegreesInt(Math.round(hct.hue));
+          const proportion = hueExcitedProportions[hue];
+          if (filter && (hct.chroma < _Score.CUTOFF_CHROMA || proportion <= _Score.CUTOFF_EXCITED_PROPORTION)) {
+            continue;
+          }
+          const proportionScore = proportion * 100 * _Score.WEIGHT_PROPORTION;
+          const chromaWeight = hct.chroma < _Score.TARGET_CHROMA ? _Score.WEIGHT_CHROMA_BELOW : _Score.WEIGHT_CHROMA_ABOVE;
+          const chromaScore = (hct.chroma - _Score.TARGET_CHROMA) * chromaWeight;
+          const score = proportionScore + chromaScore;
+          scoredHct.push({ hct, score });
+        }
+        scoredHct.sort(compare);
+        const chosenColors = [];
+        for (let differenceDegrees2 = 90; differenceDegrees2 >= 15; differenceDegrees2--) {
+          chosenColors.length = 0;
+          for (const { hct } of scoredHct) {
+            const duplicateHue = chosenColors.find((chosenHct) => {
+              return differenceDegrees(hct.hue, chosenHct.hue) < differenceDegrees2;
+            });
+            if (!duplicateHue) {
+              chosenColors.push(hct);
+            }
+            if (chosenColors.length >= desired)
+              break;
+          }
+          if (chosenColors.length >= desired)
+            break;
+        }
+        const colors = [];
+        if (chosenColors.length === 0) {
+          colors.push(fallbackColorARGB);
+        }
+        for (const chosenHct of chosenColors) {
+          colors.push(chosenHct.toInt());
+        }
+        return colors;
+      }
+    };
+    Score.TARGET_CHROMA = 48;
+    Score.WEIGHT_PROPORTION = 0.7;
+    Score.WEIGHT_CHROMA_ABOVE = 0.3;
+    Score.WEIGHT_CHROMA_BELOW = 0.1;
+    Score.CUTOFF_CHROMA = 5;
+    Score.CUTOFF_EXCITED_PROPORTION = 0.01;
+  }
+});
+
+// node_modules/@material/material-color-utilities/utils/string_utils.js
+var init_string_utils = __esm({
+  "node_modules/@material/material-color-utilities/utils/string_utils.js"() {
+    init_color_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/utils/image_utils.js
+var init_image_utils = __esm({
+  "node_modules/@material/material-color-utilities/utils/image_utils.js"() {
+    init_quantizer_celebi();
+    init_score();
+    init_color_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/utils/theme_utils.js
+function themeFromSourceColor(source, customColors = []) {
+  const palette2 = CorePalette.of(source);
+  return {
+    source,
+    schemes: {
+      light: Scheme.light(source),
+      dark: Scheme.dark(source)
+    },
+    palettes: {
+      primary: palette2.a1,
+      secondary: palette2.a2,
+      tertiary: palette2.a3,
+      neutral: palette2.n1,
+      neutralVariant: palette2.n2,
+      error: palette2.error
+    },
+    customColors: customColors.map((c3) => customColor(source, c3))
+  };
+}
+function customColor(source, color) {
+  let value = color.value;
+  const from = value;
+  const to2 = source;
+  if (color.blend) {
+    value = Blend.harmonize(from, to2);
+  }
+  const palette2 = CorePalette.of(value);
+  const tones = palette2.a1;
+  return {
+    color,
+    value,
+    light: {
+      color: tones.tone(40),
+      onColor: tones.tone(100),
+      colorContainer: tones.tone(90),
+      onColorContainer: tones.tone(10)
+    },
+    dark: {
+      color: tones.tone(80),
+      onColor: tones.tone(20),
+      colorContainer: tones.tone(30),
+      onColorContainer: tones.tone(90)
+    }
+  };
+}
+var init_theme_utils = __esm({
+  "node_modules/@material/material-color-utilities/utils/theme_utils.js"() {
+    init_blend();
+    init_core_palette();
+    init_scheme();
+    init_image_utils();
+    init_string_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+  }
+});
+
+// node_modules/@material/material-color-utilities/index.js
+var init_material_color_utilities = __esm({
+  "node_modules/@material/material-color-utilities/index.js"() {
+    init_blend();
+    init_contrast();
+    init_dislike_analyzer();
+    init_dynamic_color();
+    init_dynamic_scheme();
+    init_material_dynamic_colors();
+    init_cam16();
+    init_hct();
+    init_viewing_conditions();
+    init_core_palette();
+    init_tonal_palette();
+    init_quantizer_celebi();
+    init_quantizer_map();
+    init_quantizer_wsmeans();
+    init_quantizer_wu();
+    init_scheme();
+    init_scheme_android();
+    init_scheme_content();
+    init_scheme_expressive();
+    init_scheme_fidelity();
+    init_scheme_fruit_salad();
+    init_scheme_monochrome();
+    init_scheme_neutral();
+    init_scheme_rainbow();
+    init_scheme_tonal_spot();
+    init_scheme_vibrant();
+    init_score();
+    init_temperature_cache();
+    init_color_utils();
+    init_math_utils();
+    init_string_utils();
+    init_image_utils();
+    init_theme_utils();
+    /**
+     * @license
+     * Copyright 2021 Google LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *      http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
   }
 });
 
@@ -6100,7 +10783,7 @@ var require_gifframe = __commonJS({
 var require_gifutil = __commonJS({
   "node_modules/gifwrap/src/gifutil.js"(exports) {
     "use strict";
-    var fs13 = __require("fs");
+    var fs14 = __require("fs");
     var ImageQ = require_image_q();
     var BitmapImage2 = require_bitmapimage();
     var { GifFrame: GifFrame2 } = require_gifframe();
@@ -6215,14 +10898,14 @@ var require_gifutil = __commonJS({
       jimpImage.bitmap.data = bitmapImageToShare.bitmap.data;
       return jimpImage;
     };
-    exports.write = function(path12, frames, spec, encoder) {
+    exports.write = function(path13, frames, spec, encoder) {
       encoder = encoder || defaultCodec;
-      const matches = path12.match(/\.[a-zA-Z]+$/);
+      const matches = path13.match(/\.[a-zA-Z]+$/);
       if (matches !== null && INVALID_SUFFIXES.includes(matches[0].toLowerCase())) {
-        throw new Error(`GIF '${path12}' has an unexpected suffix`);
+        throw new Error(`GIF '${path13}' has an unexpected suffix`);
       }
       return encoder.encodeGif(frames, spec).then((gif2) => {
-        return _writeBinary(path12, gif2.buffer).then(() => {
+        return _writeBinary(path13, gif2.buffer).then(() => {
           return gif2;
         });
       });
@@ -6294,9 +10977,9 @@ var require_gifutil = __commonJS({
         }
       }
     }
-    function _readBinary(path12) {
+    function _readBinary(path13) {
       return new Promise((resolve, reject) => {
-        fs13.readFile(path12, (err, buffer) => {
+        fs14.readFile(path13, (err, buffer) => {
           if (err) {
             return reject(err);
           }
@@ -6304,9 +10987,9 @@ var require_gifutil = __commonJS({
         });
       });
     }
-    function _writeBinary(path12, buffer) {
+    function _writeBinary(path13, buffer) {
       return new Promise((resolve, reject) => {
-        fs13.writeFile(path12, buffer, (err) => {
+        fs14.writeFile(path13, buffer, (err) => {
           if (err) {
             return reject(err);
           }
@@ -8317,9 +13000,9 @@ var require_decoder = __commonJS({
         return a2 < 0 ? 0 : a2 > 255 ? 255 : a2;
       }
       constructor.prototype = {
-        load: function load(path12) {
+        load: function load(path13) {
           var xhr = new XMLHttpRequest();
-          xhr.open("GET", path12, true);
+          xhr.open("GET", path13, true);
           xhr.responseType = "arraybuffer";
           xhr.onload = (function() {
             var data = new Uint8Array(xhr.response || xhr.mozResponseArrayBuffer);
@@ -19222,8 +23905,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -19531,11 +24214,11 @@ var init_types2 = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -23348,8 +28031,8 @@ var init_parseUtil2 = __esm({
     init_errors2();
     init_en2();
     makeIssue2 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -23657,11 +28340,11 @@ var init_types3 = __esm({
     init_parseUtil2();
     init_util2();
     ParseInputLazyPath2 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -28259,8 +32942,8 @@ var init_parseUtil3 = __esm({
     init_errors3();
     init_en3();
     makeIssue3 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -28568,11 +33251,11 @@ var init_types4 = __esm({
     init_parseUtil3();
     init_util3();
     ParseInputLazyPath3 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -32413,8 +37096,8 @@ var init_parseUtil4 = __esm({
     init_errors4();
     init_en4();
     makeIssue4 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -32722,11 +37405,11 @@ var init_types5 = __esm({
     init_parseUtil4();
     init_util4();
     ParseInputLazyPath4 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -36849,11 +41532,11 @@ var require_Mime = __commonJS({
         }
       }
     };
-    Mime.prototype.getType = function(path12) {
-      path12 = String(path12);
-      let last = path12.replace(/^.*[/\\]/, "").toLowerCase();
+    Mime.prototype.getType = function(path13) {
+      path13 = String(path13);
+      let last = path13.replace(/^.*[/\\]/, "").toLowerCase();
       let ext = last.replace(/^.*\./, "").toLowerCase();
-      let hasPath = last.length < path12.length;
+      let hasPath = last.length < path13.length;
       let hasDot = ext.length < last.length - 1;
       return (hasDot || !hasPath) && this._types[ext] || null;
     };
@@ -43391,8 +48074,8 @@ function isTokenizerStreamBoundsError(error) {
   }
   return /strtok3[/\\]lib[/\\]stream[/\\]/.test(error.stack);
 }
-async function fileTypeFromFile(path12, options) {
-  return new FileTypeParser2(options).fromFile(path12, options);
+async function fileTypeFromFile(path13, options) {
+  return new FileTypeParser2(options).fromFile(path13, options);
 }
 async function fileTypeFromStream(stream, options) {
   return new FileTypeParser2(options).fromStream(stream);
@@ -43423,9 +48106,9 @@ var init_file_type = __esm({
           }
         }
       }
-      async fromFile(path12) {
+      async fromFile(path13) {
         this.options.signal?.throwIfAborted();
-        const fileHandle = await fs2.open(path12, fileSystemConstants.O_RDONLY | fileSystemConstants.O_NONBLOCK);
+        const fileHandle = await fs2.open(path13, fileSystemConstants.O_RDONLY | fileSystemConstants.O_NONBLOCK);
         const fileStat = await fileHandle.stat();
         if (!fileStat.isFile()) {
           await fileHandle.close();
@@ -43434,7 +48117,7 @@ var init_file_type = __esm({
         const tokenizer = new FileTokenizer(fileHandle, {
           ...this.getTokenizerOptions(),
           fileInfo: {
-            path: path12,
+            path: path13,
             size: fileStat.size
           }
         });
@@ -43769,9 +48452,9 @@ function createJimp({ plugins: pluginsArg, formats: formatsArg } = {}) {
      * await image.write("test/output.png");
      * ```
      */
-    async write(path12, options) {
-      const mimeType = import_lite.default.getType(path12);
-      await writeFile(path12, await this.getBuffer(mimeType, options));
+    async write(path13, options) {
+      const mimeType = import_lite.default.getType(path13);
+      await writeFile(path13, await this.getBuffer(mimeType, options));
     }
     /**
      * Clone the image into a new Jimp instance.
@@ -44420,8 +49103,8 @@ var init_parseUtil5 = __esm({
     init_errors5();
     init_en5();
     makeIssue5 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -44729,11 +49412,11 @@ var init_types6 = __esm({
     init_parseUtil5();
     init_util6();
     ParseInputLazyPath5 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -49178,8 +53861,8 @@ var init_parseUtil6 = __esm({
     init_errors6();
     init_en6();
     makeIssue6 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -49487,11 +54170,11 @@ var init_types7 = __esm({
     init_parseUtil6();
     init_util7();
     ParseInputLazyPath6 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -53345,8 +58028,8 @@ var init_parseUtil7 = __esm({
     init_errors7();
     init_en7();
     makeIssue7 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -53654,11 +58337,11 @@ var init_types8 = __esm({
     init_parseUtil7();
     init_util8();
     ParseInputLazyPath7 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -57639,8 +62322,8 @@ var init_parseUtil8 = __esm({
     init_errors8();
     init_en8();
     makeIssue8 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -57948,11 +62631,11 @@ var init_types9 = __esm({
     init_parseUtil8();
     init_util9();
     ParseInputLazyPath8 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -61801,8 +66484,8 @@ var init_parseUtil9 = __esm({
     init_errors9();
     init_en9();
     makeIssue9 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -62110,11 +66793,11 @@ var init_types10 = __esm({
     init_parseUtil9();
     init_util10();
     ParseInputLazyPath9 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -66000,8 +70683,8 @@ var init_parseUtil10 = __esm({
     init_errors10();
     init_en10();
     makeIssue10 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -66309,11 +70992,11 @@ var init_types11 = __esm({
     init_parseUtil10();
     init_util11();
     ParseInputLazyPath10 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -70151,8 +74834,8 @@ var init_parseUtil11 = __esm({
     init_errors11();
     init_en11();
     makeIssue11 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -70460,11 +75143,11 @@ var init_types12 = __esm({
     init_parseUtil11();
     init_util12();
     ParseInputLazyPath11 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -74537,8 +79220,8 @@ var init_parseUtil12 = __esm({
     init_errors12();
     init_en12();
     makeIssue12 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -74846,11 +79529,11 @@ var init_types13 = __esm({
     init_parseUtil12();
     init_util13();
     ParseInputLazyPath12 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -78707,8 +83390,8 @@ var init_parseUtil13 = __esm({
     init_errors13();
     init_en13();
     makeIssue13 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -79016,11 +83699,11 @@ var init_types14 = __esm({
     init_parseUtil13();
     init_util14();
     ParseInputLazyPath13 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -83034,8 +87717,8 @@ var init_parseUtil14 = __esm({
     init_errors14();
     init_en14();
     makeIssue14 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -83343,11 +88026,11 @@ var init_types16 = __esm({
     init_parseUtil14();
     init_util15();
     ParseInputLazyPath14 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -87311,8 +91994,8 @@ var init_parseUtil15 = __esm({
     init_errors15();
     init_en15();
     makeIssue15 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -87620,11 +92303,11 @@ var init_types17 = __esm({
     init_parseUtil15();
     init_util16();
     ParseInputLazyPath15 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -94361,8 +99044,8 @@ var init_parseUtil16 = __esm({
     init_errors16();
     init_en16();
     makeIssue16 = (params) => {
-      const { data, path: path12, errorMaps, issueData } = params;
-      const fullPath = [...path12, ...issueData.path || []];
+      const { data, path: path13, errorMaps, issueData } = params;
+      const fullPath = [...path13, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -94670,11 +99353,11 @@ var init_types18 = __esm({
     init_parseUtil16();
     init_util17();
     ParseInputLazyPath16 = class {
-      constructor(parent, value, path12, key) {
+      constructor(parent, value, path13, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path12;
+        this._path = path13;
         this._key = key;
       }
       get path() {
@@ -104965,4754 +109648,170 @@ var init_esm30 = __esm({
   }
 });
 
-// node_modules/@material/material-color-utilities/utils/math_utils.js
-function signum(num) {
-  if (num < 0) {
-    return -1;
-  } else if (num === 0) {
-    return 0;
-  } else {
-    return 1;
-  }
-}
-function lerp(start, stop, amount) {
-  return (1 - amount) * start + amount * stop;
-}
-function clampInt(min, max, input) {
-  if (input < min) {
-    return min;
-  } else if (input > max) {
-    return max;
-  }
-  return input;
-}
-function clampDouble(min, max, input) {
-  if (input < min) {
-    return min;
-  } else if (input > max) {
-    return max;
-  }
-  return input;
-}
-function sanitizeDegreesInt(degrees) {
-  degrees = degrees % 360;
-  if (degrees < 0) {
-    degrees = degrees + 360;
-  }
-  return degrees;
-}
-function sanitizeDegreesDouble(degrees) {
-  degrees = degrees % 360;
-  if (degrees < 0) {
-    degrees = degrees + 360;
-  }
-  return degrees;
-}
-function rotationDirection(from, to2) {
-  const increasingDifference = sanitizeDegreesDouble(to2 - from);
-  return increasingDifference <= 180 ? 1 : -1;
-}
-function differenceDegrees(a2, b) {
-  return 180 - Math.abs(Math.abs(a2 - b) - 180);
-}
-function matrixMultiply(row, matrix) {
-  const a2 = row[0] * matrix[0][0] + row[1] * matrix[0][1] + row[2] * matrix[0][2];
-  const b = row[0] * matrix[1][0] + row[1] * matrix[1][1] + row[2] * matrix[1][2];
-  const c3 = row[0] * matrix[2][0] + row[1] * matrix[2][1] + row[2] * matrix[2][2];
-  return [a2, b, c3];
-}
-var init_math_utils = __esm({
-  "node_modules/@material/material-color-utilities/utils/math_utils.js"() {
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/utils/color_utils.js
-function argbFromRgb(red, green, blue) {
-  return (255 << 24 | (red & 255) << 16 | (green & 255) << 8 | blue & 255) >>> 0;
-}
-function argbFromLinrgb(linrgb) {
-  const r2 = delinearized(linrgb[0]);
-  const g = delinearized(linrgb[1]);
-  const b = delinearized(linrgb[2]);
-  return argbFromRgb(r2, g, b);
-}
-function alphaFromArgb(argb) {
-  return argb >> 24 & 255;
-}
-function redFromArgb(argb) {
-  return argb >> 16 & 255;
-}
-function greenFromArgb(argb) {
-  return argb >> 8 & 255;
-}
-function blueFromArgb(argb) {
-  return argb & 255;
-}
-function argbFromXyz(x2, y2, z) {
-  const matrix = XYZ_TO_SRGB;
-  const linearR = matrix[0][0] * x2 + matrix[0][1] * y2 + matrix[0][2] * z;
-  const linearG = matrix[1][0] * x2 + matrix[1][1] * y2 + matrix[1][2] * z;
-  const linearB = matrix[2][0] * x2 + matrix[2][1] * y2 + matrix[2][2] * z;
-  const r2 = delinearized(linearR);
-  const g = delinearized(linearG);
-  const b = delinearized(linearB);
-  return argbFromRgb(r2, g, b);
-}
-function xyzFromArgb(argb) {
-  const r2 = linearized(redFromArgb(argb));
-  const g = linearized(greenFromArgb(argb));
-  const b = linearized(blueFromArgb(argb));
-  return matrixMultiply([r2, g, b], SRGB_TO_XYZ);
-}
-function argbFromLab(l2, a2, b) {
-  const whitePoint = WHITE_POINT_D65;
-  const fy = (l2 + 16) / 116;
-  const fx = a2 / 500 + fy;
-  const fz = fy - b / 200;
-  const xNormalized = labInvf(fx);
-  const yNormalized = labInvf(fy);
-  const zNormalized = labInvf(fz);
-  const x2 = xNormalized * whitePoint[0];
-  const y2 = yNormalized * whitePoint[1];
-  const z = zNormalized * whitePoint[2];
-  return argbFromXyz(x2, y2, z);
-}
-function labFromArgb(argb) {
-  const linearR = linearized(redFromArgb(argb));
-  const linearG = linearized(greenFromArgb(argb));
-  const linearB = linearized(blueFromArgb(argb));
-  const matrix = SRGB_TO_XYZ;
-  const x2 = matrix[0][0] * linearR + matrix[0][1] * linearG + matrix[0][2] * linearB;
-  const y2 = matrix[1][0] * linearR + matrix[1][1] * linearG + matrix[1][2] * linearB;
-  const z = matrix[2][0] * linearR + matrix[2][1] * linearG + matrix[2][2] * linearB;
-  const whitePoint = WHITE_POINT_D65;
-  const xNormalized = x2 / whitePoint[0];
-  const yNormalized = y2 / whitePoint[1];
-  const zNormalized = z / whitePoint[2];
-  const fx = labF(xNormalized);
-  const fy = labF(yNormalized);
-  const fz = labF(zNormalized);
-  const l2 = 116 * fy - 16;
-  const a2 = 500 * (fx - fy);
-  const b = 200 * (fy - fz);
-  return [l2, a2, b];
-}
-function argbFromLstar(lstar) {
-  const y2 = yFromLstar(lstar);
-  const component = delinearized(y2);
-  return argbFromRgb(component, component, component);
-}
-function lstarFromArgb(argb) {
-  const y2 = xyzFromArgb(argb)[1];
-  return 116 * labF(y2 / 100) - 16;
-}
-function yFromLstar(lstar) {
-  return 100 * labInvf((lstar + 16) / 116);
-}
-function lstarFromY(y2) {
-  return labF(y2 / 100) * 116 - 16;
-}
-function linearized(rgbComponent) {
-  const normalized = rgbComponent / 255;
-  if (normalized <= 0.040449936) {
-    return normalized / 12.92 * 100;
-  } else {
-    return Math.pow((normalized + 0.055) / 1.055, 2.4) * 100;
-  }
-}
-function delinearized(rgbComponent) {
-  const normalized = rgbComponent / 100;
-  let delinearized2 = 0;
-  if (normalized <= 31308e-7) {
-    delinearized2 = normalized * 12.92;
-  } else {
-    delinearized2 = 1.055 * Math.pow(normalized, 1 / 2.4) - 0.055;
-  }
-  return clampInt(0, 255, Math.round(delinearized2 * 255));
-}
-function whitePointD65() {
-  return WHITE_POINT_D65;
-}
-function labF(t2) {
-  const e2 = 216 / 24389;
-  const kappa = 24389 / 27;
-  if (t2 > e2) {
-    return Math.pow(t2, 1 / 3);
-  } else {
-    return (kappa * t2 + 16) / 116;
-  }
-}
-function labInvf(ft) {
-  const e2 = 216 / 24389;
-  const kappa = 24389 / 27;
-  const ft3 = ft * ft * ft;
-  if (ft3 > e2) {
-    return ft3;
-  } else {
-    return (116 * ft - 16) / kappa;
-  }
-}
-var SRGB_TO_XYZ, XYZ_TO_SRGB, WHITE_POINT_D65;
-var init_color_utils = __esm({
-  "node_modules/@material/material-color-utilities/utils/color_utils.js"() {
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    SRGB_TO_XYZ = [
-      [0.41233895, 0.35762064, 0.18051042],
-      [0.2126, 0.7152, 0.0722],
-      [0.01932141, 0.11916382, 0.95034478]
-    ];
-    XYZ_TO_SRGB = [
-      [
-        3.2413774792388685,
-        -1.5376652402851851,
-        -0.49885366846268053
-      ],
-      [
-        -0.9691452513005321,
-        1.8758853451067872,
-        0.04156585616912061
-      ],
-      [
-        0.05562093689691305,
-        -0.20395524564742123,
-        1.0571799111220335
-      ]
-    ];
-    WHITE_POINT_D65 = [95.047, 100, 108.883];
-  }
-});
-
-// node_modules/@material/material-color-utilities/hct/viewing_conditions.js
-var ViewingConditions;
-var init_viewing_conditions = __esm({
-  "node_modules/@material/material-color-utilities/hct/viewing_conditions.js"() {
-    init_color_utils();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    ViewingConditions = class _ViewingConditions {
-      /**
-       * Create ViewingConditions from a simple, physically relevant, set of
-       * parameters.
-       *
-       * @param whitePoint White point, measured in the XYZ color space.
-       *     default = D65, or sunny day afternoon
-       * @param adaptingLuminance The luminance of the adapting field. Informally,
-       *     how bright it is in the room where the color is viewed. Can be
-       *     calculated from lux by multiplying lux by 0.0586. default = 11.72,
-       *     or 200 lux.
-       * @param backgroundLstar The lightness of the area surrounding the color.
-       *     measured by L* in L*a*b*. default = 50.0
-       * @param surround A general description of the lighting surrounding the
-       *     color. 0 is pitch dark, like watching a movie in a theater. 1.0 is a
-       *     dimly light room, like watching TV at home at night. 2.0 means there
-       *     is no difference between the lighting on the color and around it.
-       *     default = 2.0
-       * @param discountingIlluminant Whether the eye accounts for the tint of the
-       *     ambient lighting, such as knowing an apple is still red in green light.
-       *     default = false, the eye does not perform this process on
-       *       self-luminous objects like displays.
-       */
-      static make(whitePoint = whitePointD65(), adaptingLuminance = 200 / Math.PI * yFromLstar(50) / 100, backgroundLstar = 50, surround = 2, discountingIlluminant = false) {
-        const xyz = whitePoint;
-        const rW = xyz[0] * 0.401288 + xyz[1] * 0.650173 + xyz[2] * -0.051461;
-        const gW = xyz[0] * -0.250268 + xyz[1] * 1.204414 + xyz[2] * 0.045854;
-        const bW = xyz[0] * -2079e-6 + xyz[1] * 0.048952 + xyz[2] * 0.953127;
-        const f2 = 0.8 + surround / 10;
-        const c3 = f2 >= 0.9 ? lerp(0.59, 0.69, (f2 - 0.9) * 10) : lerp(0.525, 0.59, (f2 - 0.8) * 10);
-        let d = discountingIlluminant ? 1 : f2 * (1 - 1 / 3.6 * Math.exp((-adaptingLuminance - 42) / 92));
-        d = d > 1 ? 1 : d < 0 ? 0 : d;
-        const nc = f2;
-        const rgbD = [
-          d * (100 / rW) + 1 - d,
-          d * (100 / gW) + 1 - d,
-          d * (100 / bW) + 1 - d
-        ];
-        const k = 1 / (5 * adaptingLuminance + 1);
-        const k4 = k * k * k * k;
-        const k4F = 1 - k4;
-        const fl = k4 * adaptingLuminance + 0.1 * k4F * k4F * Math.cbrt(5 * adaptingLuminance);
-        const n2 = yFromLstar(backgroundLstar) / whitePoint[1];
-        const z = 1.48 + Math.sqrt(n2);
-        const nbb = 0.725 / Math.pow(n2, 0.2);
-        const ncb = nbb;
-        const rgbAFactors = [
-          Math.pow(fl * rgbD[0] * rW / 100, 0.42),
-          Math.pow(fl * rgbD[1] * gW / 100, 0.42),
-          Math.pow(fl * rgbD[2] * bW / 100, 0.42)
-        ];
-        const rgbA = [
-          400 * rgbAFactors[0] / (rgbAFactors[0] + 27.13),
-          400 * rgbAFactors[1] / (rgbAFactors[1] + 27.13),
-          400 * rgbAFactors[2] / (rgbAFactors[2] + 27.13)
-        ];
-        const aw = (2 * rgbA[0] + rgbA[1] + 0.05 * rgbA[2]) * nbb;
-        return new _ViewingConditions(n2, aw, nbb, ncb, c3, nc, rgbD, fl, Math.pow(fl, 0.25), z);
-      }
-      /**
-       * Parameters are intermediate values of the CAM16 conversion process. Their
-       * names are shorthand for technical color science terminology, this class
-       * would not benefit from documenting them individually. A brief overview
-       * is available in the CAM16 specification, and a complete overview requires
-       * a color science textbook, such as Fairchild's Color Appearance Models.
-       */
-      constructor(n2, aw, nbb, ncb, c3, nc, rgbD, fl, fLRoot, z) {
-        this.n = n2;
-        this.aw = aw;
-        this.nbb = nbb;
-        this.ncb = ncb;
-        this.c = c3;
-        this.nc = nc;
-        this.rgbD = rgbD;
-        this.fl = fl;
-        this.fLRoot = fLRoot;
-        this.z = z;
-      }
-    };
-    ViewingConditions.DEFAULT = ViewingConditions.make();
-  }
-});
-
-// node_modules/@material/material-color-utilities/hct/cam16.js
-var Cam16;
-var init_cam16 = __esm({
-  "node_modules/@material/material-color-utilities/hct/cam16.js"() {
-    init_color_utils();
-    init_math_utils();
-    init_viewing_conditions();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    Cam16 = class _Cam16 {
-      /**
-       * All of the CAM16 dimensions can be calculated from 3 of the dimensions, in
-       * the following combinations:
-       *      -  {j or q} and {c, m, or s} and hue
-       *      - jstar, astar, bstar
-       * Prefer using a static method that constructs from 3 of those dimensions.
-       * This constructor is intended for those methods to use to return all
-       * possible dimensions.
-       *
-       * @param hue
-       * @param chroma informally, colorfulness / color intensity. like saturation
-       *     in HSL, except perceptually accurate.
-       * @param j lightness
-       * @param q brightness; ratio of lightness to white point's lightness
-       * @param m colorfulness
-       * @param s saturation; ratio of chroma to white point's chroma
-       * @param jstar CAM16-UCS J coordinate
-       * @param astar CAM16-UCS a coordinate
-       * @param bstar CAM16-UCS b coordinate
-       */
-      constructor(hue, chroma, j, q, m, s2, jstar, astar, bstar) {
-        this.hue = hue;
-        this.chroma = chroma;
-        this.j = j;
-        this.q = q;
-        this.m = m;
-        this.s = s2;
-        this.jstar = jstar;
-        this.astar = astar;
-        this.bstar = bstar;
-      }
-      /**
-       * CAM16 instances also have coordinates in the CAM16-UCS space, called J*,
-       * a*, b*, or jstar, astar, bstar in code. CAM16-UCS is included in the CAM16
-       * specification, and is used to measure distances between colors.
-       */
-      distance(other) {
-        const dJ = this.jstar - other.jstar;
-        const dA = this.astar - other.astar;
-        const dB = this.bstar - other.bstar;
-        const dEPrime = Math.sqrt(dJ * dJ + dA * dA + dB * dB);
-        const dE = 1.41 * Math.pow(dEPrime, 0.63);
-        return dE;
-      }
-      /**
-       * @param argb ARGB representation of a color.
-       * @return CAM16 color, assuming the color was viewed in default viewing
-       *     conditions.
-       */
-      static fromInt(argb) {
-        return _Cam16.fromIntInViewingConditions(argb, ViewingConditions.DEFAULT);
-      }
-      /**
-       * @param argb ARGB representation of a color.
-       * @param viewingConditions Information about the environment where the color
-       *     was observed.
-       * @return CAM16 color.
-       */
-      static fromIntInViewingConditions(argb, viewingConditions) {
-        const red = (argb & 16711680) >> 16;
-        const green = (argb & 65280) >> 8;
-        const blue = argb & 255;
-        const redL = linearized(red);
-        const greenL = linearized(green);
-        const blueL = linearized(blue);
-        const x2 = 0.41233895 * redL + 0.35762064 * greenL + 0.18051042 * blueL;
-        const y2 = 0.2126 * redL + 0.7152 * greenL + 0.0722 * blueL;
-        const z = 0.01932141 * redL + 0.11916382 * greenL + 0.95034478 * blueL;
-        const rC = 0.401288 * x2 + 0.650173 * y2 - 0.051461 * z;
-        const gC = -0.250268 * x2 + 1.204414 * y2 + 0.045854 * z;
-        const bC = -2079e-6 * x2 + 0.048952 * y2 + 0.953127 * z;
-        const rD = viewingConditions.rgbD[0] * rC;
-        const gD = viewingConditions.rgbD[1] * gC;
-        const bD = viewingConditions.rgbD[2] * bC;
-        const rAF = Math.pow(viewingConditions.fl * Math.abs(rD) / 100, 0.42);
-        const gAF = Math.pow(viewingConditions.fl * Math.abs(gD) / 100, 0.42);
-        const bAF = Math.pow(viewingConditions.fl * Math.abs(bD) / 100, 0.42);
-        const rA = signum(rD) * 400 * rAF / (rAF + 27.13);
-        const gA = signum(gD) * 400 * gAF / (gAF + 27.13);
-        const bA = signum(bD) * 400 * bAF / (bAF + 27.13);
-        const a2 = (11 * rA + -12 * gA + bA) / 11;
-        const b = (rA + gA - 2 * bA) / 9;
-        const u2 = (20 * rA + 20 * gA + 21 * bA) / 20;
-        const p2 = (40 * rA + 20 * gA + bA) / 20;
-        const atan2 = Math.atan2(b, a2);
-        const atanDegrees = atan2 * 180 / Math.PI;
-        const hue = atanDegrees < 0 ? atanDegrees + 360 : atanDegrees >= 360 ? atanDegrees - 360 : atanDegrees;
-        const hueRadians = hue * Math.PI / 180;
-        const ac = p2 * viewingConditions.nbb;
-        const j = 100 * Math.pow(ac / viewingConditions.aw, viewingConditions.c * viewingConditions.z);
-        const q = 4 / viewingConditions.c * Math.sqrt(j / 100) * (viewingConditions.aw + 4) * viewingConditions.fLRoot;
-        const huePrime = hue < 20.14 ? hue + 360 : hue;
-        const eHue = 0.25 * (Math.cos(huePrime * Math.PI / 180 + 2) + 3.8);
-        const p1 = 5e4 / 13 * eHue * viewingConditions.nc * viewingConditions.ncb;
-        const t2 = p1 * Math.sqrt(a2 * a2 + b * b) / (u2 + 0.305);
-        const alpha = Math.pow(t2, 0.9) * Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73);
-        const c3 = alpha * Math.sqrt(j / 100);
-        const m = c3 * viewingConditions.fLRoot;
-        const s2 = 50 * Math.sqrt(alpha * viewingConditions.c / (viewingConditions.aw + 4));
-        const jstar = (1 + 100 * 7e-3) * j / (1 + 7e-3 * j);
-        const mstar = 1 / 0.0228 * Math.log(1 + 0.0228 * m);
-        const astar = mstar * Math.cos(hueRadians);
-        const bstar = mstar * Math.sin(hueRadians);
-        return new _Cam16(hue, c3, j, q, m, s2, jstar, astar, bstar);
-      }
-      /**
-       * @param j CAM16 lightness
-       * @param c CAM16 chroma
-       * @param h CAM16 hue
-       */
-      static fromJch(j, c3, h) {
-        return _Cam16.fromJchInViewingConditions(j, c3, h, ViewingConditions.DEFAULT);
-      }
-      /**
-       * @param j CAM16 lightness
-       * @param c CAM16 chroma
-       * @param h CAM16 hue
-       * @param viewingConditions Information about the environment where the color
-       *     was observed.
-       */
-      static fromJchInViewingConditions(j, c3, h, viewingConditions) {
-        const q = 4 / viewingConditions.c * Math.sqrt(j / 100) * (viewingConditions.aw + 4) * viewingConditions.fLRoot;
-        const m = c3 * viewingConditions.fLRoot;
-        const alpha = c3 / Math.sqrt(j / 100);
-        const s2 = 50 * Math.sqrt(alpha * viewingConditions.c / (viewingConditions.aw + 4));
-        const hueRadians = h * Math.PI / 180;
-        const jstar = (1 + 100 * 7e-3) * j / (1 + 7e-3 * j);
-        const mstar = 1 / 0.0228 * Math.log(1 + 0.0228 * m);
-        const astar = mstar * Math.cos(hueRadians);
-        const bstar = mstar * Math.sin(hueRadians);
-        return new _Cam16(h, c3, j, q, m, s2, jstar, astar, bstar);
-      }
-      /**
-       * @param jstar CAM16-UCS lightness.
-       * @param astar CAM16-UCS a dimension. Like a* in L*a*b*, it is a Cartesian
-       *     coordinate on the Y axis.
-       * @param bstar CAM16-UCS b dimension. Like a* in L*a*b*, it is a Cartesian
-       *     coordinate on the X axis.
-       */
-      static fromUcs(jstar, astar, bstar) {
-        return _Cam16.fromUcsInViewingConditions(jstar, astar, bstar, ViewingConditions.DEFAULT);
-      }
-      /**
-       * @param jstar CAM16-UCS lightness.
-       * @param astar CAM16-UCS a dimension. Like a* in L*a*b*, it is a Cartesian
-       *     coordinate on the Y axis.
-       * @param bstar CAM16-UCS b dimension. Like a* in L*a*b*, it is a Cartesian
-       *     coordinate on the X axis.
-       * @param viewingConditions Information about the environment where the color
-       *     was observed.
-       */
-      static fromUcsInViewingConditions(jstar, astar, bstar, viewingConditions) {
-        const a2 = astar;
-        const b = bstar;
-        const m = Math.sqrt(a2 * a2 + b * b);
-        const M = (Math.exp(m * 0.0228) - 1) / 0.0228;
-        const c3 = M / viewingConditions.fLRoot;
-        let h = Math.atan2(b, a2) * (180 / Math.PI);
-        if (h < 0) {
-          h += 360;
-        }
-        const j = jstar / (1 - (jstar - 100) * 7e-3);
-        return _Cam16.fromJchInViewingConditions(j, c3, h, viewingConditions);
-      }
-      /**
-       *  @return ARGB representation of color, assuming the color was viewed in
-       *     default viewing conditions, which are near-identical to the default
-       *     viewing conditions for sRGB.
-       */
-      toInt() {
-        return this.viewed(ViewingConditions.DEFAULT);
-      }
-      /**
-       * @param viewingConditions Information about the environment where the color
-       *     will be viewed.
-       * @return ARGB representation of color
-       */
-      viewed(viewingConditions) {
-        const alpha = this.chroma === 0 || this.j === 0 ? 0 : this.chroma / Math.sqrt(this.j / 100);
-        const t2 = Math.pow(alpha / Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73), 1 / 0.9);
-        const hRad = this.hue * Math.PI / 180;
-        const eHue = 0.25 * (Math.cos(hRad + 2) + 3.8);
-        const ac = viewingConditions.aw * Math.pow(this.j / 100, 1 / viewingConditions.c / viewingConditions.z);
-        const p1 = eHue * (5e4 / 13) * viewingConditions.nc * viewingConditions.ncb;
-        const p2 = ac / viewingConditions.nbb;
-        const hSin = Math.sin(hRad);
-        const hCos = Math.cos(hRad);
-        const gamma = 23 * (p2 + 0.305) * t2 / (23 * p1 + 11 * t2 * hCos + 108 * t2 * hSin);
-        const a2 = gamma * hCos;
-        const b = gamma * hSin;
-        const rA = (460 * p2 + 451 * a2 + 288 * b) / 1403;
-        const gA = (460 * p2 - 891 * a2 - 261 * b) / 1403;
-        const bA = (460 * p2 - 220 * a2 - 6300 * b) / 1403;
-        const rCBase = Math.max(0, 27.13 * Math.abs(rA) / (400 - Math.abs(rA)));
-        const rC = signum(rA) * (100 / viewingConditions.fl) * Math.pow(rCBase, 1 / 0.42);
-        const gCBase = Math.max(0, 27.13 * Math.abs(gA) / (400 - Math.abs(gA)));
-        const gC = signum(gA) * (100 / viewingConditions.fl) * Math.pow(gCBase, 1 / 0.42);
-        const bCBase = Math.max(0, 27.13 * Math.abs(bA) / (400 - Math.abs(bA)));
-        const bC = signum(bA) * (100 / viewingConditions.fl) * Math.pow(bCBase, 1 / 0.42);
-        const rF = rC / viewingConditions.rgbD[0];
-        const gF = gC / viewingConditions.rgbD[1];
-        const bF = bC / viewingConditions.rgbD[2];
-        const x2 = 1.86206786 * rF - 1.01125463 * gF + 0.14918677 * bF;
-        const y2 = 0.38752654 * rF + 0.62144744 * gF - 897398e-8 * bF;
-        const z = -0.0158415 * rF - 0.03412294 * gF + 1.04996444 * bF;
-        const argb = argbFromXyz(x2, y2, z);
-        return argb;
-      }
-      /// Given color expressed in XYZ and viewed in [viewingConditions], convert to
-      /// CAM16.
-      static fromXyzInViewingConditions(x2, y2, z, viewingConditions) {
-        const rC = 0.401288 * x2 + 0.650173 * y2 - 0.051461 * z;
-        const gC = -0.250268 * x2 + 1.204414 * y2 + 0.045854 * z;
-        const bC = -2079e-6 * x2 + 0.048952 * y2 + 0.953127 * z;
-        const rD = viewingConditions.rgbD[0] * rC;
-        const gD = viewingConditions.rgbD[1] * gC;
-        const bD = viewingConditions.rgbD[2] * bC;
-        const rAF = Math.pow(viewingConditions.fl * Math.abs(rD) / 100, 0.42);
-        const gAF = Math.pow(viewingConditions.fl * Math.abs(gD) / 100, 0.42);
-        const bAF = Math.pow(viewingConditions.fl * Math.abs(bD) / 100, 0.42);
-        const rA = signum(rD) * 400 * rAF / (rAF + 27.13);
-        const gA = signum(gD) * 400 * gAF / (gAF + 27.13);
-        const bA = signum(bD) * 400 * bAF / (bAF + 27.13);
-        const a2 = (11 * rA + -12 * gA + bA) / 11;
-        const b = (rA + gA - 2 * bA) / 9;
-        const u2 = (20 * rA + 20 * gA + 21 * bA) / 20;
-        const p2 = (40 * rA + 20 * gA + bA) / 20;
-        const atan2 = Math.atan2(b, a2);
-        const atanDegrees = atan2 * 180 / Math.PI;
-        const hue = atanDegrees < 0 ? atanDegrees + 360 : atanDegrees >= 360 ? atanDegrees - 360 : atanDegrees;
-        const hueRadians = hue * Math.PI / 180;
-        const ac = p2 * viewingConditions.nbb;
-        const J = 100 * Math.pow(ac / viewingConditions.aw, viewingConditions.c * viewingConditions.z);
-        const Q = 4 / viewingConditions.c * Math.sqrt(J / 100) * (viewingConditions.aw + 4) * viewingConditions.fLRoot;
-        const huePrime = hue < 20.14 ? hue + 360 : hue;
-        const eHue = 1 / 4 * (Math.cos(huePrime * Math.PI / 180 + 2) + 3.8);
-        const p1 = 5e4 / 13 * eHue * viewingConditions.nc * viewingConditions.ncb;
-        const t2 = p1 * Math.sqrt(a2 * a2 + b * b) / (u2 + 0.305);
-        const alpha = Math.pow(t2, 0.9) * Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73);
-        const C2 = alpha * Math.sqrt(J / 100);
-        const M = C2 * viewingConditions.fLRoot;
-        const s2 = 50 * Math.sqrt(alpha * viewingConditions.c / (viewingConditions.aw + 4));
-        const jstar = (1 + 100 * 7e-3) * J / (1 + 7e-3 * J);
-        const mstar = Math.log(1 + 0.0228 * M) / 0.0228;
-        const astar = mstar * Math.cos(hueRadians);
-        const bstar = mstar * Math.sin(hueRadians);
-        return new _Cam16(hue, C2, J, Q, M, s2, jstar, astar, bstar);
-      }
-      /// XYZ representation of CAM16 seen in [viewingConditions].
-      xyzInViewingConditions(viewingConditions) {
-        const alpha = this.chroma === 0 || this.j === 0 ? 0 : this.chroma / Math.sqrt(this.j / 100);
-        const t2 = Math.pow(alpha / Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73), 1 / 0.9);
-        const hRad = this.hue * Math.PI / 180;
-        const eHue = 0.25 * (Math.cos(hRad + 2) + 3.8);
-        const ac = viewingConditions.aw * Math.pow(this.j / 100, 1 / viewingConditions.c / viewingConditions.z);
-        const p1 = eHue * (5e4 / 13) * viewingConditions.nc * viewingConditions.ncb;
-        const p2 = ac / viewingConditions.nbb;
-        const hSin = Math.sin(hRad);
-        const hCos = Math.cos(hRad);
-        const gamma = 23 * (p2 + 0.305) * t2 / (23 * p1 + 11 * t2 * hCos + 108 * t2 * hSin);
-        const a2 = gamma * hCos;
-        const b = gamma * hSin;
-        const rA = (460 * p2 + 451 * a2 + 288 * b) / 1403;
-        const gA = (460 * p2 - 891 * a2 - 261 * b) / 1403;
-        const bA = (460 * p2 - 220 * a2 - 6300 * b) / 1403;
-        const rCBase = Math.max(0, 27.13 * Math.abs(rA) / (400 - Math.abs(rA)));
-        const rC = signum(rA) * (100 / viewingConditions.fl) * Math.pow(rCBase, 1 / 0.42);
-        const gCBase = Math.max(0, 27.13 * Math.abs(gA) / (400 - Math.abs(gA)));
-        const gC = signum(gA) * (100 / viewingConditions.fl) * Math.pow(gCBase, 1 / 0.42);
-        const bCBase = Math.max(0, 27.13 * Math.abs(bA) / (400 - Math.abs(bA)));
-        const bC = signum(bA) * (100 / viewingConditions.fl) * Math.pow(bCBase, 1 / 0.42);
-        const rF = rC / viewingConditions.rgbD[0];
-        const gF = gC / viewingConditions.rgbD[1];
-        const bF = bC / viewingConditions.rgbD[2];
-        const x2 = 1.86206786 * rF - 1.01125463 * gF + 0.14918677 * bF;
-        const y2 = 0.38752654 * rF + 0.62144744 * gF - 897398e-8 * bF;
-        const z = -0.0158415 * rF - 0.03412294 * gF + 1.04996444 * bF;
-        return [x2, y2, z];
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/hct/hct_solver.js
-var HctSolver;
-var init_hct_solver = __esm({
-  "node_modules/@material/material-color-utilities/hct/hct_solver.js"() {
-    init_color_utils();
-    init_math_utils();
-    init_cam16();
-    init_viewing_conditions();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    HctSolver = class _HctSolver {
-      /**
-       * Sanitizes a small enough angle in radians.
-       *
-       * @param angle An angle in radians; must not deviate too much
-       * from 0.
-       * @return A coterminal angle between 0 and 2pi.
-       */
-      static sanitizeRadians(angle) {
-        return (angle + Math.PI * 8) % (Math.PI * 2);
-      }
-      /**
-       * Delinearizes an RGB component, returning a floating-point
-       * number.
-       *
-       * @param rgbComponent 0.0 <= rgb_component <= 100.0, represents
-       * linear R/G/B channel
-       * @return 0.0 <= output <= 255.0, color channel converted to
-       * regular RGB space
-       */
-      static trueDelinearized(rgbComponent) {
-        const normalized = rgbComponent / 100;
-        let delinearized2 = 0;
-        if (normalized <= 31308e-7) {
-          delinearized2 = normalized * 12.92;
-        } else {
-          delinearized2 = 1.055 * Math.pow(normalized, 1 / 2.4) - 0.055;
-        }
-        return delinearized2 * 255;
-      }
-      static chromaticAdaptation(component) {
-        const af = Math.pow(Math.abs(component), 0.42);
-        return signum(component) * 400 * af / (af + 27.13);
-      }
-      /**
-       * Returns the hue of a linear RGB color in CAM16.
-       *
-       * @param linrgb The linear RGB coordinates of a color.
-       * @return The hue of the color in CAM16, in radians.
-       */
-      static hueOf(linrgb) {
-        const scaledDiscount = matrixMultiply(linrgb, _HctSolver.SCALED_DISCOUNT_FROM_LINRGB);
-        const rA = _HctSolver.chromaticAdaptation(scaledDiscount[0]);
-        const gA = _HctSolver.chromaticAdaptation(scaledDiscount[1]);
-        const bA = _HctSolver.chromaticAdaptation(scaledDiscount[2]);
-        const a2 = (11 * rA + -12 * gA + bA) / 11;
-        const b = (rA + gA - 2 * bA) / 9;
-        return Math.atan2(b, a2);
-      }
-      static areInCyclicOrder(a2, b, c3) {
-        const deltaAB = _HctSolver.sanitizeRadians(b - a2);
-        const deltaAC = _HctSolver.sanitizeRadians(c3 - a2);
-        return deltaAB < deltaAC;
-      }
-      /**
-       * Solves the lerp equation.
-       *
-       * @param source The starting number.
-       * @param mid The number in the middle.
-       * @param target The ending number.
-       * @return A number t such that lerp(source, target, t) = mid.
-       */
-      static intercept(source, mid, target) {
-        return (mid - source) / (target - source);
-      }
-      static lerpPoint(source, t2, target) {
-        return [
-          source[0] + (target[0] - source[0]) * t2,
-          source[1] + (target[1] - source[1]) * t2,
-          source[2] + (target[2] - source[2]) * t2
-        ];
-      }
-      /**
-       * Intersects a segment with a plane.
-       *
-       * @param source The coordinates of point A.
-       * @param coordinate The R-, G-, or B-coordinate of the plane.
-       * @param target The coordinates of point B.
-       * @param axis The axis the plane is perpendicular with. (0: R, 1:
-       * G, 2: B)
-       * @return The intersection point of the segment AB with the plane
-       * R=coordinate, G=coordinate, or B=coordinate
-       */
-      static setCoordinate(source, coordinate, target, axis) {
-        const t2 = _HctSolver.intercept(source[axis], coordinate, target[axis]);
-        return _HctSolver.lerpPoint(source, t2, target);
-      }
-      static isBounded(x2) {
-        return 0 <= x2 && x2 <= 100;
-      }
-      /**
-       * Returns the nth possible vertex of the polygonal intersection.
-       *
-       * @param y The Y value of the plane.
-       * @param n The zero-based index of the point. 0 <= n <= 11.
-       * @return The nth possible vertex of the polygonal intersection
-       * of the y plane and the RGB cube, in linear RGB coordinates, if
-       * it exists. If this possible vertex lies outside of the cube,
-       * [-1.0, -1.0, -1.0] is returned.
-       */
-      static nthVertex(y2, n2) {
-        const kR = _HctSolver.Y_FROM_LINRGB[0];
-        const kG = _HctSolver.Y_FROM_LINRGB[1];
-        const kB = _HctSolver.Y_FROM_LINRGB[2];
-        const coordA = n2 % 4 <= 1 ? 0 : 100;
-        const coordB = n2 % 2 === 0 ? 0 : 100;
-        if (n2 < 4) {
-          const g = coordA;
-          const b = coordB;
-          const r2 = (y2 - g * kG - b * kB) / kR;
-          if (_HctSolver.isBounded(r2)) {
-            return [r2, g, b];
-          } else {
-            return [-1, -1, -1];
-          }
-        } else if (n2 < 8) {
-          const b = coordA;
-          const r2 = coordB;
-          const g = (y2 - r2 * kR - b * kB) / kG;
-          if (_HctSolver.isBounded(g)) {
-            return [r2, g, b];
-          } else {
-            return [-1, -1, -1];
-          }
-        } else {
-          const r2 = coordA;
-          const g = coordB;
-          const b = (y2 - r2 * kR - g * kG) / kB;
-          if (_HctSolver.isBounded(b)) {
-            return [r2, g, b];
-          } else {
-            return [-1, -1, -1];
-          }
-        }
-      }
-      /**
-       * Finds the segment containing the desired color.
-       *
-       * @param y The Y value of the color.
-       * @param targetHue The hue of the color.
-       * @return A list of two sets of linear RGB coordinates, each
-       * corresponding to an endpoint of the segment containing the
-       * desired color.
-       */
-      static bisectToSegment(y2, targetHue) {
-        let left = [-1, -1, -1];
-        let right = left;
-        let leftHue = 0;
-        let rightHue = 0;
-        let initialized = false;
-        let uncut = true;
-        for (let n2 = 0; n2 < 12; n2++) {
-          const mid = _HctSolver.nthVertex(y2, n2);
-          if (mid[0] < 0) {
-            continue;
-          }
-          const midHue = _HctSolver.hueOf(mid);
-          if (!initialized) {
-            left = mid;
-            right = mid;
-            leftHue = midHue;
-            rightHue = midHue;
-            initialized = true;
-            continue;
-          }
-          if (uncut || _HctSolver.areInCyclicOrder(leftHue, midHue, rightHue)) {
-            uncut = false;
-            if (_HctSolver.areInCyclicOrder(leftHue, targetHue, midHue)) {
-              right = mid;
-              rightHue = midHue;
-            } else {
-              left = mid;
-              leftHue = midHue;
-            }
-          }
-        }
-        return [left, right];
-      }
-      static midpoint(a2, b) {
-        return [
-          (a2[0] + b[0]) / 2,
-          (a2[1] + b[1]) / 2,
-          (a2[2] + b[2]) / 2
-        ];
-      }
-      static criticalPlaneBelow(x2) {
-        return Math.floor(x2 - 0.5);
-      }
-      static criticalPlaneAbove(x2) {
-        return Math.ceil(x2 - 0.5);
-      }
-      /**
-       * Finds a color with the given Y and hue on the boundary of the
-       * cube.
-       *
-       * @param y The Y value of the color.
-       * @param targetHue The hue of the color.
-       * @return The desired color, in linear RGB coordinates.
-       */
-      static bisectToLimit(y2, targetHue) {
-        const segment = _HctSolver.bisectToSegment(y2, targetHue);
-        let left = segment[0];
-        let leftHue = _HctSolver.hueOf(left);
-        let right = segment[1];
-        for (let axis = 0; axis < 3; axis++) {
-          if (left[axis] !== right[axis]) {
-            let lPlane = -1;
-            let rPlane = 255;
-            if (left[axis] < right[axis]) {
-              lPlane = _HctSolver.criticalPlaneBelow(_HctSolver.trueDelinearized(left[axis]));
-              rPlane = _HctSolver.criticalPlaneAbove(_HctSolver.trueDelinearized(right[axis]));
-            } else {
-              lPlane = _HctSolver.criticalPlaneAbove(_HctSolver.trueDelinearized(left[axis]));
-              rPlane = _HctSolver.criticalPlaneBelow(_HctSolver.trueDelinearized(right[axis]));
-            }
-            for (let i2 = 0; i2 < 8; i2++) {
-              if (Math.abs(rPlane - lPlane) <= 1) {
-                break;
-              } else {
-                const mPlane = Math.floor((lPlane + rPlane) / 2);
-                const midPlaneCoordinate = _HctSolver.CRITICAL_PLANES[mPlane];
-                const mid = _HctSolver.setCoordinate(left, midPlaneCoordinate, right, axis);
-                const midHue = _HctSolver.hueOf(mid);
-                if (_HctSolver.areInCyclicOrder(leftHue, targetHue, midHue)) {
-                  right = mid;
-                  rPlane = mPlane;
-                } else {
-                  left = mid;
-                  leftHue = midHue;
-                  lPlane = mPlane;
-                }
-              }
-            }
-          }
-        }
-        return _HctSolver.midpoint(left, right);
-      }
-      static inverseChromaticAdaptation(adapted) {
-        const adaptedAbs = Math.abs(adapted);
-        const base = Math.max(0, 27.13 * adaptedAbs / (400 - adaptedAbs));
-        return signum(adapted) * Math.pow(base, 1 / 0.42);
-      }
-      /**
-       * Finds a color with the given hue, chroma, and Y.
-       *
-       * @param hueRadians The desired hue in radians.
-       * @param chroma The desired chroma.
-       * @param y The desired Y.
-       * @return The desired color as a hexadecimal integer, if found; 0
-       * otherwise.
-       */
-      static findResultByJ(hueRadians, chroma, y2) {
-        let j = Math.sqrt(y2) * 11;
-        const viewingConditions = ViewingConditions.DEFAULT;
-        const tInnerCoeff = 1 / Math.pow(1.64 - Math.pow(0.29, viewingConditions.n), 0.73);
-        const eHue = 0.25 * (Math.cos(hueRadians + 2) + 3.8);
-        const p1 = eHue * (5e4 / 13) * viewingConditions.nc * viewingConditions.ncb;
-        const hSin = Math.sin(hueRadians);
-        const hCos = Math.cos(hueRadians);
-        for (let iterationRound = 0; iterationRound < 5; iterationRound++) {
-          const jNormalized = j / 100;
-          const alpha = chroma === 0 || j === 0 ? 0 : chroma / Math.sqrt(jNormalized);
-          const t2 = Math.pow(alpha * tInnerCoeff, 1 / 0.9);
-          const ac = viewingConditions.aw * Math.pow(jNormalized, 1 / viewingConditions.c / viewingConditions.z);
-          const p2 = ac / viewingConditions.nbb;
-          const gamma = 23 * (p2 + 0.305) * t2 / (23 * p1 + 11 * t2 * hCos + 108 * t2 * hSin);
-          const a2 = gamma * hCos;
-          const b = gamma * hSin;
-          const rA = (460 * p2 + 451 * a2 + 288 * b) / 1403;
-          const gA = (460 * p2 - 891 * a2 - 261 * b) / 1403;
-          const bA = (460 * p2 - 220 * a2 - 6300 * b) / 1403;
-          const rCScaled = _HctSolver.inverseChromaticAdaptation(rA);
-          const gCScaled = _HctSolver.inverseChromaticAdaptation(gA);
-          const bCScaled = _HctSolver.inverseChromaticAdaptation(bA);
-          const linrgb = matrixMultiply([rCScaled, gCScaled, bCScaled], _HctSolver.LINRGB_FROM_SCALED_DISCOUNT);
-          if (linrgb[0] < 0 || linrgb[1] < 0 || linrgb[2] < 0) {
-            return 0;
-          }
-          const kR = _HctSolver.Y_FROM_LINRGB[0];
-          const kG = _HctSolver.Y_FROM_LINRGB[1];
-          const kB = _HctSolver.Y_FROM_LINRGB[2];
-          const fnj = kR * linrgb[0] + kG * linrgb[1] + kB * linrgb[2];
-          if (fnj <= 0) {
-            return 0;
-          }
-          if (iterationRound === 4 || Math.abs(fnj - y2) < 2e-3) {
-            if (linrgb[0] > 100.01 || linrgb[1] > 100.01 || linrgb[2] > 100.01) {
-              return 0;
-            }
-            return argbFromLinrgb(linrgb);
-          }
-          j = j - (fnj - y2) * j / (2 * fnj);
-        }
-        return 0;
-      }
-      /**
-       * Finds an sRGB color with the given hue, chroma, and L*, if
-       * possible.
-       *
-       * @param hueDegrees The desired hue, in degrees.
-       * @param chroma The desired chroma.
-       * @param lstar The desired L*.
-       * @return A hexadecimal representing the sRGB color. The color
-       * has sufficiently close hue, chroma, and L* to the desired
-       * values, if possible; otherwise, the hue and L* will be
-       * sufficiently close, and chroma will be maximized.
-       */
-      static solveToInt(hueDegrees, chroma, lstar) {
-        if (chroma < 1e-4 || lstar < 1e-4 || lstar > 99.9999) {
-          return argbFromLstar(lstar);
-        }
-        hueDegrees = sanitizeDegreesDouble(hueDegrees);
-        const hueRadians = hueDegrees / 180 * Math.PI;
-        const y2 = yFromLstar(lstar);
-        const exactAnswer = _HctSolver.findResultByJ(hueRadians, chroma, y2);
-        if (exactAnswer !== 0) {
-          return exactAnswer;
-        }
-        const linrgb = _HctSolver.bisectToLimit(y2, hueRadians);
-        return argbFromLinrgb(linrgb);
-      }
-      /**
-       * Finds an sRGB color with the given hue, chroma, and L*, if
-       * possible.
-       *
-       * @param hueDegrees The desired hue, in degrees.
-       * @param chroma The desired chroma.
-       * @param lstar The desired L*.
-       * @return An CAM16 object representing the sRGB color. The color
-       * has sufficiently close hue, chroma, and L* to the desired
-       * values, if possible; otherwise, the hue and L* will be
-       * sufficiently close, and chroma will be maximized.
-       */
-      static solveToCam(hueDegrees, chroma, lstar) {
-        return Cam16.fromInt(_HctSolver.solveToInt(hueDegrees, chroma, lstar));
-      }
-    };
-    HctSolver.SCALED_DISCOUNT_FROM_LINRGB = [
-      [
-        0.001200833568784504,
-        0.002389694492170889,
-        2795742885861124e-19
-      ],
-      [
-        5891086651375999e-19,
-        0.0029785502573438758,
-        3270666104008398e-19
-      ],
-      [
-        10146692491640572e-20,
-        5364214359186694e-19,
-        0.0032979401770712076
-      ]
-    ];
-    HctSolver.LINRGB_FROM_SCALED_DISCOUNT = [
-      [
-        1373.2198709594231,
-        -1100.4251190754821,
-        -7.278681089101213
-      ],
-      [
-        -271.815969077903,
-        559.6580465940733,
-        -32.46047482791194
-      ],
-      [
-        1.9622899599665666,
-        -57.173814538844006,
-        308.7233197812385
-      ]
-    ];
-    HctSolver.Y_FROM_LINRGB = [0.2126, 0.7152, 0.0722];
-    HctSolver.CRITICAL_PLANES = [
-      0.015176349177441876,
-      0.045529047532325624,
-      0.07588174588720938,
-      0.10623444424209313,
-      0.13658714259697685,
-      0.16693984095186062,
-      0.19729253930674434,
-      0.2276452376616281,
-      0.2579979360165119,
-      0.28835063437139563,
-      0.3188300904430532,
-      0.350925934958123,
-      0.3848314933096426,
-      0.42057480301049466,
-      0.458183274052838,
-      0.4976837250274023,
-      0.5391024159806381,
-      0.5824650784040898,
-      0.6277969426914107,
-      0.6751227633498623,
-      0.7244668422128921,
-      0.775853049866786,
-      0.829304845476233,
-      0.8848452951698498,
-      0.942497089126609,
-      1.0022825574869039,
-      1.0642236851973577,
-      1.1283421258858297,
-      1.1946592148522128,
-      1.2631959812511864,
-      1.3339731595349034,
-      1.407011200216447,
-      1.4823302800086415,
-      1.5599503113873272,
-      1.6398909516233677,
-      1.7221716113234105,
-      1.8068114625156377,
-      1.8938294463134073,
-      1.9832442801866852,
-      2.075074464868551,
-      2.1693382909216234,
-      2.2660538449872063,
-      2.36523901573795,
-      2.4669114995532007,
-      2.5710888059345764,
-      2.6777882626779785,
-      2.7870270208169257,
-      2.898822059350997,
-      3.0131901897720907,
-      3.1301480604002863,
-      3.2497121605402226,
-      3.3718988244681087,
-      3.4967242352587946,
-      3.624204428461639,
-      3.754355295633311,
-      3.887192587735158,
-      4.022731918402185,
-      4.160988767090289,
-      4.301978482107941,
-      4.445716283538092,
-      4.592217266055746,
-      4.741496401646282,
-      4.893568542229298,
-      5.048448422192488,
-      5.20615066083972,
-      5.3666897647573375,
-      5.5300801301023865,
-      5.696336044816294,
-      5.865471690767354,
-      6.037501145825082,
-      6.212438385869475,
-      6.390297286737924,
-      6.571091626112461,
-      6.7548350853498045,
-      6.941541251256611,
-      7.131223617812143,
-      7.323895587840543,
-      7.5195704746346665,
-      7.7182615035334345,
-      7.919981813454504,
-      8.124744458384042,
-      8.332562408825165,
-      8.543448553206703,
-      8.757415699253682,
-      8.974476575321063,
-      9.194643831691977,
-      9.417930041841839,
-      9.644347703669503,
-      9.873909240696694,
-      10.106627003236781,
-      10.342513269534024,
-      10.58158024687427,
-      10.8238400726681,
-      11.069304815507364,
-      11.317986476196008,
-      11.569896988756009,
-      11.825048221409341,
-      12.083451977536606,
-      12.345119996613247,
-      12.610063955123938,
-      12.878295467455942,
-      13.149826086772048,
-      13.42466730586372,
-      13.702830557985108,
-      13.984327217668513,
-      14.269168601521828,
-      14.55736596900856,
-      14.848930523210871,
-      15.143873411576273,
-      15.44220572664832,
-      15.743938506781891,
-      16.04908273684337,
-      16.35764934889634,
-      16.66964922287304,
-      16.985093187232053,
-      17.30399201960269,
-      17.62635644741625,
-      17.95219714852476,
-      18.281524751807332,
-      18.614349837764564,
-      18.95068293910138,
-      19.290534541298456,
-      19.633915083172692,
-      19.98083495742689,
-      20.331304511189067,
-      20.685334046541502,
-      21.042933821039977,
-      21.404114048223256,
-      21.76888489811322,
-      22.137256497705877,
-      22.50923893145328,
-      22.884842241736916,
-      23.264076429332462,
-      23.6469514538663,
-      24.033477234264016,
-      24.42366364919083,
-      24.817520537484558,
-      25.21505769858089,
-      25.61628489293138,
-      26.021211842414342,
-      26.429848230738664,
-      26.842203703840827,
-      27.258287870275353,
-      27.678110301598522,
-      28.10168053274597,
-      28.529008062403893,
-      28.96010235337422,
-      29.39497283293396,
-      29.83362889318845,
-      30.276079891419332,
-      30.722335150426627,
-      31.172403958865512,
-      31.62629557157785,
-      32.08401920991837,
-      32.54558406207592,
-      33.010999283389665,
-      33.4802739966603,
-      33.953417292456834,
-      34.430438229418264,
-      34.911345834551085,
-      35.39614910352207,
-      35.88485700094671,
-      36.37747846067349,
-      36.87402238606382,
-      37.37449765026789,
-      37.87891309649659,
-      38.38727753828926,
-      38.89959975977785,
-      39.41588851594697,
-      39.93615253289054,
-      40.460400508064545,
-      40.98864111053629,
-      41.520882981230194,
-      42.05713473317016,
-      42.597404951718396,
-      43.141702194811224,
-      43.6900349931913,
-      44.24241185063697,
-      44.798841244188324,
-      45.35933162437017,
-      45.92389141541209,
-      46.49252901546552,
-      47.065252796817916,
-      47.64207110610409,
-      48.22299226451468,
-      48.808024568002054,
-      49.3971762874833,
-      49.9904556690408,
-      50.587870934119984,
-      51.189430279724725,
-      51.79514187861014,
-      52.40501387947288,
-      53.0190544071392,
-      53.637271562750364,
-      54.259673423945976,
-      54.88626804504493,
-      55.517063457223934,
-      56.15206766869424,
-      56.79128866487574,
-      57.43473440856916,
-      58.08241284012621,
-      58.734331877617365,
-      59.39049941699807,
-      60.05092333227251,
-      60.715611475655585,
-      61.38457167773311,
-      62.057811747619894,
-      62.7353394731159,
-      63.417162620860914,
-      64.10328893648692,
-      64.79372614476921,
-      65.48848194977529,
-      66.18756403501224,
-      66.89098006357258,
-      67.59873767827808,
-      68.31084450182222,
-      69.02730813691093,
-      69.74813616640164,
-      70.47333615344107,
-      71.20291564160104,
-      71.93688215501312,
-      72.67524319850172,
-      73.41800625771542,
-      74.16517879925733,
-      74.9167682708136,
-      75.67278210128072,
-      76.43322770089146,
-      77.1981124613393,
-      77.96744375590167,
-      78.74122893956174,
-      79.51947534912904,
-      80.30219030335869,
-      81.08938110306934,
-      81.88105503125999,
-      82.67721935322541,
-      83.4778813166706,
-      84.28304815182372,
-      85.09272707154808,
-      85.90692527145302,
-      86.72564993000343,
-      87.54890820862819,
-      88.3767072518277,
-      89.2090541872801,
-      90.04595612594655,
-      90.88742016217518,
-      91.73345337380438,
-      92.58406282226491,
-      93.43925555268066,
-      94.29903859396902,
-      95.16341895893969,
-      96.03240364439274,
-      96.9059996312159,
-      97.78421388448044,
-      98.6670533535366,
-      99.55452497210776
-    ];
-  }
-});
-
-// node_modules/@material/material-color-utilities/hct/hct.js
-var Hct;
-var init_hct = __esm({
-  "node_modules/@material/material-color-utilities/hct/hct.js"() {
-    init_color_utils();
-    init_cam16();
-    init_hct_solver();
-    init_viewing_conditions();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    Hct = class _Hct {
-      static from(hue, chroma, tone) {
-        return new _Hct(HctSolver.solveToInt(hue, chroma, tone));
-      }
-      /**
-       * @param argb ARGB representation of a color.
-       * @return HCT representation of a color in default viewing conditions
-       */
-      static fromInt(argb) {
-        return new _Hct(argb);
-      }
-      toInt() {
-        return this.argb;
-      }
-      /**
-       * A number, in degrees, representing ex. red, orange, yellow, etc.
-       * Ranges from 0 <= hue < 360.
-       */
-      get hue() {
-        return this.internalHue;
-      }
-      /**
-       * @param newHue 0 <= newHue < 360; invalid values are corrected.
-       * Chroma may decrease because chroma has a different maximum for any given
-       * hue and tone.
-       */
-      set hue(newHue) {
-        this.setInternalState(HctSolver.solveToInt(newHue, this.internalChroma, this.internalTone));
-      }
-      get chroma() {
-        return this.internalChroma;
-      }
-      /**
-       * @param newChroma 0 <= newChroma < ?
-       * Chroma may decrease because chroma has a different maximum for any given
-       * hue and tone.
-       */
-      set chroma(newChroma) {
-        this.setInternalState(HctSolver.solveToInt(this.internalHue, newChroma, this.internalTone));
-      }
-      /** Lightness. Ranges from 0 to 100. */
-      get tone() {
-        return this.internalTone;
-      }
-      /**
-       * @param newTone 0 <= newTone <= 100; invalid valids are corrected.
-       * Chroma may decrease because chroma has a different maximum for any given
-       * hue and tone.
-       */
-      set tone(newTone) {
-        this.setInternalState(HctSolver.solveToInt(this.internalHue, this.internalChroma, newTone));
-      }
-      constructor(argb) {
-        this.argb = argb;
-        const cam = Cam16.fromInt(argb);
-        this.internalHue = cam.hue;
-        this.internalChroma = cam.chroma;
-        this.internalTone = lstarFromArgb(argb);
-        this.argb = argb;
-      }
-      setInternalState(argb) {
-        const cam = Cam16.fromInt(argb);
-        this.internalHue = cam.hue;
-        this.internalChroma = cam.chroma;
-        this.internalTone = lstarFromArgb(argb);
-        this.argb = argb;
-      }
-      /**
-       * Translates a color into different [ViewingConditions].
-       *
-       * Colors change appearance. They look different with lights on versus off,
-       * the same color, as in hex code, on white looks different when on black.
-       * This is called color relativity, most famously explicated by Josef Albers
-       * in Interaction of Color.
-       *
-       * In color science, color appearance models can account for this and
-       * calculate the appearance of a color in different settings. HCT is based on
-       * CAM16, a color appearance model, and uses it to make these calculations.
-       *
-       * See [ViewingConditions.make] for parameters affecting color appearance.
-       */
-      inViewingConditions(vc) {
-        const cam = Cam16.fromInt(this.toInt());
-        const viewedInVc = cam.xyzInViewingConditions(vc);
-        const recastInVc = Cam16.fromXyzInViewingConditions(viewedInVc[0], viewedInVc[1], viewedInVc[2], ViewingConditions.make());
-        const recastHct = _Hct.from(recastInVc.hue, recastInVc.chroma, lstarFromY(viewedInVc[1]));
-        return recastHct;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/blend/blend.js
-var Blend;
-var init_blend = __esm({
-  "node_modules/@material/material-color-utilities/blend/blend.js"() {
-    init_cam16();
-    init_hct();
-    init_color_utils();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    Blend = class _Blend {
-      /**
-       * Blend the design color's HCT hue towards the key color's HCT
-       * hue, in a way that leaves the original color recognizable and
-       * recognizably shifted towards the key color.
-       *
-       * @param designColor ARGB representation of an arbitrary color.
-       * @param sourceColor ARGB representation of the main theme color.
-       * @return The design color with a hue shifted towards the
-       * system's color, a slightly warmer/cooler variant of the design
-       * color's hue.
-       */
-      static harmonize(designColor, sourceColor) {
-        const fromHct = Hct.fromInt(designColor);
-        const toHct = Hct.fromInt(sourceColor);
-        const differenceDegrees2 = differenceDegrees(fromHct.hue, toHct.hue);
-        const rotationDegrees = Math.min(differenceDegrees2 * 0.5, 15);
-        const outputHue = sanitizeDegreesDouble(fromHct.hue + rotationDegrees * rotationDirection(fromHct.hue, toHct.hue));
-        return Hct.from(outputHue, fromHct.chroma, fromHct.tone).toInt();
-      }
-      /**
-       * Blends hue from one color into another. The chroma and tone of
-       * the original color are maintained.
-       *
-       * @param from ARGB representation of color
-       * @param to ARGB representation of color
-       * @param amount how much blending to perform; 0.0 >= and <= 1.0
-       * @return from, with a hue blended towards to. Chroma and tone
-       * are constant.
-       */
-      static hctHue(from, to2, amount) {
-        const ucs = _Blend.cam16Ucs(from, to2, amount);
-        const ucsCam = Cam16.fromInt(ucs);
-        const fromCam = Cam16.fromInt(from);
-        const blended = Hct.from(ucsCam.hue, fromCam.chroma, lstarFromArgb(from));
-        return blended.toInt();
-      }
-      /**
-       * Blend in CAM16-UCS space.
-       *
-       * @param from ARGB representation of color
-       * @param to ARGB representation of color
-       * @param amount how much blending to perform; 0.0 >= and <= 1.0
-       * @return from, blended towards to. Hue, chroma, and tone will
-       * change.
-       */
-      static cam16Ucs(from, to2, amount) {
-        const fromCam = Cam16.fromInt(from);
-        const toCam = Cam16.fromInt(to2);
-        const fromJ = fromCam.jstar;
-        const fromA = fromCam.astar;
-        const fromB = fromCam.bstar;
-        const toJ = toCam.jstar;
-        const toA = toCam.astar;
-        const toB = toCam.bstar;
-        const jstar = fromJ + (toJ - fromJ) * amount;
-        const astar = fromA + (toA - fromA) * amount;
-        const bstar = fromB + (toB - fromB) * amount;
-        return Cam16.fromUcs(jstar, astar, bstar).toInt();
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/contrast/contrast.js
-var Contrast;
-var init_contrast = __esm({
-  "node_modules/@material/material-color-utilities/contrast/contrast.js"() {
-    init_color_utils();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    Contrast = class _Contrast {
-      /**
-       * Returns a contrast ratio, which ranges from 1 to 21.
-       *
-       * @param toneA Tone between 0 and 100. Values outside will be clamped.
-       * @param toneB Tone between 0 and 100. Values outside will be clamped.
-       */
-      static ratioOfTones(toneA, toneB) {
-        toneA = clampDouble(0, 100, toneA);
-        toneB = clampDouble(0, 100, toneB);
-        return _Contrast.ratioOfYs(yFromLstar(toneA), yFromLstar(toneB));
-      }
-      static ratioOfYs(y1, y2) {
-        const lighter = y1 > y2 ? y1 : y2;
-        const darker = lighter === y2 ? y1 : y2;
-        return (lighter + 5) / (darker + 5);
-      }
-      /**
-       * Returns a tone >= tone parameter that ensures ratio parameter.
-       * Return value is between 0 and 100.
-       * Returns -1 if ratio cannot be achieved with tone parameter.
-       *
-       * @param tone Tone return value must contrast with.
-       * Range is 0 to 100. Invalid values will result in -1 being returned.
-       * @param ratio Contrast ratio of return value and tone.
-       * Range is 1 to 21, invalid values have undefined behavior.
-       */
-      static lighter(tone, ratio) {
-        if (tone < 0 || tone > 100) {
-          return -1;
-        }
-        const darkY = yFromLstar(tone);
-        const lightY = ratio * (darkY + 5) - 5;
-        const realContrast = _Contrast.ratioOfYs(lightY, darkY);
-        const delta = Math.abs(realContrast - ratio);
-        if (realContrast < ratio && delta > 0.04) {
-          return -1;
-        }
-        const returnValue = lstarFromY(lightY) + 0.4;
-        if (returnValue < 0 || returnValue > 100) {
-          return -1;
-        }
-        return returnValue;
-      }
-      /**
-       * Returns a tone <= tone parameter that ensures ratio parameter.
-       * Return value is between 0 and 100.
-       * Returns -1 if ratio cannot be achieved with tone parameter.
-       *
-       * @param tone Tone return value must contrast with.
-       * Range is 0 to 100. Invalid values will result in -1 being returned.
-       * @param ratio Contrast ratio of return value and tone.
-       * Range is 1 to 21, invalid values have undefined behavior.
-       */
-      static darker(tone, ratio) {
-        if (tone < 0 || tone > 100) {
-          return -1;
-        }
-        const lightY = yFromLstar(tone);
-        const darkY = (lightY + 5) / ratio - 5;
-        const realContrast = _Contrast.ratioOfYs(lightY, darkY);
-        const delta = Math.abs(realContrast - ratio);
-        if (realContrast < ratio && delta > 0.04) {
-          return -1;
-        }
-        const returnValue = lstarFromY(darkY) - 0.4;
-        if (returnValue < 0 || returnValue > 100) {
-          return -1;
-        }
-        return returnValue;
-      }
-      /**
-       * Returns a tone >= tone parameter that ensures ratio parameter.
-       * Return value is between 0 and 100.
-       * Returns 100 if ratio cannot be achieved with tone parameter.
-       *
-       * This method is unsafe because the returned value is guaranteed to be in
-       * bounds for tone, i.e. between 0 and 100. However, that value may not reach
-       * the ratio with tone. For example, there is no color lighter than T100.
-       *
-       * @param tone Tone return value must contrast with.
-       * Range is 0 to 100. Invalid values will result in 100 being returned.
-       * @param ratio Desired contrast ratio of return value and tone parameter.
-       * Range is 1 to 21, invalid values have undefined behavior.
-       */
-      static lighterUnsafe(tone, ratio) {
-        const lighterSafe = _Contrast.lighter(tone, ratio);
-        return lighterSafe < 0 ? 100 : lighterSafe;
-      }
-      /**
-       * Returns a tone >= tone parameter that ensures ratio parameter.
-       * Return value is between 0 and 100.
-       * Returns 100 if ratio cannot be achieved with tone parameter.
-       *
-       * This method is unsafe because the returned value is guaranteed to be in
-       * bounds for tone, i.e. between 0 and 100. However, that value may not reach
-       * the [ratio with [tone]. For example, there is no color darker than T0.
-       *
-       * @param tone Tone return value must contrast with.
-       * Range is 0 to 100. Invalid values will result in 0 being returned.
-       * @param ratio Desired contrast ratio of return value and tone parameter.
-       * Range is 1 to 21, invalid values have undefined behavior.
-       */
-      static darkerUnsafe(tone, ratio) {
-        const darkerSafe = _Contrast.darker(tone, ratio);
-        return darkerSafe < 0 ? 0 : darkerSafe;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/dislike/dislike_analyzer.js
-var DislikeAnalyzer;
-var init_dislike_analyzer = __esm({
-  "node_modules/@material/material-color-utilities/dislike/dislike_analyzer.js"() {
-    init_hct();
-    /**
-     * @license
-     * Copyright 2023 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    DislikeAnalyzer = class _DislikeAnalyzer {
-      /**
-       * Returns true if a color is disliked.
-       *
-       * @param hct A color to be judged.
-       * @return Whether the color is disliked.
-       *
-       * Disliked is defined as a dark yellow-green that is not neutral.
-       */
-      static isDisliked(hct) {
-        const huePasses = Math.round(hct.hue) >= 90 && Math.round(hct.hue) <= 111;
-        const chromaPasses = Math.round(hct.chroma) > 16;
-        const tonePasses = Math.round(hct.tone) < 65;
-        return huePasses && chromaPasses && tonePasses;
-      }
-      /**
-       * If a color is disliked, lighten it to make it likable.
-       *
-       * @param hct A color to be judged.
-       * @return A new color if the original color is disliked, or the original
-       *   color if it is acceptable.
-       */
-      static fixIfDisliked(hct) {
-        if (_DislikeAnalyzer.isDisliked(hct)) {
-          return Hct.from(hct.hue, hct.chroma, 70);
-        }
-        return hct;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/dynamiccolor/dynamic_color.js
-var DynamicColor;
-var init_dynamic_color = __esm({
-  "node_modules/@material/material-color-utilities/dynamiccolor/dynamic_color.js"() {
-    init_contrast();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    DynamicColor = class _DynamicColor {
-      /**
-       * Create a DynamicColor defined by a TonalPalette and HCT tone.
-       *
-       * @param args Functions with DynamicScheme as input. Must provide a palette
-       * and tone. May provide a background DynamicColor and ToneDeltaConstraint.
-       */
-      static fromPalette(args) {
-        return new _DynamicColor(args.name ?? "", args.palette, args.tone, args.isBackground ?? false, args.background, args.secondBackground, args.contrastCurve, args.toneDeltaPair);
-      }
-      /**
-       * The base constructor for DynamicColor.
-       *
-       * _Strongly_ prefer using one of the convenience constructors. This class is
-       * arguably too flexible to ensure it can support any scenario. Functional
-       * arguments allow  overriding without risks that come with subclasses.
-       *
-       * For example, the default behavior of adjust tone at max contrast
-       * to be at a 7.0 ratio with its background is principled and
-       * matches accessibility guidance. That does not mean it's the desired
-       * approach for _every_ design system, and every color pairing,
-       * always, in every case.
-       *
-       * @param name The name of the dynamic color. Defaults to empty.
-       * @param palette Function that provides a TonalPalette given
-       * DynamicScheme. A TonalPalette is defined by a hue and chroma, so this
-       * replaces the need to specify hue/chroma. By providing a tonal palette, when
-       * contrast adjustments are made, intended chroma can be preserved.
-       * @param tone Function that provides a tone, given a DynamicScheme.
-       * @param isBackground Whether this dynamic color is a background, with
-       * some other color as the foreground. Defaults to false.
-       * @param background The background of the dynamic color (as a function of a
-       *     `DynamicScheme`), if it exists.
-       * @param secondBackground A second background of the dynamic color (as a
-       *     function of a `DynamicScheme`), if it
-       * exists.
-       * @param contrastCurve A `ContrastCurve` object specifying how its contrast
-       * against its background should behave in various contrast levels options.
-       * @param toneDeltaPair A `ToneDeltaPair` object specifying a tone delta
-       * constraint between two colors. One of them must be the color being
-       * constructed.
-       */
-      constructor(name, palette2, tone, isBackground, background, secondBackground, contrastCurve, toneDeltaPair) {
-        this.name = name;
-        this.palette = palette2;
-        this.tone = tone;
-        this.isBackground = isBackground;
-        this.background = background;
-        this.secondBackground = secondBackground;
-        this.contrastCurve = contrastCurve;
-        this.toneDeltaPair = toneDeltaPair;
-        this.hctCache = /* @__PURE__ */ new Map();
-        if (!background && secondBackground) {
-          throw new Error(`Color ${name} has secondBackgrounddefined, but background is not defined.`);
-        }
-        if (!background && contrastCurve) {
-          throw new Error(`Color ${name} has contrastCurvedefined, but background is not defined.`);
-        }
-        if (background && !contrastCurve) {
-          throw new Error(`Color ${name} has backgrounddefined, but contrastCurve is not defined.`);
-        }
-      }
-      /**
-       * Return a ARGB integer (i.e. a hex code).
-       *
-       * @param scheme Defines the conditions of the user interface, for example,
-       * whether or not it is dark mode or light mode, and what the desired
-       * contrast level is.
-       */
-      getArgb(scheme) {
-        return this.getHct(scheme).toInt();
-      }
-      /**
-       * Return a color, expressed in the HCT color space, that this
-       * DynamicColor is under the conditions in scheme.
-       *
-       * @param scheme Defines the conditions of the user interface, for example,
-       * whether or not it is dark mode or light mode, and what the desired
-       * contrast level is.
-       */
-      getHct(scheme) {
-        const cachedAnswer = this.hctCache.get(scheme);
-        if (cachedAnswer != null) {
-          return cachedAnswer;
-        }
-        const tone = this.getTone(scheme);
-        const answer = this.palette(scheme).getHct(tone);
-        if (this.hctCache.size > 4) {
-          this.hctCache.clear();
-        }
-        this.hctCache.set(scheme, answer);
-        return answer;
-      }
-      /**
-       * Return a tone, T in the HCT color space, that this DynamicColor is under
-       * the conditions in scheme.
-       *
-       * @param scheme Defines the conditions of the user interface, for example,
-       * whether or not it is dark mode or light mode, and what the desired
-       * contrast level is.
-       */
-      getTone(scheme) {
-        const decreasingContrast = scheme.contrastLevel < 0;
-        if (this.toneDeltaPair) {
-          const toneDeltaPair = this.toneDeltaPair(scheme);
-          const roleA = toneDeltaPair.roleA;
-          const roleB = toneDeltaPair.roleB;
-          const delta = toneDeltaPair.delta;
-          const polarity = toneDeltaPair.polarity;
-          const stayTogether = toneDeltaPair.stayTogether;
-          const bg = this.background(scheme);
-          const bgTone = bg.getTone(scheme);
-          const aIsNearer = polarity === "nearer" || polarity === "lighter" && !scheme.isDark || polarity === "darker" && scheme.isDark;
-          const nearer = aIsNearer ? roleA : roleB;
-          const farther = aIsNearer ? roleB : roleA;
-          const amNearer = this.name === nearer.name;
-          const expansionDir = scheme.isDark ? 1 : -1;
-          const nContrast = nearer.contrastCurve.get(scheme.contrastLevel);
-          const fContrast = farther.contrastCurve.get(scheme.contrastLevel);
-          const nInitialTone = nearer.tone(scheme);
-          let nTone = Contrast.ratioOfTones(bgTone, nInitialTone) >= nContrast ? nInitialTone : _DynamicColor.foregroundTone(bgTone, nContrast);
-          const fInitialTone = farther.tone(scheme);
-          let fTone = Contrast.ratioOfTones(bgTone, fInitialTone) >= fContrast ? fInitialTone : _DynamicColor.foregroundTone(bgTone, fContrast);
-          if (decreasingContrast) {
-            nTone = _DynamicColor.foregroundTone(bgTone, nContrast);
-            fTone = _DynamicColor.foregroundTone(bgTone, fContrast);
-          }
-          if ((fTone - nTone) * expansionDir >= delta) {
-          } else {
-            fTone = clampDouble(0, 100, nTone + delta * expansionDir);
-            if ((fTone - nTone) * expansionDir >= delta) {
-            } else {
-              nTone = clampDouble(0, 100, fTone - delta * expansionDir);
-            }
-          }
-          if (50 <= nTone && nTone < 60) {
-            if (expansionDir > 0) {
-              nTone = 60;
-              fTone = Math.max(fTone, nTone + delta * expansionDir);
-            } else {
-              nTone = 49;
-              fTone = Math.min(fTone, nTone + delta * expansionDir);
-            }
-          } else if (50 <= fTone && fTone < 60) {
-            if (stayTogether) {
-              if (expansionDir > 0) {
-                nTone = 60;
-                fTone = Math.max(fTone, nTone + delta * expansionDir);
-              } else {
-                nTone = 49;
-                fTone = Math.min(fTone, nTone + delta * expansionDir);
-              }
-            } else {
-              if (expansionDir > 0) {
-                fTone = 60;
-              } else {
-                fTone = 49;
-              }
-            }
-          }
-          return amNearer ? nTone : fTone;
-        } else {
-          let answer = this.tone(scheme);
-          if (this.background == null) {
-            return answer;
-          }
-          const bgTone = this.background(scheme).getTone(scheme);
-          const desiredRatio = this.contrastCurve.get(scheme.contrastLevel);
-          if (Contrast.ratioOfTones(bgTone, answer) >= desiredRatio) {
-          } else {
-            answer = _DynamicColor.foregroundTone(bgTone, desiredRatio);
-          }
-          if (decreasingContrast) {
-            answer = _DynamicColor.foregroundTone(bgTone, desiredRatio);
-          }
-          if (this.isBackground && 50 <= answer && answer < 60) {
-            if (Contrast.ratioOfTones(49, bgTone) >= desiredRatio) {
-              answer = 49;
-            } else {
-              answer = 60;
-            }
-          }
-          if (this.secondBackground) {
-            const [bg1, bg2] = [this.background, this.secondBackground];
-            const [bgTone1, bgTone2] = [bg1(scheme).getTone(scheme), bg2(scheme).getTone(scheme)];
-            const [upper, lower] = [Math.max(bgTone1, bgTone2), Math.min(bgTone1, bgTone2)];
-            if (Contrast.ratioOfTones(upper, answer) >= desiredRatio && Contrast.ratioOfTones(lower, answer) >= desiredRatio) {
-              return answer;
-            }
-            const lightOption = Contrast.lighter(upper, desiredRatio);
-            const darkOption = Contrast.darker(lower, desiredRatio);
-            const availables = [];
-            if (lightOption !== -1)
-              availables.push(lightOption);
-            if (darkOption !== -1)
-              availables.push(darkOption);
-            const prefersLight = _DynamicColor.tonePrefersLightForeground(bgTone1) || _DynamicColor.tonePrefersLightForeground(bgTone2);
-            if (prefersLight) {
-              return lightOption < 0 ? 100 : lightOption;
-            }
-            if (availables.length === 1) {
-              return availables[0];
-            }
-            return darkOption < 0 ? 0 : darkOption;
-          }
-          return answer;
-        }
-      }
-      /**
-       * Given a background tone, find a foreground tone, while ensuring they reach
-       * a contrast ratio that is as close to [ratio] as possible.
-       *
-       * @param bgTone Tone in HCT. Range is 0 to 100, undefined behavior when it
-       *     falls outside that range.
-       * @param ratio The contrast ratio desired between bgTone and the return
-       *     value.
-       */
-      static foregroundTone(bgTone, ratio) {
-        const lighterTone = Contrast.lighterUnsafe(bgTone, ratio);
-        const darkerTone = Contrast.darkerUnsafe(bgTone, ratio);
-        const lighterRatio = Contrast.ratioOfTones(lighterTone, bgTone);
-        const darkerRatio = Contrast.ratioOfTones(darkerTone, bgTone);
-        const preferLighter = _DynamicColor.tonePrefersLightForeground(bgTone);
-        if (preferLighter) {
-          const negligibleDifference = Math.abs(lighterRatio - darkerRatio) < 0.1 && lighterRatio < ratio && darkerRatio < ratio;
-          return lighterRatio >= ratio || lighterRatio >= darkerRatio || negligibleDifference ? lighterTone : darkerTone;
-        } else {
-          return darkerRatio >= ratio || darkerRatio >= lighterRatio ? darkerTone : lighterTone;
-        }
-      }
-      /**
-       * Returns whether [tone] prefers a light foreground.
-       *
-       * People prefer white foregrounds on ~T60-70. Observed over time, and also
-       * by Andrew Somers during research for APCA.
-       *
-       * T60 used as to create the smallest discontinuity possible when skipping
-       * down to T49 in order to ensure light foregrounds.
-       * Since `tertiaryContainer` in dark monochrome scheme requires a tone of
-       * 60, it should not be adjusted. Therefore, 60 is excluded here.
-       */
-      static tonePrefersLightForeground(tone) {
-        return Math.round(tone) < 60;
-      }
-      /**
-       * Returns whether [tone] can reach a contrast ratio of 4.5 with a lighter
-       * color.
-       */
-      static toneAllowsLightForeground(tone) {
-        return Math.round(tone) <= 49;
-      }
-      /**
-       * Adjust a tone such that white has 4.5 contrast, if the tone is
-       * reasonably close to supporting it.
-       */
-      static enableLightForeground(tone) {
-        if (_DynamicColor.tonePrefersLightForeground(tone) && !_DynamicColor.toneAllowsLightForeground(tone)) {
-          return 49;
-        }
-        return tone;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/palettes/tonal_palette.js
-var TonalPalette, KeyColor;
-var init_tonal_palette = __esm({
-  "node_modules/@material/material-color-utilities/palettes/tonal_palette.js"() {
-    init_hct();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    TonalPalette = class _TonalPalette {
-      /**
-       * @param argb ARGB representation of a color
-       * @return Tones matching that color's hue and chroma.
-       */
-      static fromInt(argb) {
-        const hct = Hct.fromInt(argb);
-        return _TonalPalette.fromHct(hct);
-      }
-      /**
-       * @param hct Hct
-       * @return Tones matching that color's hue and chroma.
-       */
-      static fromHct(hct) {
-        return new _TonalPalette(hct.hue, hct.chroma, hct);
-      }
-      /**
-       * @param hue HCT hue
-       * @param chroma HCT chroma
-       * @return Tones matching hue and chroma.
-       */
-      static fromHueAndChroma(hue, chroma) {
-        const keyColor = new KeyColor(hue, chroma).create();
-        return new _TonalPalette(hue, chroma, keyColor);
-      }
-      constructor(hue, chroma, keyColor) {
-        this.hue = hue;
-        this.chroma = chroma;
-        this.keyColor = keyColor;
-        this.cache = /* @__PURE__ */ new Map();
-      }
-      /**
-       * @param tone HCT tone, measured from 0 to 100.
-       * @return ARGB representation of a color with that tone.
-       */
-      tone(tone) {
-        let argb = this.cache.get(tone);
-        if (argb === void 0) {
-          argb = Hct.from(this.hue, this.chroma, tone).toInt();
-          this.cache.set(tone, argb);
-        }
-        return argb;
-      }
-      /**
-       * @param tone HCT tone.
-       * @return HCT representation of a color with that tone.
-       */
-      getHct(tone) {
-        return Hct.fromInt(this.tone(tone));
-      }
-    };
-    KeyColor = class {
-      constructor(hue, requestedChroma) {
-        this.hue = hue;
-        this.requestedChroma = requestedChroma;
-        this.chromaCache = /* @__PURE__ */ new Map();
-        this.maxChromaValue = 200;
-      }
-      /**
-       * Creates a key color from a [hue] and a [chroma].
-       * The key color is the first tone, starting from T50, matching the given hue
-       * and chroma.
-       *
-       * @return Key color [Hct]
-       */
-      create() {
-        const pivotTone = 50;
-        const toneStepSize = 1;
-        const epsilon = 0.01;
-        let lowerTone = 0;
-        let upperTone = 100;
-        while (lowerTone < upperTone) {
-          const midTone = Math.floor((lowerTone + upperTone) / 2);
-          const isAscending = this.maxChroma(midTone) < this.maxChroma(midTone + toneStepSize);
-          const sufficientChroma = this.maxChroma(midTone) >= this.requestedChroma - epsilon;
-          if (sufficientChroma) {
-            if (Math.abs(lowerTone - pivotTone) < Math.abs(upperTone - pivotTone)) {
-              upperTone = midTone;
-            } else {
-              if (lowerTone === midTone) {
-                return Hct.from(this.hue, this.requestedChroma, lowerTone);
-              }
-              lowerTone = midTone;
-            }
-          } else {
-            if (isAscending) {
-              lowerTone = midTone + toneStepSize;
-            } else {
-              upperTone = midTone;
-            }
-          }
-        }
-        return Hct.from(this.hue, this.requestedChroma, lowerTone);
-      }
-      // Find the maximum chroma for a given tone
-      maxChroma(tone) {
-        if (this.chromaCache.has(tone)) {
-          return this.chromaCache.get(tone);
-        }
-        const chroma = Hct.from(this.hue, this.maxChromaValue, tone).chroma;
-        this.chromaCache.set(tone, chroma);
-        return chroma;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/dynamiccolor/contrast_curve.js
-var ContrastCurve;
-var init_contrast_curve = __esm({
-  "node_modules/@material/material-color-utilities/dynamiccolor/contrast_curve.js"() {
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2023 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    ContrastCurve = class {
-      /**
-       * Creates a `ContrastCurve` object.
-       *
-       * @param low Value for contrast level -1.0
-       * @param normal Value for contrast level 0.0
-       * @param medium Value for contrast level 0.5
-       * @param high Value for contrast level 1.0
-       */
-      constructor(low, normal, medium, high) {
-        this.low = low;
-        this.normal = normal;
-        this.medium = medium;
-        this.high = high;
-      }
-      /**
-       * Returns the value at a given contrast level.
-       *
-       * @param contrastLevel The contrast level. 0.0 is the default (normal); -1.0
-       *     is the lowest; 1.0 is the highest.
-       * @return The value. For contrast ratios, a number between 1.0 and 21.0.
-       */
-      get(contrastLevel) {
-        if (contrastLevel <= -1) {
-          return this.low;
-        } else if (contrastLevel < 0) {
-          return lerp(this.low, this.normal, (contrastLevel - -1) / 1);
-        } else if (contrastLevel < 0.5) {
-          return lerp(this.normal, this.medium, (contrastLevel - 0) / 0.5);
-        } else if (contrastLevel < 1) {
-          return lerp(this.medium, this.high, (contrastLevel - 0.5) / 0.5);
-        } else {
-          return this.high;
-        }
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/dynamiccolor/tone_delta_pair.js
-var ToneDeltaPair;
-var init_tone_delta_pair = __esm({
-  "node_modules/@material/material-color-utilities/dynamiccolor/tone_delta_pair.js"() {
-    /**
-     * @license
-     * Copyright 2023 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    ToneDeltaPair = class {
-      /**
-       * Documents a constraint in tone distance between two DynamicColors.
-       *
-       * The polarity is an adjective that describes "A", compared to "B".
-       *
-       * For instance, ToneDeltaPair(A, B, 15, 'darker', stayTogether) states that
-       * A's tone should be at least 15 darker than B's.
-       *
-       * 'nearer' and 'farther' describes closeness to the surface roles. For
-       * instance, ToneDeltaPair(A, B, 10, 'nearer', stayTogether) states that A
-       * should be 10 lighter than B in light mode, and 10 darker than B in dark
-       * mode.
-       *
-       * @param roleA The first role in a pair.
-       * @param roleB The second role in a pair.
-       * @param delta Required difference between tones. Absolute value, negative
-       * values have undefined behavior.
-       * @param polarity The relative relation between tones of roleA and roleB,
-       * as described above.
-       * @param stayTogether Whether these two roles should stay on the same side of
-       * the "awkward zone" (T50-59). This is necessary for certain cases where
-       * one role has two backgrounds.
-       */
-      constructor(roleA, roleB, delta, polarity, stayTogether) {
-        this.roleA = roleA;
-        this.roleB = roleB;
-        this.delta = delta;
-        this.polarity = polarity;
-        this.stayTogether = stayTogether;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/dynamiccolor/variant.js
-var Variant;
-var init_variant = __esm({
-  "node_modules/@material/material-color-utilities/dynamiccolor/variant.js"() {
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    (function(Variant2) {
-      Variant2[Variant2["MONOCHROME"] = 0] = "MONOCHROME";
-      Variant2[Variant2["NEUTRAL"] = 1] = "NEUTRAL";
-      Variant2[Variant2["TONAL_SPOT"] = 2] = "TONAL_SPOT";
-      Variant2[Variant2["VIBRANT"] = 3] = "VIBRANT";
-      Variant2[Variant2["EXPRESSIVE"] = 4] = "EXPRESSIVE";
-      Variant2[Variant2["FIDELITY"] = 5] = "FIDELITY";
-      Variant2[Variant2["CONTENT"] = 6] = "CONTENT";
-      Variant2[Variant2["RAINBOW"] = 7] = "RAINBOW";
-      Variant2[Variant2["FRUIT_SALAD"] = 8] = "FRUIT_SALAD";
-    })(Variant || (Variant = {}));
-  }
-});
-
-// node_modules/@material/material-color-utilities/dynamiccolor/material_dynamic_colors.js
-function isFidelity(scheme) {
-  return scheme.variant === Variant.FIDELITY || scheme.variant === Variant.CONTENT;
-}
-function isMonochrome(scheme) {
-  return scheme.variant === Variant.MONOCHROME;
-}
-function findDesiredChromaByTone(hue, chroma, tone, byDecreasingTone) {
-  let answer = tone;
-  let closestToChroma = Hct.from(hue, chroma, tone);
-  if (closestToChroma.chroma < chroma) {
-    let chromaPeak = closestToChroma.chroma;
-    while (closestToChroma.chroma < chroma) {
-      answer += byDecreasingTone ? -1 : 1;
-      const potentialSolution = Hct.from(hue, chroma, answer);
-      if (chromaPeak > potentialSolution.chroma) {
-        break;
-      }
-      if (Math.abs(potentialSolution.chroma - chroma) < 0.4) {
-        break;
-      }
-      const potentialDelta = Math.abs(potentialSolution.chroma - chroma);
-      const currentDelta = Math.abs(closestToChroma.chroma - chroma);
-      if (potentialDelta < currentDelta) {
-        closestToChroma = potentialSolution;
-      }
-      chromaPeak = Math.max(chromaPeak, potentialSolution.chroma);
-    }
-  }
-  return answer;
-}
-var MaterialDynamicColors;
-var init_material_dynamic_colors = __esm({
-  "node_modules/@material/material-color-utilities/dynamiccolor/material_dynamic_colors.js"() {
-    init_dislike_analyzer();
-    init_hct();
-    init_contrast_curve();
-    init_dynamic_color();
-    init_tone_delta_pair();
-    init_variant();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    MaterialDynamicColors = class _MaterialDynamicColors {
-      static highestSurface(s2) {
-        return s2.isDark ? _MaterialDynamicColors.surfaceBright : _MaterialDynamicColors.surfaceDim;
-      }
-    };
-    MaterialDynamicColors.contentAccentToneDelta = 15;
-    MaterialDynamicColors.primaryPaletteKeyColor = DynamicColor.fromPalette({
-      name: "primary_palette_key_color",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => s2.primaryPalette.keyColor.tone
-    });
-    MaterialDynamicColors.secondaryPaletteKeyColor = DynamicColor.fromPalette({
-      name: "secondary_palette_key_color",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => s2.secondaryPalette.keyColor.tone
-    });
-    MaterialDynamicColors.tertiaryPaletteKeyColor = DynamicColor.fromPalette({
-      name: "tertiary_palette_key_color",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => s2.tertiaryPalette.keyColor.tone
-    });
-    MaterialDynamicColors.neutralPaletteKeyColor = DynamicColor.fromPalette({
-      name: "neutral_palette_key_color",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.neutralPalette.keyColor.tone
-    });
-    MaterialDynamicColors.neutralVariantPaletteKeyColor = DynamicColor.fromPalette({
-      name: "neutral_variant_palette_key_color",
-      palette: (s2) => s2.neutralVariantPalette,
-      tone: (s2) => s2.neutralVariantPalette.keyColor.tone
-    });
-    MaterialDynamicColors.background = DynamicColor.fromPalette({
-      name: "background",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? 6 : 98,
-      isBackground: true
-    });
-    MaterialDynamicColors.onBackground = DynamicColor.fromPalette({
-      name: "on_background",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? 90 : 10,
-      background: (s2) => MaterialDynamicColors.background,
-      contrastCurve: new ContrastCurve(3, 3, 4.5, 7)
-    });
-    MaterialDynamicColors.surface = DynamicColor.fromPalette({
-      name: "surface",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? 6 : 98,
-      isBackground: true
-    });
-    MaterialDynamicColors.surfaceDim = DynamicColor.fromPalette({
-      name: "surface_dim",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? 6 : new ContrastCurve(87, 87, 80, 75).get(s2.contrastLevel),
-      isBackground: true
-    });
-    MaterialDynamicColors.surfaceBright = DynamicColor.fromPalette({
-      name: "surface_bright",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? new ContrastCurve(24, 24, 29, 34).get(s2.contrastLevel) : 98,
-      isBackground: true
-    });
-    MaterialDynamicColors.surfaceContainerLowest = DynamicColor.fromPalette({
-      name: "surface_container_lowest",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? new ContrastCurve(4, 4, 2, 0).get(s2.contrastLevel) : 100,
-      isBackground: true
-    });
-    MaterialDynamicColors.surfaceContainerLow = DynamicColor.fromPalette({
-      name: "surface_container_low",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? new ContrastCurve(10, 10, 11, 12).get(s2.contrastLevel) : new ContrastCurve(96, 96, 96, 95).get(s2.contrastLevel),
-      isBackground: true
-    });
-    MaterialDynamicColors.surfaceContainer = DynamicColor.fromPalette({
-      name: "surface_container",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? new ContrastCurve(12, 12, 16, 20).get(s2.contrastLevel) : new ContrastCurve(94, 94, 92, 90).get(s2.contrastLevel),
-      isBackground: true
-    });
-    MaterialDynamicColors.surfaceContainerHigh = DynamicColor.fromPalette({
-      name: "surface_container_high",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? new ContrastCurve(17, 17, 21, 25).get(s2.contrastLevel) : new ContrastCurve(92, 92, 88, 85).get(s2.contrastLevel),
-      isBackground: true
-    });
-    MaterialDynamicColors.surfaceContainerHighest = DynamicColor.fromPalette({
-      name: "surface_container_highest",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? new ContrastCurve(22, 22, 26, 30).get(s2.contrastLevel) : new ContrastCurve(90, 90, 84, 80).get(s2.contrastLevel),
-      isBackground: true
-    });
-    MaterialDynamicColors.onSurface = DynamicColor.fromPalette({
-      name: "on_surface",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? 90 : 10,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.surfaceVariant = DynamicColor.fromPalette({
-      name: "surface_variant",
-      palette: (s2) => s2.neutralVariantPalette,
-      tone: (s2) => s2.isDark ? 30 : 90,
-      isBackground: true
-    });
-    MaterialDynamicColors.onSurfaceVariant = DynamicColor.fromPalette({
-      name: "on_surface_variant",
-      palette: (s2) => s2.neutralVariantPalette,
-      tone: (s2) => s2.isDark ? 80 : 30,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-    MaterialDynamicColors.inverseSurface = DynamicColor.fromPalette({
-      name: "inverse_surface",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? 90 : 20
-    });
-    MaterialDynamicColors.inverseOnSurface = DynamicColor.fromPalette({
-      name: "inverse_on_surface",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => s2.isDark ? 20 : 95,
-      background: (s2) => MaterialDynamicColors.inverseSurface,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.outline = DynamicColor.fromPalette({
-      name: "outline",
-      palette: (s2) => s2.neutralVariantPalette,
-      tone: (s2) => s2.isDark ? 60 : 50,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1.5, 3, 4.5, 7)
-    });
-    MaterialDynamicColors.outlineVariant = DynamicColor.fromPalette({
-      name: "outline_variant",
-      palette: (s2) => s2.neutralVariantPalette,
-      tone: (s2) => s2.isDark ? 30 : 80,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5)
-    });
-    MaterialDynamicColors.shadow = DynamicColor.fromPalette({
-      name: "shadow",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => 0
-    });
-    MaterialDynamicColors.scrim = DynamicColor.fromPalette({
-      name: "scrim",
-      palette: (s2) => s2.neutralPalette,
-      tone: (s2) => 0
-    });
-    MaterialDynamicColors.surfaceTint = DynamicColor.fromPalette({
-      name: "surface_tint",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => s2.isDark ? 80 : 40,
-      isBackground: true
-    });
-    MaterialDynamicColors.primary = DynamicColor.fromPalette({
-      name: "primary",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 100 : 0;
-        }
-        return s2.isDark ? 80 : 40;
-      },
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryContainer, MaterialDynamicColors.primary, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onPrimary = DynamicColor.fromPalette({
-      name: "on_primary",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 10 : 90;
-        }
-        return s2.isDark ? 20 : 100;
-      },
-      background: (s2) => MaterialDynamicColors.primary,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.primaryContainer = DynamicColor.fromPalette({
-      name: "primary_container",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => {
-        if (isFidelity(s2)) {
-          return s2.sourceColorHct.tone;
-        }
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 85 : 25;
-        }
-        return s2.isDark ? 30 : 90;
-      },
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryContainer, MaterialDynamicColors.primary, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onPrimaryContainer = DynamicColor.fromPalette({
-      name: "on_primary_container",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => {
-        if (isFidelity(s2)) {
-          return DynamicColor.foregroundTone(MaterialDynamicColors.primaryContainer.tone(s2), 4.5);
-        }
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 0 : 100;
-        }
-        return s2.isDark ? 90 : 30;
-      },
-      background: (s2) => MaterialDynamicColors.primaryContainer,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-    MaterialDynamicColors.inversePrimary = DynamicColor.fromPalette({
-      name: "inverse_primary",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => s2.isDark ? 40 : 80,
-      background: (s2) => MaterialDynamicColors.inverseSurface,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 7)
-    });
-    MaterialDynamicColors.secondary = DynamicColor.fromPalette({
-      name: "secondary",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => s2.isDark ? 80 : 40,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryContainer, MaterialDynamicColors.secondary, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onSecondary = DynamicColor.fromPalette({
-      name: "on_secondary",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 10 : 100;
-        } else {
-          return s2.isDark ? 20 : 100;
-        }
-      },
-      background: (s2) => MaterialDynamicColors.secondary,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.secondaryContainer = DynamicColor.fromPalette({
-      name: "secondary_container",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => {
-        const initialTone = s2.isDark ? 30 : 90;
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 30 : 85;
-        }
-        if (!isFidelity(s2)) {
-          return initialTone;
-        }
-        return findDesiredChromaByTone(s2.secondaryPalette.hue, s2.secondaryPalette.chroma, initialTone, s2.isDark ? false : true);
-      },
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryContainer, MaterialDynamicColors.secondary, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onSecondaryContainer = DynamicColor.fromPalette({
-      name: "on_secondary_container",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 90 : 10;
-        }
-        if (!isFidelity(s2)) {
-          return s2.isDark ? 90 : 30;
-        }
-        return DynamicColor.foregroundTone(MaterialDynamicColors.secondaryContainer.tone(s2), 4.5);
-      },
-      background: (s2) => MaterialDynamicColors.secondaryContainer,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-    MaterialDynamicColors.tertiary = DynamicColor.fromPalette({
-      name: "tertiary",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 90 : 25;
-        }
-        return s2.isDark ? 80 : 40;
-      },
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryContainer, MaterialDynamicColors.tertiary, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onTertiary = DynamicColor.fromPalette({
-      name: "on_tertiary",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 10 : 90;
-        }
-        return s2.isDark ? 20 : 100;
-      },
-      background: (s2) => MaterialDynamicColors.tertiary,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.tertiaryContainer = DynamicColor.fromPalette({
-      name: "tertiary_container",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 60 : 49;
-        }
-        if (!isFidelity(s2)) {
-          return s2.isDark ? 30 : 90;
-        }
-        const proposedHct = s2.tertiaryPalette.getHct(s2.sourceColorHct.tone);
-        return DislikeAnalyzer.fixIfDisliked(proposedHct).tone;
-      },
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryContainer, MaterialDynamicColors.tertiary, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onTertiaryContainer = DynamicColor.fromPalette({
-      name: "on_tertiary_container",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 0 : 100;
-        }
-        if (!isFidelity(s2)) {
-          return s2.isDark ? 90 : 30;
-        }
-        return DynamicColor.foregroundTone(MaterialDynamicColors.tertiaryContainer.tone(s2), 4.5);
-      },
-      background: (s2) => MaterialDynamicColors.tertiaryContainer,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-    MaterialDynamicColors.error = DynamicColor.fromPalette({
-      name: "error",
-      palette: (s2) => s2.errorPalette,
-      tone: (s2) => s2.isDark ? 80 : 40,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 7),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.errorContainer, MaterialDynamicColors.error, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onError = DynamicColor.fromPalette({
-      name: "on_error",
-      palette: (s2) => s2.errorPalette,
-      tone: (s2) => s2.isDark ? 20 : 100,
-      background: (s2) => MaterialDynamicColors.error,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.errorContainer = DynamicColor.fromPalette({
-      name: "error_container",
-      palette: (s2) => s2.errorPalette,
-      tone: (s2) => s2.isDark ? 30 : 90,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.errorContainer, MaterialDynamicColors.error, 10, "nearer", false)
-    });
-    MaterialDynamicColors.onErrorContainer = DynamicColor.fromPalette({
-      name: "on_error_container",
-      palette: (s2) => s2.errorPalette,
-      tone: (s2) => {
-        if (isMonochrome(s2)) {
-          return s2.isDark ? 90 : 10;
-        }
-        return s2.isDark ? 90 : 30;
-      },
-      background: (s2) => MaterialDynamicColors.errorContainer,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-    MaterialDynamicColors.primaryFixed = DynamicColor.fromPalette({
-      name: "primary_fixed",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 40 : 90,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryFixed, MaterialDynamicColors.primaryFixedDim, 10, "lighter", true)
-    });
-    MaterialDynamicColors.primaryFixedDim = DynamicColor.fromPalette({
-      name: "primary_fixed_dim",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 30 : 80,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.primaryFixed, MaterialDynamicColors.primaryFixedDim, 10, "lighter", true)
-    });
-    MaterialDynamicColors.onPrimaryFixed = DynamicColor.fromPalette({
-      name: "on_primary_fixed",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 100 : 10,
-      background: (s2) => MaterialDynamicColors.primaryFixedDim,
-      secondBackground: (s2) => MaterialDynamicColors.primaryFixed,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.onPrimaryFixedVariant = DynamicColor.fromPalette({
-      name: "on_primary_fixed_variant",
-      palette: (s2) => s2.primaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 90 : 30,
-      background: (s2) => MaterialDynamicColors.primaryFixedDim,
-      secondBackground: (s2) => MaterialDynamicColors.primaryFixed,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-    MaterialDynamicColors.secondaryFixed = DynamicColor.fromPalette({
-      name: "secondary_fixed",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 80 : 90,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryFixed, MaterialDynamicColors.secondaryFixedDim, 10, "lighter", true)
-    });
-    MaterialDynamicColors.secondaryFixedDim = DynamicColor.fromPalette({
-      name: "secondary_fixed_dim",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 70 : 80,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.secondaryFixed, MaterialDynamicColors.secondaryFixedDim, 10, "lighter", true)
-    });
-    MaterialDynamicColors.onSecondaryFixed = DynamicColor.fromPalette({
-      name: "on_secondary_fixed",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => 10,
-      background: (s2) => MaterialDynamicColors.secondaryFixedDim,
-      secondBackground: (s2) => MaterialDynamicColors.secondaryFixed,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.onSecondaryFixedVariant = DynamicColor.fromPalette({
-      name: "on_secondary_fixed_variant",
-      palette: (s2) => s2.secondaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 25 : 30,
-      background: (s2) => MaterialDynamicColors.secondaryFixedDim,
-      secondBackground: (s2) => MaterialDynamicColors.secondaryFixed,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-    MaterialDynamicColors.tertiaryFixed = DynamicColor.fromPalette({
-      name: "tertiary_fixed",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 40 : 90,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryFixed, MaterialDynamicColors.tertiaryFixedDim, 10, "lighter", true)
-    });
-    MaterialDynamicColors.tertiaryFixedDim = DynamicColor.fromPalette({
-      name: "tertiary_fixed_dim",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 30 : 80,
-      isBackground: true,
-      background: (s2) => MaterialDynamicColors.highestSurface(s2),
-      contrastCurve: new ContrastCurve(1, 1, 3, 4.5),
-      toneDeltaPair: (s2) => new ToneDeltaPair(MaterialDynamicColors.tertiaryFixed, MaterialDynamicColors.tertiaryFixedDim, 10, "lighter", true)
-    });
-    MaterialDynamicColors.onTertiaryFixed = DynamicColor.fromPalette({
-      name: "on_tertiary_fixed",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 100 : 10,
-      background: (s2) => MaterialDynamicColors.tertiaryFixedDim,
-      secondBackground: (s2) => MaterialDynamicColors.tertiaryFixed,
-      contrastCurve: new ContrastCurve(4.5, 7, 11, 21)
-    });
-    MaterialDynamicColors.onTertiaryFixedVariant = DynamicColor.fromPalette({
-      name: "on_tertiary_fixed_variant",
-      palette: (s2) => s2.tertiaryPalette,
-      tone: (s2) => isMonochrome(s2) ? 90 : 30,
-      background: (s2) => MaterialDynamicColors.tertiaryFixedDim,
-      secondBackground: (s2) => MaterialDynamicColors.tertiaryFixed,
-      contrastCurve: new ContrastCurve(3, 4.5, 7, 11)
-    });
-  }
-});
-
-// node_modules/@material/material-color-utilities/dynamiccolor/dynamic_scheme.js
-var DynamicScheme;
-var init_dynamic_scheme = __esm({
-  "node_modules/@material/material-color-utilities/dynamiccolor/dynamic_scheme.js"() {
-    init_hct();
-    init_tonal_palette();
-    init_math_utils();
-    init_material_dynamic_colors();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    DynamicScheme = class {
-      constructor(args) {
-        this.sourceColorArgb = args.sourceColorArgb;
-        this.variant = args.variant;
-        this.contrastLevel = args.contrastLevel;
-        this.isDark = args.isDark;
-        this.sourceColorHct = Hct.fromInt(args.sourceColorArgb);
-        this.primaryPalette = args.primaryPalette;
-        this.secondaryPalette = args.secondaryPalette;
-        this.tertiaryPalette = args.tertiaryPalette;
-        this.neutralPalette = args.neutralPalette;
-        this.neutralVariantPalette = args.neutralVariantPalette;
-        this.errorPalette = TonalPalette.fromHueAndChroma(25, 84);
-      }
-      /**
-       * Support design spec'ing Dynamic Color by schemes that specify hue
-       * rotations that should be applied at certain breakpoints.
-       * @param sourceColor the source color of the theme, in HCT.
-       * @param hues The "breakpoints", i.e. the hues at which a rotation should
-       * be apply.
-       * @param rotations The rotation that should be applied when source color's
-       * hue is >= the same index in hues array, and <= the hue at the next index
-       * in hues array.
-       */
-      static getRotatedHue(sourceColor, hues, rotations) {
-        const sourceHue = sourceColor.hue;
-        if (hues.length !== rotations.length) {
-          throw new Error(`mismatch between hue length ${hues.length} & rotations ${rotations.length}`);
-        }
-        if (rotations.length === 1) {
-          return sanitizeDegreesDouble(sourceColor.hue + rotations[0]);
-        }
-        const size = hues.length;
-        for (let i2 = 0; i2 <= size - 2; i2++) {
-          const thisHue = hues[i2];
-          const nextHue = hues[i2 + 1];
-          if (thisHue < sourceHue && sourceHue < nextHue) {
-            return sanitizeDegreesDouble(sourceHue + rotations[i2]);
-          }
-        }
-        return sourceHue;
-      }
-      getArgb(dynamicColor) {
-        return dynamicColor.getArgb(this);
-      }
-      getHct(dynamicColor) {
-        return dynamicColor.getHct(this);
-      }
-      get primaryPaletteKeyColor() {
-        return this.getArgb(MaterialDynamicColors.primaryPaletteKeyColor);
-      }
-      get secondaryPaletteKeyColor() {
-        return this.getArgb(MaterialDynamicColors.secondaryPaletteKeyColor);
-      }
-      get tertiaryPaletteKeyColor() {
-        return this.getArgb(MaterialDynamicColors.tertiaryPaletteKeyColor);
-      }
-      get neutralPaletteKeyColor() {
-        return this.getArgb(MaterialDynamicColors.neutralPaletteKeyColor);
-      }
-      get neutralVariantPaletteKeyColor() {
-        return this.getArgb(MaterialDynamicColors.neutralVariantPaletteKeyColor);
-      }
-      get background() {
-        return this.getArgb(MaterialDynamicColors.background);
-      }
-      get onBackground() {
-        return this.getArgb(MaterialDynamicColors.onBackground);
-      }
-      get surface() {
-        return this.getArgb(MaterialDynamicColors.surface);
-      }
-      get surfaceDim() {
-        return this.getArgb(MaterialDynamicColors.surfaceDim);
-      }
-      get surfaceBright() {
-        return this.getArgb(MaterialDynamicColors.surfaceBright);
-      }
-      get surfaceContainerLowest() {
-        return this.getArgb(MaterialDynamicColors.surfaceContainerLowest);
-      }
-      get surfaceContainerLow() {
-        return this.getArgb(MaterialDynamicColors.surfaceContainerLow);
-      }
-      get surfaceContainer() {
-        return this.getArgb(MaterialDynamicColors.surfaceContainer);
-      }
-      get surfaceContainerHigh() {
-        return this.getArgb(MaterialDynamicColors.surfaceContainerHigh);
-      }
-      get surfaceContainerHighest() {
-        return this.getArgb(MaterialDynamicColors.surfaceContainerHighest);
-      }
-      get onSurface() {
-        return this.getArgb(MaterialDynamicColors.onSurface);
-      }
-      get surfaceVariant() {
-        return this.getArgb(MaterialDynamicColors.surfaceVariant);
-      }
-      get onSurfaceVariant() {
-        return this.getArgb(MaterialDynamicColors.onSurfaceVariant);
-      }
-      get inverseSurface() {
-        return this.getArgb(MaterialDynamicColors.inverseSurface);
-      }
-      get inverseOnSurface() {
-        return this.getArgb(MaterialDynamicColors.inverseOnSurface);
-      }
-      get outline() {
-        return this.getArgb(MaterialDynamicColors.outline);
-      }
-      get outlineVariant() {
-        return this.getArgb(MaterialDynamicColors.outlineVariant);
-      }
-      get shadow() {
-        return this.getArgb(MaterialDynamicColors.shadow);
-      }
-      get scrim() {
-        return this.getArgb(MaterialDynamicColors.scrim);
-      }
-      get surfaceTint() {
-        return this.getArgb(MaterialDynamicColors.surfaceTint);
-      }
-      get primary() {
-        return this.getArgb(MaterialDynamicColors.primary);
-      }
-      get onPrimary() {
-        return this.getArgb(MaterialDynamicColors.onPrimary);
-      }
-      get primaryContainer() {
-        return this.getArgb(MaterialDynamicColors.primaryContainer);
-      }
-      get onPrimaryContainer() {
-        return this.getArgb(MaterialDynamicColors.onPrimaryContainer);
-      }
-      get inversePrimary() {
-        return this.getArgb(MaterialDynamicColors.inversePrimary);
-      }
-      get secondary() {
-        return this.getArgb(MaterialDynamicColors.secondary);
-      }
-      get onSecondary() {
-        return this.getArgb(MaterialDynamicColors.onSecondary);
-      }
-      get secondaryContainer() {
-        return this.getArgb(MaterialDynamicColors.secondaryContainer);
-      }
-      get onSecondaryContainer() {
-        return this.getArgb(MaterialDynamicColors.onSecondaryContainer);
-      }
-      get tertiary() {
-        return this.getArgb(MaterialDynamicColors.tertiary);
-      }
-      get onTertiary() {
-        return this.getArgb(MaterialDynamicColors.onTertiary);
-      }
-      get tertiaryContainer() {
-        return this.getArgb(MaterialDynamicColors.tertiaryContainer);
-      }
-      get onTertiaryContainer() {
-        return this.getArgb(MaterialDynamicColors.onTertiaryContainer);
-      }
-      get error() {
-        return this.getArgb(MaterialDynamicColors.error);
-      }
-      get onError() {
-        return this.getArgb(MaterialDynamicColors.onError);
-      }
-      get errorContainer() {
-        return this.getArgb(MaterialDynamicColors.errorContainer);
-      }
-      get onErrorContainer() {
-        return this.getArgb(MaterialDynamicColors.onErrorContainer);
-      }
-      get primaryFixed() {
-        return this.getArgb(MaterialDynamicColors.primaryFixed);
-      }
-      get primaryFixedDim() {
-        return this.getArgb(MaterialDynamicColors.primaryFixedDim);
-      }
-      get onPrimaryFixed() {
-        return this.getArgb(MaterialDynamicColors.onPrimaryFixed);
-      }
-      get onPrimaryFixedVariant() {
-        return this.getArgb(MaterialDynamicColors.onPrimaryFixedVariant);
-      }
-      get secondaryFixed() {
-        return this.getArgb(MaterialDynamicColors.secondaryFixed);
-      }
-      get secondaryFixedDim() {
-        return this.getArgb(MaterialDynamicColors.secondaryFixedDim);
-      }
-      get onSecondaryFixed() {
-        return this.getArgb(MaterialDynamicColors.onSecondaryFixed);
-      }
-      get onSecondaryFixedVariant() {
-        return this.getArgb(MaterialDynamicColors.onSecondaryFixedVariant);
-      }
-      get tertiaryFixed() {
-        return this.getArgb(MaterialDynamicColors.tertiaryFixed);
-      }
-      get tertiaryFixedDim() {
-        return this.getArgb(MaterialDynamicColors.tertiaryFixedDim);
-      }
-      get onTertiaryFixed() {
-        return this.getArgb(MaterialDynamicColors.onTertiaryFixed);
-      }
-      get onTertiaryFixedVariant() {
-        return this.getArgb(MaterialDynamicColors.onTertiaryFixedVariant);
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/palettes/core_palette.js
-var CorePalette;
-var init_core_palette = __esm({
-  "node_modules/@material/material-color-utilities/palettes/core_palette.js"() {
-    init_hct();
-    init_tonal_palette();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    CorePalette = class _CorePalette {
-      /**
-       * @param argb ARGB representation of a color
-       */
-      static of(argb) {
-        return new _CorePalette(argb, false);
-      }
-      /**
-       * @param argb ARGB representation of a color
-       */
-      static contentOf(argb) {
-        return new _CorePalette(argb, true);
-      }
-      /**
-       * Create a [CorePalette] from a set of colors
-       */
-      static fromColors(colors) {
-        return _CorePalette.createPaletteFromColors(false, colors);
-      }
-      /**
-       * Create a content [CorePalette] from a set of colors
-       */
-      static contentFromColors(colors) {
-        return _CorePalette.createPaletteFromColors(true, colors);
-      }
-      static createPaletteFromColors(content, colors) {
-        const palette2 = new _CorePalette(colors.primary, content);
-        if (colors.secondary) {
-          const p2 = new _CorePalette(colors.secondary, content);
-          palette2.a2 = p2.a1;
-        }
-        if (colors.tertiary) {
-          const p2 = new _CorePalette(colors.tertiary, content);
-          palette2.a3 = p2.a1;
-        }
-        if (colors.error) {
-          const p2 = new _CorePalette(colors.error, content);
-          palette2.error = p2.a1;
-        }
-        if (colors.neutral) {
-          const p2 = new _CorePalette(colors.neutral, content);
-          palette2.n1 = p2.n1;
-        }
-        if (colors.neutralVariant) {
-          const p2 = new _CorePalette(colors.neutralVariant, content);
-          palette2.n2 = p2.n2;
-        }
-        return palette2;
-      }
-      constructor(argb, isContent) {
-        const hct = Hct.fromInt(argb);
-        const hue = hct.hue;
-        const chroma = hct.chroma;
-        if (isContent) {
-          this.a1 = TonalPalette.fromHueAndChroma(hue, chroma);
-          this.a2 = TonalPalette.fromHueAndChroma(hue, chroma / 3);
-          this.a3 = TonalPalette.fromHueAndChroma(hue + 60, chroma / 2);
-          this.n1 = TonalPalette.fromHueAndChroma(hue, Math.min(chroma / 12, 4));
-          this.n2 = TonalPalette.fromHueAndChroma(hue, Math.min(chroma / 6, 8));
-        } else {
-          this.a1 = TonalPalette.fromHueAndChroma(hue, Math.max(48, chroma));
-          this.a2 = TonalPalette.fromHueAndChroma(hue, 16);
-          this.a3 = TonalPalette.fromHueAndChroma(hue + 60, 24);
-          this.n1 = TonalPalette.fromHueAndChroma(hue, 4);
-          this.n2 = TonalPalette.fromHueAndChroma(hue, 8);
-        }
-        this.error = TonalPalette.fromHueAndChroma(25, 84);
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/quantize/lab_point_provider.js
-var LabPointProvider;
-var init_lab_point_provider = __esm({
-  "node_modules/@material/material-color-utilities/quantize/lab_point_provider.js"() {
-    init_color_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    LabPointProvider = class {
-      /**
-       * Convert a color represented in ARGB to a 3-element array of L*a*b*
-       * coordinates of the color.
-       */
-      fromInt(argb) {
-        return labFromArgb(argb);
-      }
-      /**
-       * Convert a 3-element array to a color represented in ARGB.
-       */
-      toInt(point) {
-        return argbFromLab(point[0], point[1], point[2]);
-      }
-      /**
-       * Standard CIE 1976 delta E formula also takes the square root, unneeded
-       * here. This method is used by quantization algorithms to compare distance,
-       * and the relative ordering is the same, with or without a square root.
-       *
-       * This relatively minor optimization is helpful because this method is
-       * called at least once for each pixel in an image.
-       */
-      distance(from, to2) {
-        const dL = from[0] - to2[0];
-        const dA = from[1] - to2[1];
-        const dB = from[2] - to2[2];
-        return dL * dL + dA * dA + dB * dB;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/quantize/quantizer_wsmeans.js
-var MAX_ITERATIONS, MIN_MOVEMENT_DISTANCE, QuantizerWsmeans, DistanceAndIndex;
-var init_quantizer_wsmeans = __esm({
-  "node_modules/@material/material-color-utilities/quantize/quantizer_wsmeans.js"() {
-    init_lab_point_provider();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    MAX_ITERATIONS = 10;
-    MIN_MOVEMENT_DISTANCE = 3;
-    QuantizerWsmeans = class {
-      /**
-       * @param inputPixels Colors in ARGB format.
-       * @param startingClusters Defines the initial state of the quantizer. Passing
-       *     an empty array is fine, the implementation will create its own initial
-       *     state that leads to reproducible results for the same inputs.
-       *     Passing an array that is the result of Wu quantization leads to higher
-       *     quality results.
-       * @param maxColors The number of colors to divide the image into. A lower
-       *     number of colors may be returned.
-       * @return Colors in ARGB format.
-       */
-      static quantize(inputPixels, startingClusters, maxColors) {
-        const pixelToCount = /* @__PURE__ */ new Map();
-        const points = new Array();
-        const pixels = new Array();
-        const pointProvider = new LabPointProvider();
-        let pointCount = 0;
-        for (let i2 = 0; i2 < inputPixels.length; i2++) {
-          const inputPixel = inputPixels[i2];
-          const pixelCount = pixelToCount.get(inputPixel);
-          if (pixelCount === void 0) {
-            pointCount++;
-            points.push(pointProvider.fromInt(inputPixel));
-            pixels.push(inputPixel);
-            pixelToCount.set(inputPixel, 1);
-          } else {
-            pixelToCount.set(inputPixel, pixelCount + 1);
-          }
-        }
-        const counts = new Array();
-        for (let i2 = 0; i2 < pointCount; i2++) {
-          const pixel = pixels[i2];
-          const count = pixelToCount.get(pixel);
-          if (count !== void 0) {
-            counts[i2] = count;
-          }
-        }
-        let clusterCount = Math.min(maxColors, pointCount);
-        if (startingClusters.length > 0) {
-          clusterCount = Math.min(clusterCount, startingClusters.length);
-        }
-        const clusters = new Array();
-        for (let i2 = 0; i2 < startingClusters.length; i2++) {
-          clusters.push(pointProvider.fromInt(startingClusters[i2]));
-        }
-        const additionalClustersNeeded = clusterCount - clusters.length;
-        if (startingClusters.length === 0 && additionalClustersNeeded > 0) {
-          for (let i2 = 0; i2 < additionalClustersNeeded; i2++) {
-            const l2 = Math.random() * 100;
-            const a2 = Math.random() * (100 - -100 + 1) + -100;
-            const b = Math.random() * (100 - -100 + 1) + -100;
-            clusters.push(new Array(l2, a2, b));
-          }
-        }
-        const clusterIndices = new Array();
-        for (let i2 = 0; i2 < pointCount; i2++) {
-          clusterIndices.push(Math.floor(Math.random() * clusterCount));
-        }
-        const indexMatrix = new Array();
-        for (let i2 = 0; i2 < clusterCount; i2++) {
-          indexMatrix.push(new Array());
-          for (let j = 0; j < clusterCount; j++) {
-            indexMatrix[i2].push(0);
-          }
-        }
-        const distanceToIndexMatrix = new Array();
-        for (let i2 = 0; i2 < clusterCount; i2++) {
-          distanceToIndexMatrix.push(new Array());
-          for (let j = 0; j < clusterCount; j++) {
-            distanceToIndexMatrix[i2].push(new DistanceAndIndex());
-          }
-        }
-        const pixelCountSums = new Array();
-        for (let i2 = 0; i2 < clusterCount; i2++) {
-          pixelCountSums.push(0);
-        }
-        for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-          for (let i2 = 0; i2 < clusterCount; i2++) {
-            for (let j = i2 + 1; j < clusterCount; j++) {
-              const distance3 = pointProvider.distance(clusters[i2], clusters[j]);
-              distanceToIndexMatrix[j][i2].distance = distance3;
-              distanceToIndexMatrix[j][i2].index = i2;
-              distanceToIndexMatrix[i2][j].distance = distance3;
-              distanceToIndexMatrix[i2][j].index = j;
-            }
-            distanceToIndexMatrix[i2].sort();
-            for (let j = 0; j < clusterCount; j++) {
-              indexMatrix[i2][j] = distanceToIndexMatrix[i2][j].index;
-            }
-          }
-          let pointsMoved = 0;
-          for (let i2 = 0; i2 < pointCount; i2++) {
-            const point = points[i2];
-            const previousClusterIndex = clusterIndices[i2];
-            const previousCluster = clusters[previousClusterIndex];
-            const previousDistance = pointProvider.distance(point, previousCluster);
-            let minimumDistance = previousDistance;
-            let newClusterIndex = -1;
-            for (let j = 0; j < clusterCount; j++) {
-              if (distanceToIndexMatrix[previousClusterIndex][j].distance >= 4 * previousDistance) {
-                continue;
-              }
-              const distance3 = pointProvider.distance(point, clusters[j]);
-              if (distance3 < minimumDistance) {
-                minimumDistance = distance3;
-                newClusterIndex = j;
-              }
-            }
-            if (newClusterIndex !== -1) {
-              const distanceChange = Math.abs(Math.sqrt(minimumDistance) - Math.sqrt(previousDistance));
-              if (distanceChange > MIN_MOVEMENT_DISTANCE) {
-                pointsMoved++;
-                clusterIndices[i2] = newClusterIndex;
-              }
-            }
-          }
-          if (pointsMoved === 0 && iteration !== 0) {
-            break;
-          }
-          const componentASums = new Array(clusterCount).fill(0);
-          const componentBSums = new Array(clusterCount).fill(0);
-          const componentCSums = new Array(clusterCount).fill(0);
-          for (let i2 = 0; i2 < clusterCount; i2++) {
-            pixelCountSums[i2] = 0;
-          }
-          for (let i2 = 0; i2 < pointCount; i2++) {
-            const clusterIndex = clusterIndices[i2];
-            const point = points[i2];
-            const count = counts[i2];
-            pixelCountSums[clusterIndex] += count;
-            componentASums[clusterIndex] += point[0] * count;
-            componentBSums[clusterIndex] += point[1] * count;
-            componentCSums[clusterIndex] += point[2] * count;
-          }
-          for (let i2 = 0; i2 < clusterCount; i2++) {
-            const count = pixelCountSums[i2];
-            if (count === 0) {
-              clusters[i2] = [0, 0, 0];
-              continue;
-            }
-            const a2 = componentASums[i2] / count;
-            const b = componentBSums[i2] / count;
-            const c3 = componentCSums[i2] / count;
-            clusters[i2] = [a2, b, c3];
-          }
-        }
-        const argbToPopulation = /* @__PURE__ */ new Map();
-        for (let i2 = 0; i2 < clusterCount; i2++) {
-          const count = pixelCountSums[i2];
-          if (count === 0) {
-            continue;
-          }
-          const possibleNewCluster = pointProvider.toInt(clusters[i2]);
-          if (argbToPopulation.has(possibleNewCluster)) {
-            continue;
-          }
-          argbToPopulation.set(possibleNewCluster, count);
-        }
-        return argbToPopulation;
-      }
-    };
-    DistanceAndIndex = class {
-      constructor() {
-        this.distance = -1;
-        this.index = -1;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/quantize/quantizer_map.js
-var QuantizerMap;
-var init_quantizer_map = __esm({
-  "node_modules/@material/material-color-utilities/quantize/quantizer_map.js"() {
-    init_color_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    QuantizerMap = class {
-      /**
-       * @param pixels Colors in ARGB format.
-       * @return A Map with keys of ARGB colors, and values of the number of times
-       *     the color appears in the image.
-       */
-      static quantize(pixels) {
-        const countByColor = /* @__PURE__ */ new Map();
-        for (let i2 = 0; i2 < pixels.length; i2++) {
-          const pixel = pixels[i2];
-          const alpha = alphaFromArgb(pixel);
-          if (alpha < 255) {
-            continue;
-          }
-          countByColor.set(pixel, (countByColor.get(pixel) ?? 0) + 1);
-        }
-        return countByColor;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/quantize/quantizer_wu.js
-var INDEX_BITS, SIDE_LENGTH, TOTAL_SIZE, directions, QuantizerWu, Box, CreateBoxesResult, MaximizeResult;
-var init_quantizer_wu = __esm({
-  "node_modules/@material/material-color-utilities/quantize/quantizer_wu.js"() {
-    init_color_utils();
-    init_quantizer_map();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    INDEX_BITS = 5;
-    SIDE_LENGTH = 33;
-    TOTAL_SIZE = 35937;
-    directions = {
-      RED: "red",
-      GREEN: "green",
-      BLUE: "blue"
-    };
-    QuantizerWu = class {
-      constructor(weights = [], momentsR = [], momentsG = [], momentsB = [], moments = [], cubes = []) {
-        this.weights = weights;
-        this.momentsR = momentsR;
-        this.momentsG = momentsG;
-        this.momentsB = momentsB;
-        this.moments = moments;
-        this.cubes = cubes;
-      }
-      /**
-       * @param pixels Colors in ARGB format.
-       * @param maxColors The number of colors to divide the image into. A lower
-       *     number of colors may be returned.
-       * @return Colors in ARGB format.
-       */
-      quantize(pixels, maxColors) {
-        this.constructHistogram(pixels);
-        this.computeMoments();
-        const createBoxesResult = this.createBoxes(maxColors);
-        const results = this.createResult(createBoxesResult.resultCount);
-        return results;
-      }
-      constructHistogram(pixels) {
-        this.weights = Array.from({ length: TOTAL_SIZE }).fill(0);
-        this.momentsR = Array.from({ length: TOTAL_SIZE }).fill(0);
-        this.momentsG = Array.from({ length: TOTAL_SIZE }).fill(0);
-        this.momentsB = Array.from({ length: TOTAL_SIZE }).fill(0);
-        this.moments = Array.from({ length: TOTAL_SIZE }).fill(0);
-        const countByColor = QuantizerMap.quantize(pixels);
-        for (const [pixel, count] of countByColor.entries()) {
-          const red = redFromArgb(pixel);
-          const green = greenFromArgb(pixel);
-          const blue = blueFromArgb(pixel);
-          const bitsToRemove = 8 - INDEX_BITS;
-          const iR = (red >> bitsToRemove) + 1;
-          const iG = (green >> bitsToRemove) + 1;
-          const iB = (blue >> bitsToRemove) + 1;
-          const index = this.getIndex(iR, iG, iB);
-          this.weights[index] = (this.weights[index] ?? 0) + count;
-          this.momentsR[index] += count * red;
-          this.momentsG[index] += count * green;
-          this.momentsB[index] += count * blue;
-          this.moments[index] += count * (red * red + green * green + blue * blue);
-        }
-      }
-      computeMoments() {
-        for (let r2 = 1; r2 < SIDE_LENGTH; r2++) {
-          const area = Array.from({ length: SIDE_LENGTH }).fill(0);
-          const areaR = Array.from({ length: SIDE_LENGTH }).fill(0);
-          const areaG = Array.from({ length: SIDE_LENGTH }).fill(0);
-          const areaB = Array.from({ length: SIDE_LENGTH }).fill(0);
-          const area2 = Array.from({ length: SIDE_LENGTH }).fill(0);
-          for (let g = 1; g < SIDE_LENGTH; g++) {
-            let line = 0;
-            let lineR = 0;
-            let lineG = 0;
-            let lineB = 0;
-            let line2 = 0;
-            for (let b = 1; b < SIDE_LENGTH; b++) {
-              const index = this.getIndex(r2, g, b);
-              line += this.weights[index];
-              lineR += this.momentsR[index];
-              lineG += this.momentsG[index];
-              lineB += this.momentsB[index];
-              line2 += this.moments[index];
-              area[b] += line;
-              areaR[b] += lineR;
-              areaG[b] += lineG;
-              areaB[b] += lineB;
-              area2[b] += line2;
-              const previousIndex = this.getIndex(r2 - 1, g, b);
-              this.weights[index] = this.weights[previousIndex] + area[b];
-              this.momentsR[index] = this.momentsR[previousIndex] + areaR[b];
-              this.momentsG[index] = this.momentsG[previousIndex] + areaG[b];
-              this.momentsB[index] = this.momentsB[previousIndex] + areaB[b];
-              this.moments[index] = this.moments[previousIndex] + area2[b];
-            }
-          }
-        }
-      }
-      createBoxes(maxColors) {
-        this.cubes = Array.from({ length: maxColors }).fill(0).map(() => new Box());
-        const volumeVariance = Array.from({ length: maxColors }).fill(0);
-        this.cubes[0].r0 = 0;
-        this.cubes[0].g0 = 0;
-        this.cubes[0].b0 = 0;
-        this.cubes[0].r1 = SIDE_LENGTH - 1;
-        this.cubes[0].g1 = SIDE_LENGTH - 1;
-        this.cubes[0].b1 = SIDE_LENGTH - 1;
-        let generatedColorCount = maxColors;
-        let next = 0;
-        for (let i2 = 1; i2 < maxColors; i2++) {
-          if (this.cut(this.cubes[next], this.cubes[i2])) {
-            volumeVariance[next] = this.cubes[next].vol > 1 ? this.variance(this.cubes[next]) : 0;
-            volumeVariance[i2] = this.cubes[i2].vol > 1 ? this.variance(this.cubes[i2]) : 0;
-          } else {
-            volumeVariance[next] = 0;
-            i2--;
-          }
-          next = 0;
-          let temp = volumeVariance[0];
-          for (let j = 1; j <= i2; j++) {
-            if (volumeVariance[j] > temp) {
-              temp = volumeVariance[j];
-              next = j;
-            }
-          }
-          if (temp <= 0) {
-            generatedColorCount = i2 + 1;
-            break;
-          }
-        }
-        return new CreateBoxesResult(maxColors, generatedColorCount);
-      }
-      createResult(colorCount) {
-        const colors = [];
-        for (let i2 = 0; i2 < colorCount; ++i2) {
-          const cube = this.cubes[i2];
-          const weight = this.volume(cube, this.weights);
-          if (weight > 0) {
-            const r2 = Math.round(this.volume(cube, this.momentsR) / weight);
-            const g = Math.round(this.volume(cube, this.momentsG) / weight);
-            const b = Math.round(this.volume(cube, this.momentsB) / weight);
-            const color = 255 << 24 | (r2 & 255) << 16 | (g & 255) << 8 | b & 255;
-            colors.push(color);
-          }
-        }
-        return colors;
-      }
-      variance(cube) {
-        const dr = this.volume(cube, this.momentsR);
-        const dg = this.volume(cube, this.momentsG);
-        const db = this.volume(cube, this.momentsB);
-        const xx = this.moments[this.getIndex(cube.r1, cube.g1, cube.b1)] - this.moments[this.getIndex(cube.r1, cube.g1, cube.b0)] - this.moments[this.getIndex(cube.r1, cube.g0, cube.b1)] + this.moments[this.getIndex(cube.r1, cube.g0, cube.b0)] - this.moments[this.getIndex(cube.r0, cube.g1, cube.b1)] + this.moments[this.getIndex(cube.r0, cube.g1, cube.b0)] + this.moments[this.getIndex(cube.r0, cube.g0, cube.b1)] - this.moments[this.getIndex(cube.r0, cube.g0, cube.b0)];
-        const hypotenuse = dr * dr + dg * dg + db * db;
-        const volume = this.volume(cube, this.weights);
-        return xx - hypotenuse / volume;
-      }
-      cut(one, two) {
-        const wholeR = this.volume(one, this.momentsR);
-        const wholeG = this.volume(one, this.momentsG);
-        const wholeB = this.volume(one, this.momentsB);
-        const wholeW = this.volume(one, this.weights);
-        const maxRResult = this.maximize(one, directions.RED, one.r0 + 1, one.r1, wholeR, wholeG, wholeB, wholeW);
-        const maxGResult = this.maximize(one, directions.GREEN, one.g0 + 1, one.g1, wholeR, wholeG, wholeB, wholeW);
-        const maxBResult = this.maximize(one, directions.BLUE, one.b0 + 1, one.b1, wholeR, wholeG, wholeB, wholeW);
-        let direction;
-        const maxR = maxRResult.maximum;
-        const maxG = maxGResult.maximum;
-        const maxB = maxBResult.maximum;
-        if (maxR >= maxG && maxR >= maxB) {
-          if (maxRResult.cutLocation < 0) {
-            return false;
-          }
-          direction = directions.RED;
-        } else if (maxG >= maxR && maxG >= maxB) {
-          direction = directions.GREEN;
-        } else {
-          direction = directions.BLUE;
-        }
-        two.r1 = one.r1;
-        two.g1 = one.g1;
-        two.b1 = one.b1;
-        switch (direction) {
-          case directions.RED:
-            one.r1 = maxRResult.cutLocation;
-            two.r0 = one.r1;
-            two.g0 = one.g0;
-            two.b0 = one.b0;
-            break;
-          case directions.GREEN:
-            one.g1 = maxGResult.cutLocation;
-            two.r0 = one.r0;
-            two.g0 = one.g1;
-            two.b0 = one.b0;
-            break;
-          case directions.BLUE:
-            one.b1 = maxBResult.cutLocation;
-            two.r0 = one.r0;
-            two.g0 = one.g0;
-            two.b0 = one.b1;
-            break;
-          default:
-            throw new Error("unexpected direction " + direction);
-        }
-        one.vol = (one.r1 - one.r0) * (one.g1 - one.g0) * (one.b1 - one.b0);
-        two.vol = (two.r1 - two.r0) * (two.g1 - two.g0) * (two.b1 - two.b0);
-        return true;
-      }
-      maximize(cube, direction, first, last, wholeR, wholeG, wholeB, wholeW) {
-        const bottomR = this.bottom(cube, direction, this.momentsR);
-        const bottomG = this.bottom(cube, direction, this.momentsG);
-        const bottomB = this.bottom(cube, direction, this.momentsB);
-        const bottomW = this.bottom(cube, direction, this.weights);
-        let max = 0;
-        let cut = -1;
-        let halfR = 0;
-        let halfG = 0;
-        let halfB = 0;
-        let halfW = 0;
-        for (let i2 = first; i2 < last; i2++) {
-          halfR = bottomR + this.top(cube, direction, i2, this.momentsR);
-          halfG = bottomG + this.top(cube, direction, i2, this.momentsG);
-          halfB = bottomB + this.top(cube, direction, i2, this.momentsB);
-          halfW = bottomW + this.top(cube, direction, i2, this.weights);
-          if (halfW === 0) {
-            continue;
-          }
-          let tempNumerator = (halfR * halfR + halfG * halfG + halfB * halfB) * 1;
-          let tempDenominator = halfW * 1;
-          let temp = tempNumerator / tempDenominator;
-          halfR = wholeR - halfR;
-          halfG = wholeG - halfG;
-          halfB = wholeB - halfB;
-          halfW = wholeW - halfW;
-          if (halfW === 0) {
-            continue;
-          }
-          tempNumerator = (halfR * halfR + halfG * halfG + halfB * halfB) * 1;
-          tempDenominator = halfW * 1;
-          temp += tempNumerator / tempDenominator;
-          if (temp > max) {
-            max = temp;
-            cut = i2;
-          }
-        }
-        return new MaximizeResult(cut, max);
-      }
-      volume(cube, moment) {
-        return moment[this.getIndex(cube.r1, cube.g1, cube.b1)] - moment[this.getIndex(cube.r1, cube.g1, cube.b0)] - moment[this.getIndex(cube.r1, cube.g0, cube.b1)] + moment[this.getIndex(cube.r1, cube.g0, cube.b0)] - moment[this.getIndex(cube.r0, cube.g1, cube.b1)] + moment[this.getIndex(cube.r0, cube.g1, cube.b0)] + moment[this.getIndex(cube.r0, cube.g0, cube.b1)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
-      }
-      bottom(cube, direction, moment) {
-        switch (direction) {
-          case directions.RED:
-            return -moment[this.getIndex(cube.r0, cube.g1, cube.b1)] + moment[this.getIndex(cube.r0, cube.g1, cube.b0)] + moment[this.getIndex(cube.r0, cube.g0, cube.b1)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
-          case directions.GREEN:
-            return -moment[this.getIndex(cube.r1, cube.g0, cube.b1)] + moment[this.getIndex(cube.r1, cube.g0, cube.b0)] + moment[this.getIndex(cube.r0, cube.g0, cube.b1)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
-          case directions.BLUE:
-            return -moment[this.getIndex(cube.r1, cube.g1, cube.b0)] + moment[this.getIndex(cube.r1, cube.g0, cube.b0)] + moment[this.getIndex(cube.r0, cube.g1, cube.b0)] - moment[this.getIndex(cube.r0, cube.g0, cube.b0)];
-          default:
-            throw new Error("unexpected direction $direction");
-        }
-      }
-      top(cube, direction, position, moment) {
-        switch (direction) {
-          case directions.RED:
-            return moment[this.getIndex(position, cube.g1, cube.b1)] - moment[this.getIndex(position, cube.g1, cube.b0)] - moment[this.getIndex(position, cube.g0, cube.b1)] + moment[this.getIndex(position, cube.g0, cube.b0)];
-          case directions.GREEN:
-            return moment[this.getIndex(cube.r1, position, cube.b1)] - moment[this.getIndex(cube.r1, position, cube.b0)] - moment[this.getIndex(cube.r0, position, cube.b1)] + moment[this.getIndex(cube.r0, position, cube.b0)];
-          case directions.BLUE:
-            return moment[this.getIndex(cube.r1, cube.g1, position)] - moment[this.getIndex(cube.r1, cube.g0, position)] - moment[this.getIndex(cube.r0, cube.g1, position)] + moment[this.getIndex(cube.r0, cube.g0, position)];
-          default:
-            throw new Error("unexpected direction $direction");
-        }
-      }
-      getIndex(r2, g, b) {
-        return (r2 << INDEX_BITS * 2) + (r2 << INDEX_BITS + 1) + r2 + (g << INDEX_BITS) + g + b;
-      }
-    };
-    Box = class {
-      constructor(r0 = 0, r1 = 0, g0 = 0, g1 = 0, b0 = 0, b1 = 0, vol = 0) {
-        this.r0 = r0;
-        this.r1 = r1;
-        this.g0 = g0;
-        this.g1 = g1;
-        this.b0 = b0;
-        this.b1 = b1;
-        this.vol = vol;
-      }
-    };
-    CreateBoxesResult = class {
-      /**
-       * @param requestedCount how many colors the caller asked to be returned from
-       *     quantization.
-       * @param resultCount the actual number of colors achieved from quantization.
-       *     May be lower than the requested count.
-       */
-      constructor(requestedCount, resultCount) {
-        this.requestedCount = requestedCount;
-        this.resultCount = resultCount;
-      }
-    };
-    MaximizeResult = class {
-      constructor(cutLocation, maximum) {
-        this.cutLocation = cutLocation;
-        this.maximum = maximum;
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/quantize/quantizer_celebi.js
-var QuantizerCelebi;
-var init_quantizer_celebi = __esm({
-  "node_modules/@material/material-color-utilities/quantize/quantizer_celebi.js"() {
-    init_quantizer_wsmeans();
-    init_quantizer_wu();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    QuantizerCelebi = class {
-      /**
-       * @param pixels Colors in ARGB format.
-       * @param maxColors The number of colors to divide the image into. A lower
-       *     number of colors may be returned.
-       * @return Map with keys of colors in ARGB format, and values of number of
-       *     pixels in the original image that correspond to the color in the
-       *     quantized image.
-       */
-      static quantize(pixels, maxColors) {
-        const wu = new QuantizerWu();
-        const wuResult = wu.quantize(pixels, maxColors);
-        return QuantizerWsmeans.quantize(pixels, wuResult, maxColors);
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme.js
-var Scheme;
-var init_scheme = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme.js"() {
-    init_core_palette();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    Scheme = class _Scheme {
-      get primary() {
-        return this.props.primary;
-      }
-      get onPrimary() {
-        return this.props.onPrimary;
-      }
-      get primaryContainer() {
-        return this.props.primaryContainer;
-      }
-      get onPrimaryContainer() {
-        return this.props.onPrimaryContainer;
-      }
-      get secondary() {
-        return this.props.secondary;
-      }
-      get onSecondary() {
-        return this.props.onSecondary;
-      }
-      get secondaryContainer() {
-        return this.props.secondaryContainer;
-      }
-      get onSecondaryContainer() {
-        return this.props.onSecondaryContainer;
-      }
-      get tertiary() {
-        return this.props.tertiary;
-      }
-      get onTertiary() {
-        return this.props.onTertiary;
-      }
-      get tertiaryContainer() {
-        return this.props.tertiaryContainer;
-      }
-      get onTertiaryContainer() {
-        return this.props.onTertiaryContainer;
-      }
-      get error() {
-        return this.props.error;
-      }
-      get onError() {
-        return this.props.onError;
-      }
-      get errorContainer() {
-        return this.props.errorContainer;
-      }
-      get onErrorContainer() {
-        return this.props.onErrorContainer;
-      }
-      get background() {
-        return this.props.background;
-      }
-      get onBackground() {
-        return this.props.onBackground;
-      }
-      get surface() {
-        return this.props.surface;
-      }
-      get onSurface() {
-        return this.props.onSurface;
-      }
-      get surfaceVariant() {
-        return this.props.surfaceVariant;
-      }
-      get onSurfaceVariant() {
-        return this.props.onSurfaceVariant;
-      }
-      get outline() {
-        return this.props.outline;
-      }
-      get outlineVariant() {
-        return this.props.outlineVariant;
-      }
-      get shadow() {
-        return this.props.shadow;
-      }
-      get scrim() {
-        return this.props.scrim;
-      }
-      get inverseSurface() {
-        return this.props.inverseSurface;
-      }
-      get inverseOnSurface() {
-        return this.props.inverseOnSurface;
-      }
-      get inversePrimary() {
-        return this.props.inversePrimary;
-      }
-      /**
-       * @param argb ARGB representation of a color.
-       * @return Light Material color scheme, based on the color's hue.
-       */
-      static light(argb) {
-        return _Scheme.lightFromCorePalette(CorePalette.of(argb));
-      }
-      /**
-       * @param argb ARGB representation of a color.
-       * @return Dark Material color scheme, based on the color's hue.
-       */
-      static dark(argb) {
-        return _Scheme.darkFromCorePalette(CorePalette.of(argb));
-      }
-      /**
-       * @param argb ARGB representation of a color.
-       * @return Light Material content color scheme, based on the color's hue.
-       */
-      static lightContent(argb) {
-        return _Scheme.lightFromCorePalette(CorePalette.contentOf(argb));
-      }
-      /**
-       * @param argb ARGB representation of a color.
-       * @return Dark Material content color scheme, based on the color's hue.
-       */
-      static darkContent(argb) {
-        return _Scheme.darkFromCorePalette(CorePalette.contentOf(argb));
-      }
-      /**
-       * Light scheme from core palette
-       */
-      static lightFromCorePalette(core) {
-        return new _Scheme({
-          primary: core.a1.tone(40),
-          onPrimary: core.a1.tone(100),
-          primaryContainer: core.a1.tone(90),
-          onPrimaryContainer: core.a1.tone(10),
-          secondary: core.a2.tone(40),
-          onSecondary: core.a2.tone(100),
-          secondaryContainer: core.a2.tone(90),
-          onSecondaryContainer: core.a2.tone(10),
-          tertiary: core.a3.tone(40),
-          onTertiary: core.a3.tone(100),
-          tertiaryContainer: core.a3.tone(90),
-          onTertiaryContainer: core.a3.tone(10),
-          error: core.error.tone(40),
-          onError: core.error.tone(100),
-          errorContainer: core.error.tone(90),
-          onErrorContainer: core.error.tone(10),
-          background: core.n1.tone(99),
-          onBackground: core.n1.tone(10),
-          surface: core.n1.tone(99),
-          onSurface: core.n1.tone(10),
-          surfaceVariant: core.n2.tone(90),
-          onSurfaceVariant: core.n2.tone(30),
-          outline: core.n2.tone(50),
-          outlineVariant: core.n2.tone(80),
-          shadow: core.n1.tone(0),
-          scrim: core.n1.tone(0),
-          inverseSurface: core.n1.tone(20),
-          inverseOnSurface: core.n1.tone(95),
-          inversePrimary: core.a1.tone(80)
-        });
-      }
-      /**
-       * Dark scheme from core palette
-       */
-      static darkFromCorePalette(core) {
-        return new _Scheme({
-          primary: core.a1.tone(80),
-          onPrimary: core.a1.tone(20),
-          primaryContainer: core.a1.tone(30),
-          onPrimaryContainer: core.a1.tone(90),
-          secondary: core.a2.tone(80),
-          onSecondary: core.a2.tone(20),
-          secondaryContainer: core.a2.tone(30),
-          onSecondaryContainer: core.a2.tone(90),
-          tertiary: core.a3.tone(80),
-          onTertiary: core.a3.tone(20),
-          tertiaryContainer: core.a3.tone(30),
-          onTertiaryContainer: core.a3.tone(90),
-          error: core.error.tone(80),
-          onError: core.error.tone(20),
-          errorContainer: core.error.tone(30),
-          onErrorContainer: core.error.tone(80),
-          background: core.n1.tone(10),
-          onBackground: core.n1.tone(90),
-          surface: core.n1.tone(10),
-          onSurface: core.n1.tone(90),
-          surfaceVariant: core.n2.tone(30),
-          onSurfaceVariant: core.n2.tone(80),
-          outline: core.n2.tone(60),
-          outlineVariant: core.n2.tone(30),
-          shadow: core.n1.tone(0),
-          scrim: core.n1.tone(0),
-          inverseSurface: core.n1.tone(90),
-          inverseOnSurface: core.n1.tone(20),
-          inversePrimary: core.a1.tone(40)
-        });
-      }
-      constructor(props) {
-        this.props = props;
-      }
-      toJSON() {
-        return {
-          ...this.props
-        };
-      }
-    };
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_android.js
-var init_scheme_android = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_android.js"() {
-    init_core_palette();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/temperature/temperature_cache.js
-var init_temperature_cache = __esm({
-  "node_modules/@material/material-color-utilities/temperature/temperature_cache.js"() {
-    init_hct();
-    init_color_utils();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2023 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_content.js
-var init_scheme_content = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_content.js"() {
-    init_dislike_analyzer();
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    init_temperature_cache();
-    /**
-     * @license
-     * Copyright 2023 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_expressive.js
-var SchemeExpressive;
-var init_scheme_expressive = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_expressive.js"() {
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    SchemeExpressive = class _SchemeExpressive extends DynamicScheme {
-      constructor(sourceColorHct, isDark2, contrastLevel) {
-        super({
-          sourceColorArgb: sourceColorHct.toInt(),
-          variant: Variant.EXPRESSIVE,
-          contrastLevel,
-          isDark: isDark2,
-          primaryPalette: TonalPalette.fromHueAndChroma(sanitizeDegreesDouble(sourceColorHct.hue + 240), 40),
-          secondaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeExpressive.hues, _SchemeExpressive.secondaryRotations), 24),
-          tertiaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeExpressive.hues, _SchemeExpressive.tertiaryRotations), 32),
-          neutralPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue + 15, 8),
-          neutralVariantPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue + 15, 12)
-        });
-      }
-    };
-    SchemeExpressive.hues = [
-      0,
-      21,
-      51,
-      121,
-      151,
-      191,
-      271,
-      321,
-      360
-    ];
-    SchemeExpressive.secondaryRotations = [
-      45,
-      95,
-      45,
-      20,
-      45,
-      90,
-      45,
-      45,
-      45
-    ];
-    SchemeExpressive.tertiaryRotations = [
-      120,
-      120,
-      20,
-      45,
-      20,
-      15,
-      20,
-      120,
-      120
-    ];
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_fidelity.js
-var init_scheme_fidelity = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_fidelity.js"() {
-    init_dislike_analyzer();
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    init_temperature_cache();
-    /**
-     * @license
-     * Copyright 2023 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_fruit_salad.js
-var init_scheme_fruit_salad = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_fruit_salad.js"() {
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_monochrome.js
-var init_scheme_monochrome = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_monochrome.js"() {
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_neutral.js
-var init_scheme_neutral = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_neutral.js"() {
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_rainbow.js
-var init_scheme_rainbow = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_rainbow.js"() {
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_tonal_spot.js
-var init_scheme_tonal_spot = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_tonal_spot.js"() {
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/scheme/scheme_vibrant.js
-var SchemeVibrant;
-var init_scheme_vibrant = __esm({
-  "node_modules/@material/material-color-utilities/scheme/scheme_vibrant.js"() {
-    init_dynamic_scheme();
-    init_variant();
-    init_tonal_palette();
-    /**
-     * @license
-     * Copyright 2022 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    SchemeVibrant = class _SchemeVibrant extends DynamicScheme {
-      constructor(sourceColorHct, isDark2, contrastLevel) {
-        super({
-          sourceColorArgb: sourceColorHct.toInt(),
-          variant: Variant.VIBRANT,
-          contrastLevel,
-          isDark: isDark2,
-          primaryPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue, 200),
-          secondaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeVibrant.hues, _SchemeVibrant.secondaryRotations), 24),
-          tertiaryPalette: TonalPalette.fromHueAndChroma(DynamicScheme.getRotatedHue(sourceColorHct, _SchemeVibrant.hues, _SchemeVibrant.tertiaryRotations), 32),
-          neutralPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue, 10),
-          neutralVariantPalette: TonalPalette.fromHueAndChroma(sourceColorHct.hue, 12)
-        });
-      }
-    };
-    SchemeVibrant.hues = [
-      0,
-      41,
-      61,
-      101,
-      131,
-      181,
-      251,
-      301,
-      360
-    ];
-    SchemeVibrant.secondaryRotations = [
-      18,
-      15,
-      10,
-      12,
-      15,
-      18,
-      15,
-      12,
-      12
-    ];
-    SchemeVibrant.tertiaryRotations = [
-      35,
-      30,
-      20,
-      25,
-      30,
-      35,
-      30,
-      25,
-      25
-    ];
-  }
-});
-
-// node_modules/@material/material-color-utilities/score/score.js
-function compare(a2, b) {
-  if (a2.score > b.score) {
-    return -1;
-  } else if (a2.score < b.score) {
-    return 1;
-  }
-  return 0;
-}
-var SCORE_OPTION_DEFAULTS, Score;
-var init_score = __esm({
-  "node_modules/@material/material-color-utilities/score/score.js"() {
-    init_hct();
-    init_math_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-    SCORE_OPTION_DEFAULTS = {
-      desired: 4,
-      fallbackColorARGB: 4282549748,
-      filter: true
-      // Avoid unsuitable colors.
-    };
-    Score = class _Score {
-      constructor() {
-      }
-      /**
-       * Given a map with keys of colors and values of how often the color appears,
-       * rank the colors based on suitability for being used for a UI theme.
-       *
-       * @param colorsToPopulation map with keys of colors and values of how often
-       *     the color appears, usually from a source image.
-       * @param {ScoreOptions} options optional parameters.
-       * @return Colors sorted by suitability for a UI theme. The most suitable
-       *     color is the first item, the least suitable is the last. There will
-       *     always be at least one color returned. If all the input colors
-       *     were not suitable for a theme, a default fallback color will be
-       *     provided, Google Blue.
-       */
-      static score(colorsToPopulation, options) {
-        const { desired, fallbackColorARGB, filter } = { ...SCORE_OPTION_DEFAULTS, ...options };
-        const colorsHct = [];
-        const huePopulation = new Array(360).fill(0);
-        let populationSum = 0;
-        for (const [argb, population] of colorsToPopulation.entries()) {
-          const hct = Hct.fromInt(argb);
-          colorsHct.push(hct);
-          const hue = Math.floor(hct.hue);
-          huePopulation[hue] += population;
-          populationSum += population;
-        }
-        const hueExcitedProportions = new Array(360).fill(0);
-        for (let hue = 0; hue < 360; hue++) {
-          const proportion = huePopulation[hue] / populationSum;
-          for (let i2 = hue - 14; i2 < hue + 16; i2++) {
-            const neighborHue = sanitizeDegreesInt(i2);
-            hueExcitedProportions[neighborHue] += proportion;
-          }
-        }
-        const scoredHct = new Array();
-        for (const hct of colorsHct) {
-          const hue = sanitizeDegreesInt(Math.round(hct.hue));
-          const proportion = hueExcitedProportions[hue];
-          if (filter && (hct.chroma < _Score.CUTOFF_CHROMA || proportion <= _Score.CUTOFF_EXCITED_PROPORTION)) {
-            continue;
-          }
-          const proportionScore = proportion * 100 * _Score.WEIGHT_PROPORTION;
-          const chromaWeight = hct.chroma < _Score.TARGET_CHROMA ? _Score.WEIGHT_CHROMA_BELOW : _Score.WEIGHT_CHROMA_ABOVE;
-          const chromaScore = (hct.chroma - _Score.TARGET_CHROMA) * chromaWeight;
-          const score = proportionScore + chromaScore;
-          scoredHct.push({ hct, score });
-        }
-        scoredHct.sort(compare);
-        const chosenColors = [];
-        for (let differenceDegrees2 = 90; differenceDegrees2 >= 15; differenceDegrees2--) {
-          chosenColors.length = 0;
-          for (const { hct } of scoredHct) {
-            const duplicateHue = chosenColors.find((chosenHct) => {
-              return differenceDegrees(hct.hue, chosenHct.hue) < differenceDegrees2;
-            });
-            if (!duplicateHue) {
-              chosenColors.push(hct);
-            }
-            if (chosenColors.length >= desired)
-              break;
-          }
-          if (chosenColors.length >= desired)
-            break;
-        }
-        const colors = [];
-        if (chosenColors.length === 0) {
-          colors.push(fallbackColorARGB);
-        }
-        for (const chosenHct of chosenColors) {
-          colors.push(chosenHct.toInt());
-        }
-        return colors;
-      }
-    };
-    Score.TARGET_CHROMA = 48;
-    Score.WEIGHT_PROPORTION = 0.7;
-    Score.WEIGHT_CHROMA_ABOVE = 0.3;
-    Score.WEIGHT_CHROMA_BELOW = 0.1;
-    Score.CUTOFF_CHROMA = 5;
-    Score.CUTOFF_EXCITED_PROPORTION = 0.01;
-  }
-});
-
-// node_modules/@material/material-color-utilities/utils/string_utils.js
-var init_string_utils = __esm({
-  "node_modules/@material/material-color-utilities/utils/string_utils.js"() {
-    init_color_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/utils/image_utils.js
-var init_image_utils = __esm({
-  "node_modules/@material/material-color-utilities/utils/image_utils.js"() {
-    init_quantizer_celebi();
-    init_score();
-    init_color_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/utils/theme_utils.js
-function themeFromSourceColor(source, customColors = []) {
-  const palette2 = CorePalette.of(source);
-  return {
-    source,
-    schemes: {
-      light: Scheme.light(source),
-      dark: Scheme.dark(source)
-    },
-    palettes: {
-      primary: palette2.a1,
-      secondary: palette2.a2,
-      tertiary: palette2.a3,
-      neutral: palette2.n1,
-      neutralVariant: palette2.n2,
-      error: palette2.error
-    },
-    customColors: customColors.map((c3) => customColor(source, c3))
-  };
-}
-function customColor(source, color) {
-  let value = color.value;
-  const from = value;
-  const to2 = source;
-  if (color.blend) {
-    value = Blend.harmonize(from, to2);
-  }
-  const palette2 = CorePalette.of(value);
-  const tones = palette2.a1;
-  return {
-    color,
-    value,
-    light: {
-      color: tones.tone(40),
-      onColor: tones.tone(100),
-      colorContainer: tones.tone(90),
-      onColorContainer: tones.tone(10)
-    },
-    dark: {
-      color: tones.tone(80),
-      onColor: tones.tone(20),
-      colorContainer: tones.tone(30),
-      onColorContainer: tones.tone(90)
-    }
-  };
-}
-var init_theme_utils = __esm({
-  "node_modules/@material/material-color-utilities/utils/theme_utils.js"() {
-    init_blend();
-    init_core_palette();
-    init_scheme();
-    init_image_utils();
-    init_string_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// node_modules/@material/material-color-utilities/index.js
-var init_material_color_utilities = __esm({
-  "node_modules/@material/material-color-utilities/index.js"() {
-    init_blend();
-    init_contrast();
-    init_dislike_analyzer();
-    init_dynamic_color();
-    init_dynamic_scheme();
-    init_material_dynamic_colors();
-    init_cam16();
-    init_hct();
-    init_viewing_conditions();
-    init_core_palette();
-    init_tonal_palette();
-    init_quantizer_celebi();
-    init_quantizer_map();
-    init_quantizer_wsmeans();
-    init_quantizer_wu();
-    init_scheme();
-    init_scheme_android();
-    init_scheme_content();
-    init_scheme_expressive();
-    init_scheme_fidelity();
-    init_scheme_fruit_salad();
-    init_scheme_monochrome();
-    init_scheme_neutral();
-    init_scheme_rainbow();
-    init_scheme_tonal_spot();
-    init_scheme_vibrant();
-    init_score();
-    init_temperature_cache();
-    init_color_utils();
-    init_math_utils();
-    init_string_utils();
-    init_image_utils();
-    init_theme_utils();
-    /**
-     * @license
-     * Copyright 2021 Google LLC
-     *
-     * Licensed under the Apache License, Version 2.0 (the "License");
-     * you may not use this file except in compliance with the License.
-     * You may obtain a copy of the License at
-     *
-     *      http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * Unless required by applicable law or agreed to in writing, software
-     * distributed under the License is distributed on an "AS IS" BASIS,
-     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     * See the License for the specific language governing permissions and
-     * limitations under the License.
-     */
-  }
-});
-
-// dist/core/monet.js
-async function loadWallpaper(imagePath, maxDimension = MAX_WIDTH) {
+// dist/core/monetCore.js
+async function analyzeWallpaperFile(imagePath, opts = {}) {
+  const maxDimension = opts.maxDimension ?? DEFAULT_MAX_DIMENSION;
   const image2 = await Jimp.read(imagePath);
   const { width, height } = image2.bitmap;
   if (Math.max(width, height) > maxDimension) {
     const scale = maxDimension / Math.max(width, height);
-    image2.resize({ w: Math.round(width * scale), h: Math.round(height * scale) });
+    image2.resize({
+      w: Math.max(1, Math.round(width * scale)),
+      h: Math.max(1, Math.round(height * scale))
+    });
   }
-  const sourceArgb = extractSourceColor(image2.bitmap);
-  const theme = themeFromSourceColor(sourceArgb);
-  const focus = analyzeFocus(image2.bitmap);
-  const jpeg2 = await image2.getBuffer("image/jpeg", { quality: JPEG_QUALITY });
-  const dataUri = `data:image/jpeg;base64,${jpeg2.toString("base64")}`;
-  return { dataUri, sourceArgb, theme, focus };
+  const { focus, pixels } = sampleImage(image2.bitmap);
+  const sourceArgb = extractSourceColor(pixels);
+  let dataUri;
+  if (opts.needDataUri) {
+    const jpeg2 = await image2.getBuffer("image/jpeg", {
+      quality: opts.jpegQuality ?? DEFAULT_JPEG_QUALITY
+    });
+    dataUri = `data:image/jpeg;base64,${jpeg2.toString("base64")}`;
+  }
+  return { sourceArgb, focus, dataUri };
 }
-function analyzeFocus(bitmap) {
+function sampleImage(bitmap) {
   const { width, height, data } = bitmap;
   const aspect = width / height;
   const fit = aspect > 2.4 || aspect < 0.42 ? "contain" : "cover";
-  const stride = Math.max(1, Math.floor(Math.sqrt(width * height / 24e3)));
-  let rs = 0, gs = 0, bs = 0, n2 = 0;
-  const samples = [];
+  const stride = Math.max(1, Math.floor(Math.sqrt(width * height / SAMPLE_TARGET)));
+  const capacity = Math.ceil(width / stride) * Math.ceil(height / stride);
+  const xs = new Int32Array(capacity);
+  const ys = new Int32Array(capacity);
+  const rs = new Uint8Array(capacity);
+  const gs = new Uint8Array(capacity);
+  const bs = new Uint8Array(capacity);
+  let n2 = 0;
+  let sumR = 0, sumG = 0, sumB = 0;
   for (let y2 = 0; y2 < height; y2 += stride) {
     for (let x2 = 0; x2 < width; x2 += stride) {
       const i2 = (y2 * width + x2) * 4;
       if (data[i2 + 3] < 255)
         continue;
       const r2 = data[i2], g = data[i2 + 1], b = data[i2 + 2];
-      samples.push([x2, y2, r2, g, b]);
-      rs += r2;
-      gs += g;
-      bs += b;
+      xs[n2] = x2;
+      ys[n2] = y2;
+      rs[n2] = r2;
+      gs[n2] = g;
+      bs[n2] = b;
+      sumR += r2;
+      sumG += g;
+      sumB += b;
       n2++;
     }
   }
   if (n2 === 0)
-    return { x: 0.5, y: 0.5, fit };
-  const mr = rs / n2, mg = gs / n2, mb = bs / n2;
+    return { focus: { x: 0.5, y: 0.5, fit }, pixels: [argbFromRgb(255, 255, 255)] };
+  const mr = sumR / n2, mg = sumG / n2, mb = sumB / n2;
   let wx = 0, wy = 0, wsum = 0;
-  for (const [x2, y2, r2, g, b] of samples) {
-    const dr = r2 - mr, dg = g - mg, db = b - mb;
+  const pixels = new Array(n2);
+  for (let i2 = 0; i2 < n2; i2++) {
+    const dr = rs[i2] - mr, dg = gs[i2] - mg, db = bs[i2] - mb;
     const w = dr * dr + dg * dg + db * db + 1;
-    wx += x2 * w;
-    wy += y2 * w;
+    wx += xs[i2] * w;
+    wy += ys[i2] * w;
     wsum += w;
+    pixels[i2] = argbFromRgb(rs[i2], gs[i2], bs[i2]);
   }
   const clamp = (v) => Math.min(1, Math.max(0, v));
-  return { x: clamp(wx / wsum / width), y: clamp(wy / wsum / height), fit };
+  return {
+    focus: { x: clamp(wx / wsum / width), y: clamp(wy / wsum / height), fit },
+    pixels
+  };
 }
-function extractSourceColor(bitmap) {
-  const { width, height, data } = bitmap;
-  const pixels = [];
-  const stride = Math.max(1, Math.floor(Math.sqrt(width * height / 24e3)));
-  for (let y2 = 0; y2 < height; y2 += stride) {
-    for (let x2 = 0; x2 < width; x2 += stride) {
-      const i2 = (y2 * width + x2) * 4;
-      const alpha = data[i2 + 3];
-      if (alpha < 255)
-        continue;
-      pixels.push(argbFromRgb(data[i2], data[i2 + 1], data[i2 + 2]));
-    }
-  }
-  if (pixels.length === 0)
-    pixels.push(argbFromRgb(255, 255, 255));
+function extractSourceColor(pixels) {
   const quantized = QuantizerCelebi.quantize(pixels, 64);
   const ranked = Score.score(quantized);
   return ranked[0] ?? argbFromRgb(103, 80, 164);
+}
+var DEFAULT_MAX_DIMENSION, DEFAULT_JPEG_QUALITY, SAMPLE_TARGET;
+var init_monetCore = __esm({
+  "dist/core/monetCore.js"() {
+    "use strict";
+    init_esm30();
+    init_material_color_utilities();
+    DEFAULT_MAX_DIMENSION = 2560;
+    DEFAULT_JPEG_QUALITY = 82;
+    SAMPLE_TARGET = 16e3;
+  }
+});
+
+// dist/core/monet.js
+import fs3 from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+async function loadWallpaperAssets(imagePath, opts = {}) {
+  const analysis = await analyzeOffThread(imagePath, opts);
+  return toAssets(analysis);
+}
+async function loadWallpaper(imagePath, maxDimension = MAX_WIDTH) {
+  return toAssets(await analyzeWallpaperFile(imagePath, { maxDimension, needDataUri: true }));
+}
+function toAssets(analysis) {
+  return {
+    dataUri: analysis.dataUri,
+    sourceArgb: analysis.sourceArgb,
+    theme: themeFromSourceColor(analysis.sourceArgb),
+    focus: analysis.focus
+  };
+}
+function findWorkerFile() {
+  if (workerFileCache !== void 0)
+    return workerFileCache ?? void 0;
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.join(here, "monetWorker.js"),
+    path.join(here, "..", "monetWorker.js")
+  ];
+  for (const candidate of candidates) {
+    if (fs3.existsSync(candidate)) {
+      workerFileCache = candidate;
+      return candidate;
+    }
+  }
+  workerFileCache = null;
+  return void 0;
+}
+async function analyzeOffThread(imagePath, opts) {
+  const workerFile = findWorkerFile();
+  if (!workerFile) {
+    return analyzeWallpaperFile(imagePath, {
+      maxDimension: opts.maxDimension,
+      needDataUri: opts.needDataUri,
+      jpegQuality: opts.jpegQuality
+    });
+  }
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS;
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(workerFile, {
+      workerData: {
+        imagePath,
+        maxDimension: opts.maxDimension,
+        needDataUri: opts.needDataUri,
+        jpegQuality: opts.jpegQuality
+      }
+    });
+    let settled = false;
+    const finish = (fn) => {
+      if (settled)
+        return;
+      settled = true;
+      clearTimeout(timer);
+      worker.terminate().catch(() => void 0);
+      fn();
+    };
+    const timer = setTimeout(() => finish(() => reject(new Error(`Monet analysis timed out after ${timeoutMs}ms`))), timeoutMs);
+    worker.once("message", (msg) => {
+      finish(() => msg.ok && msg.result ? resolve(msg.result) : reject(new Error(msg.error ?? "Monet worker failed")));
+    });
+    worker.once("error", (err) => finish(() => reject(err)));
+    worker.once("exit", (code) => {
+      if (code !== 0)
+        finish(() => reject(new Error(`Monet worker exited with code ${code}`)));
+    });
+  });
 }
 function argbToCss(argb, alpha = 1) {
   const r2 = (argb & 16711680) >> 16;
@@ -109726,14 +109825,14 @@ function toHex2(v) {
 function round2(v) {
   return Math.round(v * 100) / 100;
 }
-var MAX_WIDTH, JPEG_QUALITY;
+var MAX_WIDTH, DEFAULT_WORKER_TIMEOUT_MS, workerFileCache;
 var init_monet = __esm({
   "dist/core/monet.js"() {
     "use strict";
-    init_esm30();
     init_material_color_utilities();
+    init_monetCore();
     MAX_WIDTH = 2560;
-    JPEG_QUALITY = 82;
+    DEFAULT_WORKER_TIMEOUT_MS = 2e4;
   }
 });
 
@@ -109831,7 +109930,7 @@ var init_tokens = __esm({
 });
 
 // dist/core/inject.js
-function buildPayload(config, assets) {
+function buildPayload(config, assets, opts = {}) {
   const parts = [];
   const resolved = config.fit === "smart" ? assets?.focus.fit ?? "cover" : config.fit === "contain" ? "contain" : "cover";
   const focusX = config.fit === "smart" ? assets?.focus.x ?? 0.5 : 0.5;
@@ -109880,8 +109979,11 @@ html, body { background: transparent !important; }
     } else if (config.wallpaperVisible) {
       parts.push(buildTransparencyOverrides({ dim: config.dim }));
     }
+  } else if (config.wallpaperVisible) {
+    parts.push(buildTransparencyOverrides({ dim: config.dim }));
   }
-  const wallpaperDataUri = config.sceneVideoUrl || !config.wallpaperVisible ? void 0 : assets?.dataUri;
+  const wallpaperSrc = config.sceneVideoUrl ? void 0 : opts.wallpaperUrl ?? assets?.dataUri;
+  const wallpaperDataUri = config.wallpaperVisible ? wallpaperSrc : void 0;
   const videoSrc = config.wallpaperVisible ? config.sceneVideoUrl : void 0;
   return {
     css: parts.join("\n"),
@@ -109954,30 +110056,30 @@ __export(launch_exports, {
 });
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import fs3 from "node:fs";
+import fs4 from "node:fs";
 import os from "node:os";
-import path from "node:path";
+import path2 from "node:path";
 function dataDir() {
-  return process.env.ZCODE_BEAUTIFY_DATA_DIR ?? path.join(os.homedir(), ".zcode", "cli", "plugins", "data", "zcode-beautify");
+  return process.env.ZCODE_BEAUTIFY_DATA_DIR ?? path2.join(os.homedir(), ".zcode", "cli", "plugins", "data", "zcode-beautify");
 }
 function configFile() {
-  return path.join(dataDir(), "config.json");
+  return path2.join(dataDir(), "config.json");
 }
 function loadConfig() {
   try {
-    return JSON.parse(fs3.readFileSync(configFile(), "utf8"));
+    return JSON.parse(fs4.readFileSync(configFile(), "utf8"));
   } catch {
     return {};
   }
 }
 function saveConfig(config) {
-  fs3.mkdirSync(dataDir(), { recursive: true });
-  fs3.writeFileSync(configFile(), JSON.stringify(config, null, 2));
+  fs4.mkdirSync(dataDir(), { recursive: true });
+  fs4.writeFileSync(configFile(), JSON.stringify(config, null, 2));
 }
 function findZcodeExecutable() {
   return ZCODE_EXE_CANDIDATES.map((p2) => p2).find((p2) => {
     try {
-      return fs3.statSync(p2).isFile();
+      return fs4.statSync(p2).isFile();
     } catch {
       return false;
     }
@@ -110041,19 +110143,19 @@ var init_launch = __esm({
     "use strict";
     init_cdp();
     ZCODE_EXE_CANDIDATES = process.platform === "win32" ? [
-      process.env.ZCODE_WINDOWS_APP_INSTALL_DIR ? path.join(process.env.ZCODE_WINDOWS_APP_INSTALL_DIR, "ZCode.exe") : void 0,
+      process.env.ZCODE_WINDOWS_APP_INSTALL_DIR ? path2.join(process.env.ZCODE_WINDOWS_APP_INSTALL_DIR, "ZCode.exe") : void 0,
       "C:\\Program Files\\ZCode\\ZCode.exe",
-      path.join(os.homedir(), "AppData", "Local", "Programs", "ZCode", "ZCode.exe")
+      path2.join(os.homedir(), "AppData", "Local", "Programs", "ZCode", "ZCode.exe")
     ].filter(Boolean) : process.platform === "darwin" ? ["/Applications/ZCode.app/Contents/MacOS/ZCode"] : ["/usr/bin/zcode", "/opt/ZCode/zcode"];
     execFileAsync = promisify(execFile);
   }
 });
 
 // dist/core/wallpaperType.js
-import fs4 from "node:fs";
-import path2 from "node:path";
+import fs5 from "node:fs";
+import path3 from "node:path";
 function detectWallpaperType(input) {
-  const ext = path2.extname(input).toLowerCase();
+  const ext = path3.extname(input).toLowerCase();
   if (IMAGE_EXTENSIONS.has(ext))
     return "image";
   if (VIDEO_EXTENSIONS.has(ext))
@@ -110062,7 +110164,7 @@ function detectWallpaperType(input) {
     return "scene";
   let stat;
   try {
-    stat = fs4.statSync(input);
+    stat = fs5.statSync(input);
   } catch {
     return "unknown";
   }
@@ -110071,12 +110173,12 @@ function detectWallpaperType(input) {
   return detectDirectoryType(input);
 }
 function detectDirectoryType(dir) {
-  const project = readProjectJson(path2.join(dir, "project.json"));
+  const project = readProjectJson(path3.join(dir, "project.json"));
   const declared = typeof project?.type === "string" ? project.type.toLowerCase() : "";
   if (declared === "scene" || declared === "video" || declared === "web") {
     return declared;
   }
-  const entryExt = path2.extname(typeof project?.file === "string" ? project.file : "").toLowerCase();
+  const entryExt = path3.extname(typeof project?.file === "string" ? project.file : "").toLowerCase();
   if (SCENE_ENTRY_EXTENSIONS.has(entryExt))
     return "scene";
   if (VIDEO_EXTENSIONS.has(entryExt))
@@ -110087,7 +110189,7 @@ function detectDirectoryType(dir) {
 }
 function readProjectJson(file) {
   try {
-    return JSON.parse(fs4.readFileSync(file, "utf8"));
+    return JSON.parse(fs5.readFileSync(file, "utf8"));
   } catch {
     return void 0;
   }
@@ -110095,20 +110197,20 @@ function readProjectJson(file) {
 function detectFromDirectoryContents(dir) {
   let entries;
   try {
-    entries = fs4.readdirSync(dir);
+    entries = fs5.readdirSync(dir);
   } catch {
     return "unknown";
   }
   let nested = [];
   if (entries.some((e2) => e2.toLowerCase() === "files")) {
     try {
-      nested = fs4.readdirSync(path2.join(dir, "files")).map((e2) => path2.join("files", e2));
+      nested = fs5.readdirSync(path3.join(dir, "files")).map((e2) => path3.join("files", e2));
     } catch {
     }
   }
   for (const name of [...entries, ...nested]) {
     const lower = name.toLowerCase();
-    const ext = path2.extname(lower);
+    const ext = path3.extname(lower);
     if (lower === "scene.pkg" || lower === "scene.json")
       return "scene";
     if (ext === ".html" || ext === ".htm")
@@ -110140,9 +110242,22 @@ var init_exec = __esm({
   }
 });
 
+// dist/core/abort.js
+function isAbortError(err) {
+  if (!err || typeof err !== "object")
+    return false;
+  const e2 = err;
+  return e2.name === "AbortError" || e2.code === "ABORT_ERR" || /aborted/i.test(e2.message ?? "");
+}
+var init_abort = __esm({
+  "dist/core/abort.js"() {
+    "use strict";
+  }
+});
+
 // dist/core/dependencyCheck.js
-import fs5 from "node:fs";
-import path3 from "node:path";
+import fs6 from "node:fs";
+import path4 from "node:path";
 async function checkWallpaperEngine() {
   if (process.platform !== "win32") {
     return { ok: false, detail: "Wallpaper Engine is Windows-only" };
@@ -110154,7 +110269,7 @@ async function checkWallpaperEngine() {
   if (registry)
     return { ok: true, path: registry, detail: "detected via HKLM\\SOFTWARE\\Wallpaper Engine" };
   for (const candidate of steamLibraryCandidates()) {
-    const exe = path3.join(candidate, WE_EXE_RELATIVE);
+    const exe = path4.join(candidate, WE_EXE_RELATIVE);
     if (isFile(exe))
       return { ok: true, path: exe, detail: `detected via Steam library ${candidate}` };
   }
@@ -110231,7 +110346,7 @@ async function findWallpaperInRegistry() {
       const match = /\sInstallPath\s+REG_SZ\s+(.+)/.exec(stdout);
       const dir = match?.[1]?.trim();
       if (dir) {
-        const exe = path3.join(dir, "wallpaper64.exe");
+        const exe = path4.join(dir, "wallpaper64.exe");
         if (isFile(exe))
           return exe;
       }
@@ -110245,16 +110360,16 @@ function steamLibraryCandidates() {
   const vdfRoots = [
     "C:\\Program Files (x86)\\Steam",
     "C:\\Program Files\\Steam",
-    ...driveRoots().flatMap((d) => [path3.join(d, "Steam"), path3.join(d, "SteamLibrary")])
+    ...driveRoots().flatMap((d) => [path4.join(d, "Steam"), path4.join(d, "SteamLibrary")])
   ];
   for (const root of vdfRoots) {
-    const vdf = path3.join(root, "steamapps", "libraryfolders.vdf");
+    const vdf = path4.join(root, "steamapps", "libraryfolders.vdf");
     for (const lib of parseVdfPaths(readFileSafe(vdf)))
       candidates.add(lib);
   }
   for (const drive of driveRoots()) {
     for (const name of ["SteamLibrary", "Steam", "Games\\Steam", "Program Files (x86)\\Steam"]) {
-      candidates.add(path3.join(drive, name));
+      candidates.add(path4.join(drive, name));
     }
   }
   return [...candidates];
@@ -110271,7 +110386,7 @@ function driveRoots() {
   for (let i2 = 67; i2 <= 90; i2++) {
     const drive = `${String.fromCharCode(i2)}:\\`;
     try {
-      fs5.accessSync(drive);
+      fs6.accessSync(drive);
       roots.push(drive);
     } catch {
     }
@@ -110303,14 +110418,14 @@ async function ffmpegVersion(exe) {
 }
 function isFile(p2) {
   try {
-    return fs5.statSync(p2).isFile();
+    return fs6.statSync(p2).isFile();
   } catch {
     return false;
   }
 }
 function readFileSafe(p2) {
   try {
-    return fs5.readFileSync(p2, "utf8");
+    return fs6.readFileSync(p2, "utf8");
   } catch {
     return "";
   }
@@ -110321,7 +110436,7 @@ var init_dependencyCheck = __esm({
     "use strict";
     init_exec();
     exec = execFileP;
-    WE_EXE_RELATIVE = path3.join("wallpaper_engine", "wallpaper64.exe");
+    WE_EXE_RELATIVE = path4.join("wallpaper_engine", "wallpaper64.exe");
     MIN_FFMPEG_MAJOR = 5;
   }
 });
@@ -110332,25 +110447,26 @@ async function openSceneWindow(pkgPath, opts, wallpaperExePath) {
   const exe = wallpaperExePath ?? (await checkWallpaperEngine()).path;
   if (!exe)
     throw new SceneWindowError("Wallpaper Engine not found \u2014 cannot open scene window");
+  const title = opts.title.replace(/['\r\n]/g, "");
   const proc = spawn2(exe, [
     "-control",
     "openWallpaper",
     "-file",
     pkgPath,
     "-playInWindow",
-    opts.title,
+    title,
     "-width",
     String(opts.width),
     "-height",
     String(opts.height)
   ], { stdio: "ignore", detached: false, windowsHide: true });
   proc.unref();
-  const hwnd = await waitForWindow(opts.title, 15e3);
+  const hwnd = await waitForWindow(title, 3e4, opts.signal);
   if (hwnd === null) {
-    throw new SceneWindowError(`Window "${opts.title}" did not appear within 15s`);
+    throw new SceneWindowError(`Window "${title}" did not appear within 30s \u2014 \u8BF7\u5148\u542F\u52A8 Wallpaper Engine \u4E3B\u7A0B\u5E8F\u3001\u786E\u8BA4\u8BE5\u58C1\u7EB8\u80FD\u5728\u7A97\u53E3\u4E2D\u6B63\u5E38\u64AD\u653E,\u7136\u540E\u91CD\u8BD5`);
   }
-  const client = await positionWindow(hwnd, opts);
-  return { title: opts.title, hwnd, client, proc };
+  const client = await positionWindow(hwnd, { ...opts, title });
+  return { title, hwnd, client, proc };
 }
 async function closeSceneWindow(handle, wallpaperExePath) {
   const exe = wallpaperExePath ?? (await checkWallpaperEngine()).path;
@@ -110366,7 +110482,7 @@ async function closeSceneWindow(handle, wallpaperExePath) {
   }
   throw new SceneWindowError(`Window "${handle.title}" still present 10s after closeWallpaper`);
 }
-async function waitForWindow(title, timeoutMs) {
+async function waitForWindow(title, timeoutMs, signal) {
   const script = `${PS_WINDOW_HELPERS}
 $deadline = (Get-Date).AddMilliseconds(${timeoutMs})
 while ((Get-Date) -lt $deadline) {
@@ -110376,10 +110492,12 @@ while ((Get-Date) -lt $deadline) {
 }
 exit 3`;
   try {
-    const { stdout } = await exec2("powershell", ["-NoProfile", "-Command", script], { timeout: timeoutMs + 1e4 });
+    const { stdout } = await exec2("powershell", ["-NoProfile", "-Command", script], { timeout: timeoutMs + 1e4, signal });
     const hwnd = Number(stdout.trim());
     return Number.isFinite(hwnd) && hwnd > 0 ? hwnd : null;
-  } catch {
+  } catch (err) {
+    if (signal?.aborted)
+      throw err;
     return null;
   }
 }
@@ -110409,14 +110527,14 @@ if ($x -eq -1 -or $y -eq -1) {
 Start-Sleep -Milliseconds 200
 $c = Measure-Client $h
 Write-Output ("{0},{1},{2},{3}" -f $c[0], $c[1], $c[2], $c[3])`;
-  const { stdout } = await exec2("powershell", ["-NoProfile", "-Command", script], { timeout: 15e3 });
+  const { stdout } = await exec2("powershell", ["-NoProfile", "-Command", script], { timeout: 15e3, signal: opts.signal });
   return parseClientRect(stdout, opts.title);
 }
-async function measureClientRect(hwnd, title) {
+async function measureClientRect(hwnd, title, signal) {
   const script = `${PS_WINDOW_HELPERS}
 $c = Measure-Client ([IntPtr]${hwnd})
 Write-Output ("{0},{1},{2},{3}" -f $c[0], $c[1], $c[2], $c[3])`;
-  const { stdout } = await exec2("powershell", ["-NoProfile", "-Command", script], { timeout: 15e3 });
+  const { stdout } = await exec2("powershell", ["-NoProfile", "-Command", script], { timeout: 15e3, signal });
   return parseClientRect(stdout, title);
 }
 function parseClientRect(stdout, title) {
@@ -110494,13 +110612,13 @@ function Measure-Client([IntPtr]$h) {
 
 // dist/core/recorder.js
 import { mkdirSync } from "node:fs";
-import path4 from "node:path";
+import path5 from "node:path";
 async function recordSceneWindow(handle, out, opts, ffmpegPath) {
   const ffmpeg = ffmpegPath ?? (await checkFfmpeg()).path;
   if (!ffmpeg)
     throw new RecordError("ffmpeg not found \u2014 cannot record scene window");
-  mkdirSync(path4.dirname(path4.resolve(out)), { recursive: true });
-  const client = await measureClientRect(handle.hwnd, handle.title);
+  mkdirSync(path5.dirname(path5.resolve(out)), { recursive: true });
+  const client = await measureClientRect(handle.hwnd, handle.title, opts.signal);
   const { x: x2, y: y2, width, height } = client;
   const outW = opts.outWidth ?? 1920;
   const outH = opts.outHeight ?? 1080;
@@ -110528,14 +110646,20 @@ async function recordSceneWindow(handle, out, opts, ffmpegPath) {
   ];
   await setTopmost(handle.hwnd, true);
   try {
-    await exec3(ffmpeg, args, { timeout: (opts.duration + 30) * 1e3, maxBuffer: 16 * 1024 * 1024 });
+    await exec3(ffmpeg, args, {
+      timeout: (opts.duration * 2 + 120) * 1e3,
+      maxBuffer: 16 * 1024 * 1024,
+      signal: opts.signal
+    });
   } catch (err) {
-    throw new RecordError(`ffmpeg ddagrab capture failed: ${err.message}`);
+    if (opts.signal?.aborted)
+      throw err;
+    throw new RecordError(`ffmpeg ddagrab capture failed: ${err.message} \u2014 \u5982\u679C\u53CD\u590D\u5931\u8D25,\u8BF7\u786E\u8BA4\u663E\u5361\u652F\u6301 Desktop Duplication\u3001\u4E14\u5F55\u5236\u65F6\u684C\u9762\u672A\u88AB\u72EC\u5360`);
   } finally {
     await setTopmost(handle.hwnd, false).catch(() => void 0);
   }
 }
-async function analyzeBlackness(file, ffmpegPath) {
+async function analyzeBlackness(file, ffmpegPath, signal) {
   const ffmpeg = ffmpegPath ?? (await checkFfmpeg()).path;
   if (!ffmpeg)
     throw new RecordError("ffmpeg not found \u2014 cannot analyze footage");
@@ -110551,18 +110675,20 @@ async function analyzeBlackness(file, ffmpegPath) {
       "-f",
       "null",
       "-"
-    ], { timeout: 12e4, maxBuffer: 16 * 1024 * 1024 }).then((r2) => stderr = r2.stderr);
+    ], { timeout: 12e4, maxBuffer: 16 * 1024 * 1024, signal }).then((r2) => stderr = r2.stderr);
   } catch (err) {
+    if (signal?.aborted)
+      throw err;
     stderr = err.stderr ?? String(err);
   }
   const durationSec = Number(/Duration: (\d+):(\d+):([\d.]+)/.exec(stderr)?.slice(1).reduce((acc, v) => acc * 60 + Number(v), 0) ?? 0);
   const blackRanges = [...stderr.matchAll(/black_start:[\d.]+ black_end:([\d.]+) black_duration:([\d.]+)/g)];
   const blackSec = blackRanges.reduce((sum, m) => sum + Number(m[2]), 0);
   const blackFraction = durationSec > 0 ? blackSec / durationSec : 1;
-  const meanLuma = await meanLumaOf(file, ffmpeg);
+  const meanLuma = await meanLumaOf(file, ffmpeg, signal);
   return { blackFraction, meanLuma, durationSec };
 }
-async function meanLumaOf(file, ffmpeg) {
+async function meanLumaOf(file, ffmpeg, signal) {
   try {
     const { stdout } = await exec3(ffmpeg, [
       "-hide_banner",
@@ -110574,12 +110700,14 @@ async function meanLumaOf(file, ffmpeg) {
       "-f",
       "null",
       "-"
-    ], { timeout: 12e4, maxBuffer: 16 * 1024 * 1024 });
+    ], { timeout: 12e4, maxBuffer: 16 * 1024 * 1024, signal });
     const values = [...stdout.matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]));
     if (values.length === 0)
       return -1;
     return values.reduce((a2, b) => a2 + b, 0) / values.length;
-  } catch {
+  } catch (err) {
+    if (signal?.aborted)
+      throw err;
     return -1;
   }
 }
@@ -110607,14 +110735,14 @@ var init_recorder = __esm({
 
 // dist/core/loopProcessor.js
 import { mkdirSync as mkdirSync2 } from "node:fs";
-import path5 from "node:path";
+import path6 from "node:path";
 async function makeSeamless(input, output, fadeSec, ffmpegPath, options = {}) {
   const ffmpeg = ffmpegPath ?? (await checkFfmpeg()).path;
   if (!ffmpeg)
     throw new LoopError("ffmpeg not found \u2014 cannot process loop");
-  const fullDuration = await probeDuration(input, ffmpeg);
+  const fullDuration = await probeDuration(input, ffmpeg, options.signal);
   if (!Number.isFinite(fullDuration) || fullDuration <= fadeSec + 1) {
-    throw new LoopError(`Input too short for a ${fadeSec}s crossfade (duration ${fullDuration}s)`);
+    throw new LoopError(Number.isFinite(fullDuration) ? `Input too short for a ${fadeSec}s crossfade (duration ${fullDuration}s)` : `\u65E0\u6CD5\u8BFB\u53D6\u89C6\u9891\u65F6\u957F \u2014 \u6587\u4EF6\u53EF\u80FD\u5DF2\u635F\u574F\u6216\u4E0D\u662F\u6709\u6548\u7684\u89C6\u9891 (${input})`);
   }
   const duration = Math.min(fullDuration, options.seconds ?? fullDuration);
   const startAt = Math.min(options.startAt ?? 0, fullDuration - duration);
@@ -110635,7 +110763,7 @@ async function makeSeamless(input, output, fadeSec, ffmpegPath, options = {}) {
     `[xfade][main]concat=n=2:v=1:a=0[joined]`,
     `[joined]${scale}format=yuv420p[out]`
   ].join(";");
-  mkdirSync2(path5.dirname(path5.resolve(output)), { recursive: true });
+  mkdirSync2(path6.dirname(path6.resolve(output)), { recursive: true });
   await exec4(ffmpeg, [
     "-y",
     "-hide_banner",
@@ -110663,17 +110791,19 @@ async function makeSeamless(input, output, fadeSec, ffmpegPath, options = {}) {
     "+faststart",
     "-an",
     output
-  ], { timeout: 6e5, maxBuffer: 16 * 1024 * 1024 });
-  const outputDuration = await probeDuration(output, ffmpeg);
+  ], { timeout: 6e5, maxBuffer: 16 * 1024 * 1024, signal: options.signal });
+  const outputDuration = await probeDuration(output, ffmpeg, options.signal);
   return { inputDuration: duration, outputDuration };
 }
-async function probeDuration(file, ffmpegPath) {
+async function probeDuration(file, ffmpegPath, signal) {
   const ffprobe = ffmpegPath.replace(/ffmpeg(\.exe)?$/i, "ffprobe$1");
   try {
-    const { stdout } = await exec4(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { timeout: 3e4 });
+    const { stdout } = await exec4(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { timeout: 3e4, signal });
     return Number(stdout.trim());
-  } catch {
-    const { stderr } = await exec4(ffmpegPath, ["-hide_banner", "-i", file, "-f", "null", "-"], { timeout: 3e4, maxBuffer: 4 * 1024 * 1024 });
+  } catch (err) {
+    if (signal?.aborted)
+      throw err;
+    const { stderr } = await exec4(ffmpegPath, ["-hide_banner", "-i", file, "-f", "null", "-"], { timeout: 3e4, maxBuffer: 4 * 1024 * 1024, signal });
     const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(stderr);
     return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number.NaN;
   }
@@ -110692,24 +110822,24 @@ var init_loopProcessor = __esm({
 
 // dist/core/cacheManager.js
 import crypto from "node:crypto";
-import fs6 from "node:fs";
-import path6 from "node:path";
+import fs7 from "node:fs";
+import path7 from "node:path";
 function scenesCacheRoot() {
-  return path6.join(dataDir(), "scenes");
+  return path7.join(dataDir(), "scenes");
 }
 function getCachePath(hash) {
-  return path6.join(scenesCacheRoot(), hash, "loop.mp4");
+  return path7.join(scenesCacheRoot(), hash, "loop.mp4");
 }
 function hasCache(hash) {
   try {
-    return fs6.statSync(getCachePath(hash)).isFile() && fs6.statSync(getCachePath(hash)).size > 0;
+    return fs7.statSync(getCachePath(hash)).isFile() && fs7.statSync(getCachePath(hash)).size > 0;
   } catch {
     return false;
   }
 }
-function computeHash(pkgPath, opts) {
+async function computeHash(pkgPath, opts) {
   const md5 = crypto.createHash("md5");
-  md5.update(fingerprint(pkgPath));
+  md5.update(await fingerprint(pkgPath));
   md5.update(JSON.stringify(normalizeOpts(opts)));
   return md5.digest("hex");
 }
@@ -110717,20 +110847,55 @@ function touchCache(hash) {
   const file = getCachePath(hash);
   const now = /* @__PURE__ */ new Date();
   try {
-    fs6.utimesSync(file, now, now);
+    fs7.utimesSync(file, now, now);
   } catch {
   }
+}
+function cleanupStaleTemps(maxAgeMs = STALE_TEMP_MS) {
+  const root = scenesCacheRoot();
+  let removed = 0;
+  let entries;
+  try {
+    entries = fs7.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  const now = Date.now();
+  for (const entry of entries) {
+    if (!entry.isDirectory())
+      continue;
+    const dir = path7.join(root, entry.name);
+    let files;
+    try {
+      files = fs7.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of files) {
+      if (!/^loop\.mp4\.tmp\.mp4$|^raw-.*\.mp4$|^loop\.mp4\.(first|last)\.png$/.test(name))
+        continue;
+      const file = path7.join(dir, name);
+      try {
+        if (now - fs7.statSync(file).mtimeMs < maxAgeMs)
+          continue;
+        fs7.rmSync(file, { force: true });
+        removed++;
+      } catch {
+      }
+    }
+  }
+  return removed;
 }
 function enforceLimit(maxBytes) {
   const root = scenesCacheRoot();
   let entries;
   try {
-    entries = fs6.readdirSync(root, { withFileTypes: true });
+    entries = fs7.readdirSync(root, { withFileTypes: true });
   } catch {
     return 0;
   }
   const sized = entries.filter((e2) => e2.isDirectory()).map((e2) => {
-    const dir = path6.join(root, e2.name);
+    const dir = path7.join(root, e2.name);
     try {
       return { dir, size: dirSize(dir), lru: lastUseMs(dir) };
     } catch {
@@ -110745,7 +110910,7 @@ function enforceLimit(maxBytes) {
     if (total <= maxBytes)
       break;
     try {
-      fs6.rmSync(entry.dir, { recursive: true, force: true });
+      fs7.rmSync(entry.dir, { recursive: true, force: true });
     } catch {
       continue;
     }
@@ -110760,78 +110925,93 @@ function normalizeOpts(opts) {
   }
   return sorted;
 }
-function fingerprint(p2) {
+async function fingerprint(p2) {
   let stat;
   try {
-    stat = fs6.statSync(p2);
+    stat = await fs7.promises.stat(p2);
   } catch {
     return `missing:${p2}`;
   }
   if (stat.isFile()) {
-    const buf = crypto.createHash("md5");
-    buf.update(fs6.readFileSync(p2));
-    return `file:${stat.size}:${buf.digest("hex")}`;
+    return `file:${stat.size}:${await hashFileContent(p2)}`;
   }
   if (stat.isDirectory()) {
-    const manifest = [];
-    const walk = (abs, rel) => {
-      let items;
-      try {
-        items = fs6.readdirSync(abs, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const item of items) {
-        const childAbs = path6.join(abs, item.name);
-        const childRel = rel ? `${rel}/${item.name}` : item.name;
-        if (item.isDirectory()) {
-          walk(childAbs, childRel);
-        } else if (item.isFile()) {
-          let size = 0;
-          try {
-            size = fs6.statSync(childAbs).size;
-          } catch {
-          }
-          if (size <= 16 * 1024 * 1024) {
-            let content = "";
-            try {
-              content = crypto.createHash("md5").update(fs6.readFileSync(childAbs)).digest("hex");
-            } catch {
-              content = "unreadable";
-            }
-            manifest.push(`${childRel}:${size}:${content}`);
-          } else {
-            manifest.push(`${childRel}:${size}`);
-          }
-        }
-      }
-    };
-    walk(p2, "");
-    manifest.sort();
+    const manifest = await directoryManifest(p2);
     const buf = crypto.createHash("md5");
     buf.update(manifest.join("\n"));
     return `dir:${manifest.length}:${buf.digest("hex")}`;
   }
   return `other:${p2}`;
 }
-function dirSize(dir) {
-  let total = 0;
-  walkSize(dir);
-  return total;
-  function walkSize(dir2) {
+async function hashFileContent(file) {
+  const hash = crypto.createHash("md5");
+  const stream = fs7.createReadStream(file, { highWaterMark: HASH_CHUNK_BYTES });
+  for await (const chunk of stream) {
+    hash.update(chunk);
+  }
+  return hash.digest("hex");
+}
+async function directoryManifest(dir) {
+  const entries = [];
+  await collectFiles(dir);
+  const manifest = [];
+  let contentBudget = DIR_CONTENT_BUDGET_BYTES;
+  for (const entry of entries) {
+    let content = "";
+    if (entry.size <= DIR_CONTENT_MAX_FILE_BYTES && contentBudget >= entry.size) {
+      contentBudget -= entry.size;
+      try {
+        content = await hashFileContent(path7.join(dir, entry.rel));
+      } catch {
+        content = "unreadable";
+      }
+    }
+    manifest.push(content ? `${entry.rel}:${entry.size}:${content}` : `${entry.rel}:${entry.size}`);
+  }
+  return manifest;
+  async function collectFiles(abs, rel = "") {
     let items;
     try {
-      items = fs6.readdirSync(dir2, { withFileTypes: true });
+      items = await fs7.promises.readdir(abs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    items.sort((a2, b) => a2.name < b.name ? -1 : a2.name > b.name ? 1 : 0);
+    for (const item of items) {
+      const childAbs = path7.join(abs, item.name);
+      const childRel = rel ? `${rel}/${item.name}` : item.name;
+      if (item.isDirectory()) {
+        await collectFiles(childAbs, childRel);
+      } else if (item.isFile()) {
+        let size = 0;
+        try {
+          size = (await fs7.promises.stat(childAbs)).size;
+        } catch {
+        }
+        entries.push({ rel: childRel, size });
+      }
+    }
+  }
+}
+function dirSize(dir) {
+  let total = 0;
+  walkSize(dir, 0);
+  return total;
+  function walkSize(dir2, depth) {
+    let items;
+    try {
+      items = fs7.readdirSync(dir2, { withFileTypes: true });
     } catch {
       return;
     }
     for (const item of items) {
-      const child = path6.join(dir2, item.name);
-      if (item.isDirectory())
-        walkSize(child);
-      else if (item.isFile()) {
+      const child = path7.join(dir2, item.name);
+      if (item.isDirectory()) {
+        if (depth < 64)
+          walkSize(child, depth + 1);
+      } else if (item.isFile()) {
         try {
-          total += fs6.statSync(child).size;
+          total += fs7.statSync(child).size;
         } catch {
         }
       }
@@ -110846,18 +111026,18 @@ function lastUseMs(dir) {
   };
   let items;
   try {
-    items = fs6.readdirSync(dir, { withFileTypes: true });
+    items = fs7.readdirSync(dir, { withFileTypes: true });
   } catch {
     return 0;
   }
   for (const item of items) {
     try {
-      const st = fs6.statSync(path6.join(dir, item.name));
+      const st = fs7.statSync(path7.join(dir, item.name));
       consider(st);
       if (item.isDirectory()) {
-        for (const inner of fs6.readdirSync(path6.join(dir, item.name), { withFileTypes: true })) {
+        for (const inner of fs7.readdirSync(path7.join(dir, item.name), { withFileTypes: true })) {
           try {
-            consider(fs6.statSync(path6.join(dir, item.name, inner.name)));
+            consider(fs7.statSync(path7.join(dir, item.name, inner.name)));
           } catch {
           }
         }
@@ -110867,10 +111047,15 @@ function lastUseMs(dir) {
   }
   return newest;
 }
+var HASH_CHUNK_BYTES, DIR_CONTENT_BUDGET_BYTES, DIR_CONTENT_MAX_FILE_BYTES, STALE_TEMP_MS;
 var init_cacheManager = __esm({
   "dist/core/cacheManager.js"() {
     "use strict";
     init_launch();
+    HASH_CHUNK_BYTES = 4 * 1024 * 1024;
+    DIR_CONTENT_BUDGET_BYTES = 256 * 1024 * 1024;
+    DIR_CONTENT_MAX_FILE_BYTES = 16 * 1024 * 1024;
+    STALE_TEMP_MS = 30 * 60 * 1e3;
   }
 });
 
@@ -110884,27 +111069,27 @@ __export(scenePipeline_exports, {
   importScene: () => importScene,
   resolveSceneInput: () => resolveSceneInput
 });
-import fs7 from "node:fs";
-import path7 from "node:path";
+import fs8 from "node:fs";
+import path8 from "node:path";
 function findVideoInDir(dir) {
   for (const subdir of ["", "files"]) {
-    const base = path7.join(dir, subdir);
+    const base = path8.join(dir, subdir);
     let entries;
     try {
-      entries = fs7.readdirSync(base);
+      entries = fs8.readdirSync(base);
     } catch {
       continue;
     }
     const hit = entries.find((e2) => /\.(mp4|webm)$/i.test(e2));
     if (hit)
-      return path7.join(base, hit);
+      return path8.join(base, hit);
   }
   return void 0;
 }
 function resolveSceneInput(input) {
   let stat;
   try {
-    stat = fs7.statSync(input);
+    stat = fs8.statSync(input);
   } catch {
     return input;
   }
@@ -110912,11 +111097,11 @@ function resolveSceneInput(input) {
     return input;
   if (input.toLowerCase().endsWith(".pkg"))
     return input;
-  let dir = path7.dirname(path7.resolve(input));
+  let dir = path8.dirname(path8.resolve(input));
   for (let hop = 0; hop < 4; hop++) {
-    if (fs7.existsSync(path7.join(dir, "project.json")))
+    if (fs8.existsSync(path8.join(dir, "project.json")))
       return dir;
-    const parent = path7.dirname(dir);
+    const parent = path8.dirname(dir);
     if (parent === dir)
       break;
     dir = parent;
@@ -110925,10 +111110,11 @@ function resolveSceneInput(input) {
 }
 async function importScene(pkgPath, onProgress = () => void 0, options = {}, ffmpegPath) {
   const opts = { ...DEFAULT_SCENE_OPTIONS, ...options };
+  const signal = opts.signal;
   onProgress("detect", pkgPath);
   let type = detectWallpaperType(pkgPath);
   try {
-    if (type === "video" && fs7.statSync(pkgPath).isDirectory()) {
+    if (type === "video" && fs8.statSync(pkgPath).isDirectory()) {
       const videoFile = findVideoInDir(pkgPath);
       if (!videoFile)
         throw new SceneImportError(`No .mp4/.webm inside video wallpaper directory: ${pkgPath}`);
@@ -110942,18 +111128,21 @@ async function importScene(pkgPath, onProgress = () => void 0, options = {}, ffm
       throw err;
   }
   if (type !== "scene" && type !== "video") {
-    throw new SceneImportError(`Not a scene or video wallpaper (${type}): ${pkgPath}`);
+    throw new SceneImportError(type === "web" ? `\u7F51\u9875\u58C1\u7EB8\u6682\u4E0D\u652F\u6301 (${pkgPath}) \u2014 \u8BF7\u9009\u62E9\u300C\u573A\u666F\u300D(.pkg)\u6216\u300C\u89C6\u9891\u300D(.mp4/.webm)\u7C7B\u578B\u7684\u58C1\u7EB8` : `Not a scene or video wallpaper (${type}): ${pkgPath}`);
   }
   const isVideo = type === "video";
   onProgress("deps");
   const missing = [];
   if (!isVideo && !(await checkWallpaperEngine()).ok)
     missing.push("we");
-  if (!(await checkFfmpeg()).ok)
+  const ffmpegCheck = await checkFfmpeg();
+  if (!ffmpegCheck.ok)
     missing.push("ffmpeg");
   if (missing.length > 0)
     throw new MissingDependencyError(missing);
-  const hash = isVideo ? computeHash(pkgPath, { kind: "video", maxWidth: 1920, maxSeconds: opts.maxSeconds, fadeSec: opts.fadeSec }) : computeHash(pkgPath, {
+  const ffmpeg = ffmpegPath ?? ffmpegCheck.path;
+  onProgress("hash", path8.basename(pkgPath));
+  const hash = isVideo ? await computeHash(pkgPath, { kind: "video", maxWidth: 1920, maxSeconds: opts.maxSeconds, fadeSec: opts.fadeSec }) : await computeHash(pkgPath, {
     width: opts.width,
     height: opts.height,
     fps: opts.fps,
@@ -110961,78 +111150,111 @@ async function importScene(pkgPath, onProgress = () => void 0, options = {}, ffm
     fadeSec: opts.fadeSec
   });
   const loopPath = getCachePath(hash);
-  const posterPath = path7.join(path7.dirname(loopPath), "poster.jpg");
+  const posterPath = path8.join(path8.dirname(loopPath), "poster.jpg");
   if (hasCache(hash)) {
     onProgress("cache-hit", hash);
     touchCache(hash);
     enforceLimit(opts.maxCacheBytes);
     return { loopPath, posterPath, hash, blackness: { blackFraction: -1, meanLuma: -1, durationSec: -1 }, fromCache: true };
   }
+  cleanupStaleTemps();
   if (isVideo) {
     onProgress("analyzing", pkgPath);
-    const sourceDuration = await probeDuration(pkgPath, ffmpegPath ?? (await checkFfmpeg()).path);
+    const sourceDuration = await probeDuration(pkgPath, ffmpeg, signal);
     const trim = sourceDuration > opts.maxSeconds ? { startAt: (sourceDuration - opts.maxSeconds) / 2, seconds: opts.maxSeconds } : void 0;
     if (trim)
       onProgress("truncating", `${sourceDuration.toFixed(1)}s -> ${opts.maxSeconds}s`);
     onProgress("processing", `crossfade ${opts.fadeSec}s`);
-    const tmpLoop = `${loopPath}.tmp.mp4`;
-    await makeSeamless(pkgPath, tmpLoop, opts.fadeSec, ffmpegPath, {
-      startAt: trim?.startAt,
-      seconds: trim?.seconds,
-      maxWidth: 1920
-    });
-    onProgress("poster");
-    await extractPoster(tmpLoop, posterPath, ffmpegPath);
-    onProgress("saving", hash);
-    fs7.mkdirSync(path7.dirname(loopPath), { recursive: true });
-    fs7.renameSync(tmpLoop, loopPath);
-    const blackness = await analyzeBlackness(loopPath, ffmpegPath);
-    enforceLimit(opts.maxCacheBytes);
-    onProgress("done", loopPath);
-    return { loopPath, posterPath, hash, blackness, fromCache: false };
+    const tmpLoop2 = `${loopPath}.tmp.mp4`;
+    try {
+      await makeSeamless(pkgPath, tmpLoop2, opts.fadeSec, ffmpeg, {
+        startAt: trim?.startAt,
+        seconds: trim?.seconds,
+        maxWidth: 1920,
+        signal
+      });
+      onProgress("poster");
+      const [, blackness] = await Promise.all([
+        extractPosterBestEffort(tmpLoop2, posterPath, ffmpeg, signal),
+        analyzeBlackness(tmpLoop2, ffmpeg, signal)
+      ]);
+      onProgress("saving", hash);
+      fs8.mkdirSync(path8.dirname(loopPath), { recursive: true });
+      fs8.renameSync(tmpLoop2, loopPath);
+      enforceLimit(opts.maxCacheBytes);
+      onProgress("done", loopPath);
+      return { loopPath, posterPath, hash, blackness, fromCache: false };
+    } catch (err) {
+      await removeWithRetry(tmpLoop2);
+      throw err;
+    }
   }
   onProgress("opening", `window "${opts.title}"`);
-  const handle = await openSceneWindow(pkgPath, { width: opts.width, height: opts.height, title: opts.title });
+  const handle = await openSceneWindow(pkgPath, {
+    width: opts.width,
+    height: opts.height,
+    title: opts.title,
+    signal
+  });
+  let rawPath;
+  let tmpLoop;
+  let committed = false;
   try {
     onProgress("render-ready", JSON.stringify(handle.client));
     await new Promise((r2) => setTimeout(r2, 3e3));
     onProgress("recording", `${opts.duration}s @ ${opts.fps}fps`);
-    const rawPath = path7.join(path7.dirname(loopPath), `raw-${Date.now()}.mp4`);
-    fs7.mkdirSync(path7.dirname(rawPath), { recursive: true });
-    try {
-      await recordSceneWindow(handle, rawPath, { duration: opts.duration, fps: opts.fps, outWidth: opts.width, outHeight: opts.height }, ffmpegPath);
-    } finally {
-      onProgress("closing");
-      await closeSceneWindow(handle).catch(() => void 0);
-    }
+    rawPath = path8.join(path8.dirname(loopPath), `raw-${Date.now()}.mp4`);
+    fs8.mkdirSync(path8.dirname(rawPath), { recursive: true });
+    await recordSceneWindow(handle, rawPath, { duration: opts.duration, fps: opts.fps, outWidth: opts.width, outHeight: opts.height, signal }, ffmpeg);
+    onProgress("closing");
+    await closeSceneWindow(handle).catch(() => void 0);
     onProgress("processing", `crossfade ${opts.fadeSec}s`);
-    const tmpLoop = `${loopPath}.tmp.mp4`;
-    await makeSeamless(rawPath, tmpLoop, opts.fadeSec, ffmpegPath);
+    tmpLoop = `${loopPath}.tmp.mp4`;
+    await makeSeamless(rawPath, tmpLoop, opts.fadeSec, ffmpeg, { signal });
     onProgress("poster");
-    await extractPoster(tmpLoop, posterPath, ffmpegPath);
+    const [, blackness] = await Promise.all([
+      extractPosterBestEffort(tmpLoop, posterPath, ffmpeg, signal),
+      analyzeBlackness(tmpLoop, ffmpeg, signal)
+    ]);
     onProgress("saving", hash);
-    fs7.mkdirSync(path7.dirname(loopPath), { recursive: true });
-    fs7.renameSync(tmpLoop, loopPath);
-    fs7.rmSync(rawPath, { force: true });
-    const blackness = await analyzeBlackness(loopPath, ffmpegPath);
+    fs8.mkdirSync(path8.dirname(loopPath), { recursive: true });
+    fs8.renameSync(tmpLoop, loopPath);
+    committed = true;
     enforceLimit(opts.maxCacheBytes);
     onProgress("done", loopPath);
     return { loopPath, posterPath, hash, blackness, fromCache: false };
   } finally {
+    if (!committed && tmpLoop)
+      await removeWithRetry(tmpLoop);
+    if (rawPath)
+      await removeWithRetry(rawPath);
     await closeSceneWindow(handle).catch(() => void 0);
   }
 }
-async function extractPoster(loopFile, posterPath, ffmpegPath) {
+async function removeWithRetry(file, timeoutMs = 5e3) {
+  const deadline = Date.now() + timeoutMs;
+  for (; ; ) {
+    try {
+      fs8.rmSync(file, { force: true });
+      return;
+    } catch {
+      if (Date.now() >= deadline)
+        return;
+      await new Promise((r2) => setTimeout(r2, 100));
+    }
+  }
+}
+async function extractPoster(loopFile, posterPath, ffmpegPath, signal, seekSec = 1) {
   const ffmpeg = ffmpegPath ?? (await checkFfmpeg()).path;
   if (!ffmpeg)
     throw new SceneImportError("ffmpeg not found");
-  fs7.mkdirSync(path7.dirname(path7.resolve(posterPath)), { recursive: true });
+  fs8.mkdirSync(path8.dirname(path8.resolve(posterPath)), { recursive: true });
   await execFileP(ffmpeg, [
     "-y",
     "-loglevel",
     "error",
     "-ss",
-    "1",
+    String(seekSec),
     // skip the crossfade's darkest opening moment
     "-i",
     loopFile,
@@ -111043,7 +111265,21 @@ async function extractPoster(loopFile, posterPath, ffmpegPath) {
     "-q:v",
     "2",
     posterPath
-  ], { timeout: 6e4 });
+  ], { timeout: 6e4, signal });
+}
+async function extractPosterBestEffort(loopFile, posterPath, ffmpegPath, signal) {
+  try {
+    await extractPoster(loopFile, posterPath, ffmpegPath, signal, 1);
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err))
+      throw err;
+    try {
+      await extractPoster(loopFile, posterPath, ffmpegPath, signal, 0);
+    } catch (retryErr) {
+      if (signal?.aborted || isAbortError(retryErr))
+        throw retryErr;
+    }
+  }
 }
 var MissingDependencyError, SceneImportError, DEFAULT_SCENE_OPTIONS;
 var init_scenePipeline = __esm({
@@ -111051,6 +111287,7 @@ var init_scenePipeline = __esm({
     "use strict";
     init_wallpaperType();
     init_exec();
+    init_abort();
     init_dependencyCheck();
     init_weLauncher();
     init_recorder();
@@ -111090,15 +111327,15 @@ __export(session_exports, {
   reapplyStored: () => reapplyStored,
   resetAppearance: () => resetAppearance
 });
-import fs8 from "node:fs";
-import path8 from "node:path";
+import fs9 from "node:fs";
+import path9 from "node:path";
 async function reapplyStored() {
   const config = mergedConfig();
   return applyToZCode(config, await buildPayloadFromConfig(config));
 }
 async function applyWallpaper(imagePath, opts) {
-  const abs = path8.resolve(imagePath);
-  if (!fs8.existsSync(abs))
+  const abs = path9.resolve(imagePath);
+  if (!fs9.existsSync(abs))
     throw new Error(`Image not found: ${abs}`);
   const kind = detectWallpaperType(abs);
   if (kind === "scene" || kind === "video") {
@@ -111107,10 +111344,10 @@ async function applyWallpaper(imagePath, opts) {
   }
   const stored = loadConfig();
   const config = { ...baseConfig(opts, stored), mediaType: "image", sceneHash: void 0 };
-  fs8.mkdirSync(dataDir(), { recursive: true });
-  const dest = path8.join(dataDir(), "wallpaper" + path8.extname(abs).toLowerCase());
+  fs9.mkdirSync(dataDir(), { recursive: true });
+  const dest = path9.join(dataDir(), "wallpaper" + path9.extname(abs).toLowerCase());
   if (dest !== abs)
-    fs8.copyFileSync(abs, dest);
+    fs9.copyFileSync(abs, dest);
   const assets = await loadWallpaper(dest);
   const payload = buildPayload(config, assets);
   saveConfig({ ...config, wallpaperPath: dest });
@@ -111136,7 +111373,7 @@ function baseConfig(opts, stored) {
   };
 }
 async function applySceneWallpaper(scenePath, opts = {}) {
-  const abs = path8.resolve(scenePath);
+  const abs = path9.resolve(scenePath);
   const { importScene: importScene2 } = await Promise.resolve().then(() => (init_scenePipeline(), scenePipeline_exports));
   const scene = await importScene2(abs, opts.onProgress ?? (() => void 0));
   const stored = loadConfig();
@@ -111179,9 +111416,9 @@ async function resetAppearance(port) {
 }
 async function buildPayloadFromConfig(config) {
   let assets;
-  if (config.mediaType === "video" && config.wallpaperPath && fs8.existsSync(config.wallpaperPath)) {
-    const posterPath = path8.join(path8.dirname(config.wallpaperPath), "poster.jpg");
-    if (fs8.existsSync(posterPath)) {
+  if (config.mediaType === "video" && config.wallpaperPath && fs9.existsSync(config.wallpaperPath)) {
+    const posterPath = path9.join(path9.dirname(config.wallpaperPath), "poster.jpg");
+    if (fs9.existsSync(posterPath)) {
       assets = await loadWallpaper(posterPath);
     }
     const apiPort = config.apiPort ?? 9223;
@@ -111190,7 +111427,7 @@ async function buildPayloadFromConfig(config) {
     }
     return buildPayload(config, assets);
   }
-  if (config.wallpaperPath && fs8.existsSync(config.wallpaperPath)) {
+  if (config.wallpaperPath && fs9.existsSync(config.wallpaperPath)) {
     assets = await loadWallpaper(config.wallpaperPath);
   }
   return buildPayload(config, assets);
@@ -111214,18 +111451,18 @@ var shortcuts_exports = {};
 __export(shortcuts_exports, {
   ensureShortcutsHaveCdpFlag: () => ensureShortcutsHaveCdpFlag
 });
-import fs9 from "node:fs";
-import path9 from "node:path";
+import fs10 from "node:fs";
+import path10 from "node:path";
 function shortcutDirs() {
   const home = process.env.USERPROFILE ?? "";
   const appData = process.env.APPDATA ?? "";
   return [
     // Desktop may be OneDrive-redirected; cover both physical locations.
-    path9.join(home, "Desktop"),
-    ...process.env.OneDrive ? [path9.join(process.env.OneDrive, "Desktop")] : [],
-    path9.join(appData, "Microsoft", "Windows", "Start Menu", "Programs"),
-    path9.join("C:", "ProgramData", "Microsoft", "Windows", "Start Menu", "Programs"),
-    path9.join(appData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar")
+    path10.join(home, "Desktop"),
+    ...process.env.OneDrive ? [path10.join(process.env.OneDrive, "Desktop")] : [],
+    path10.join(appData, "Microsoft", "Windows", "Start Menu", "Programs"),
+    path10.join("C:", "ProgramData", "Microsoft", "Windows", "Start Menu", "Programs"),
+    path10.join(appData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar")
   ];
 }
 async function ensureShortcutsHaveCdpFlag(port) {
@@ -111235,16 +111472,16 @@ async function ensureShortcutsHaveCdpFlag(port) {
   const result = { updated: [], skipped: [], failed: [] };
   const links = [];
   const collect = (dir) => {
-    links.push(...fs9.readdirSync(dir).filter((f2) => /^zcode/i.test(f2) && f2.endsWith(".lnk")).map((f2) => path9.join(dir, f2)));
+    links.push(...fs10.readdirSync(dir).filter((f2) => /^zcode/i.test(f2) && f2.endsWith(".lnk")).map((f2) => path10.join(dir, f2)));
   };
   for (const dir of shortcutDirs()) {
     try {
       collect(dir);
-      for (const sub of fs9.readdirSync(dir, { withFileTypes: true })) {
+      for (const sub of fs10.readdirSync(dir, { withFileTypes: true })) {
         if (!sub.isDirectory())
           continue;
         try {
-          collect(path9.join(dir, sub.name));
+          collect(path10.join(dir, sub.name));
         } catch {
         }
       }
@@ -111400,6 +111637,7 @@ function buildPanelScript(apiPort) {
     '        <button class="zb-btn" id="zb-import" title="\u6E32\u67D3\u5E76\u5F55\u5236\u573A\u666F\u58C1\u7EB8,\u751F\u6210\u65E0\u7F1D\u5FAA\u73AF\u52A8\u6001\u80CC\u666F">\u5BFC\u5165\u7C98\u8D34\u7684\u8DEF\u5F84</button>' +
     '      </div>' +
     '      <div id="zb-progress" hidden><div id="zb-progress-bar"></div><span>\u2026</span></div>' +
+    '      <div class="zb-actions" style="margin-top:6px"><button class="zb-btn" id="zb-cancel" hidden>\u53D6\u6D88\u5BFC\u5165</button></div>' +
     '      <div id="zb-guide" hidden></div>' +
     '      <div class="zb-actions" style="margin-top:6px"><button class="zb-btn" id="zb-guide-retry" hidden>\u5DF2\u5B89\u88C5,\u91CD\u8BD5</button></div>' +
     '    </div>' +
@@ -111432,7 +111670,9 @@ function buildPanelScript(apiPort) {
     var b = Number($('zb-blur').value), d = Number($('zb-dim').value);
     w.style.filter = b > 0 ? 'blur(' + b + 'px)' : 'none';
     w.style.transform = b > 0 ? 'scale(1.04)' : 'none';
-    document.documentElement.style.setProperty('--zcode-beautify-dim', String(d / 100));
+    // Scope the dim variable to the wallpaper layer: setting it on <html>
+    // invalidates styles for the whole app on every slider tick.
+    w.style.setProperty('--zcode-beautify-dim', String(d / 100));
   }
 
   var pushTimer = null;
@@ -111536,29 +111776,57 @@ function buildPanelScript(apiPort) {
     if (f.size > 20 * 1024 * 1024) { status('\u56FE\u7247\u8FC7\u5927,\u4E0A\u9650 20 MB'); return; }
     var fr = new FileReader();
     fr.onload = function () {
-      post('/api/wallpaper', { dataUri: fr.result, name: f.name }, function () { status('\u58C1\u7EB8\u5DF2\u66F4\u65B0 updated'); });
+      post('/api/wallpaper', { dataUri: fr.result, name: f.name }, function (d) {
+        if (d && d.error) { status(d.error); return; }
+        status('\u58C1\u7EB8\u5DF2\u66F4\u65B0 updated');
+        loadLibrary();
+      });
     };
     fr.readAsDataURL(f);
   });
 
   // --- scene wallpaper import ------------------------------------------------
   var STAGE_LABELS = {
-    starting: '\u51C6\u5907\u4E2D', detect: '\u8BC6\u522B\u4E2D', deps: '\u68C0\u67E5\u4F9D\u8D56', opening: '\u6E32\u67D3\u4E2D', 'render-ready': '\u6E32\u67D3\u4E2D',
-    recording: '\u5F55\u5236\u4E2D', closing: '\u5F55\u5236\u4E2D', processing: '\u5904\u7406\u4E2D', poster: '\u5904\u7406\u4E2D', saving: '\u4FDD\u5B58\u4E2D',
+    starting: '\u51C6\u5907\u4E2D', detect: '\u8BC6\u522B\u4E2D', deps: '\u68C0\u67E5\u4F9D\u8D56', hash: '\u6821\u9A8C\u6587\u4EF6', opening: '\u6E32\u67D3\u4E2D',
+    'render-ready': '\u6E32\u67D3\u4E2D', recording: '\u5F55\u5236\u4E2D', closing: '\u5F55\u5236\u4E2D', analyzing: '\u5206\u6790\u4E2D',
+    truncating: '\u622A\u53D6\u4E2D', processing: '\u5904\u7406\u4E2D', poster: '\u5904\u7406\u4E2D', saving: '\u4FDD\u5B58\u4E2D',
     'cache-hit': '\u7F13\u5B58\u547D\u4E2D', done: '\u5B8C\u6210', error: '\u5931\u8D25'
   };
   var importTimer = null;
+  var importStartedAt = 0;
+  var importLastStage = '';
+  var importLastStageAt = 0;
+  var importPollMisses = 0;
+
+  function fmtElapsed(ms) {
+    var s = Math.floor(ms / 1000);
+    var m = Math.floor(s / 60);
+    return m + ':' + ('0' + (s % 60)).slice(-2);
+  }
   function setProgress(on, stage, fromCache) {
     var box = $('zb-progress');
     box.hidden = !on;
-    if (on) {
-      var label = STAGE_LABELS[stage] || stage || '\u2026';
-      // The pipeline stages advance in order; map them onto a smooth bar.
-      var order = ['starting', 'detect', 'deps', 'opening', 'render-ready', 'recording', 'closing', 'processing', 'poster', 'saving', 'done'];
-      var pct = stage === 'done' ? 100 : (stage === 'cache-hit' ? 100 : 8 + 88 * Math.max(0, order.indexOf(stage)) / (order.length - 1));
-      $('zb-progress-bar').style.width = pct + '%';
-      box.firstElementChild.nextSibling.textContent = label + (stage === 'cache-hit' ? '(\u7F13\u5B58)' : '');
+    if (!on) return;
+    if (stage && stage !== importLastStage) {
+      importLastStage = stage;
+      importLastStageAt = Date.now();
     }
+    var label = STAGE_LABELS[stage] || stage || '\u2026';
+    // The pipeline stages advance in order; map them onto a smooth bar.
+    var order = ['starting', 'detect', 'deps', 'hash', 'opening', 'render-ready', 'recording', 'closing', 'analyzing', 'truncating', 'processing', 'poster', 'saving', 'done'];
+    var pct = stage === 'done' ? 100 : (stage === 'cache-hit' ? 100 : 8 + 88 * Math.max(0, order.indexOf(stage)) / (order.length - 1));
+    $('zb-progress-bar').style.width = pct + '%';
+    var text = label + (stage === 'cache-hit' ? '(\u7F13\u5B58)' : '');
+    // An encode can legitimately run for minutes; showing elapsed time keeps
+    // the panel from looking frozen.
+    if (importStartedAt) text += ' \xB7 ' + fmtElapsed(Date.now() - importStartedAt);
+    if (importLastStageAt && Date.now() - importLastStageAt > 180000) text += ' (\u4ECD\u5728\u5904\u7406,\u8BF7\u7A0D\u5019)';
+    box.firstElementChild.nextSibling.textContent = text;
+  }
+  function stopImportPolling() {
+    if (importTimer) { clearInterval(importTimer); importTimer = null; }
+    $('zb-cancel').hidden = true;
+    $('zb-cancel').disabled = false;
   }
   function showGuide(guide, retryable) {
     var g = $('zb-guide');
@@ -111569,7 +111837,11 @@ function buildPanelScript(apiPort) {
   $('zb-pick').addEventListener('click', function () {
     var btn = this;
     btn.textContent = '\u6253\u5F00\u9009\u62E9\u5668\u2026';
-    fetch(API + '/api/pick-scene', { method: 'POST' })
+    // The dialog lives in the serve process; if it never surfaces (or the
+    // process died) the UI must not sit on "\u6253\u5F00\u9009\u62E9\u5668\u2026" forever.
+    var ac = typeof AbortController === 'function' ? new AbortController() : null;
+    var timeout = setTimeout(function () { if (ac) ac.abort(); }, 190000);
+    fetch(API + '/api/pick-scene', { method: 'POST', signal: ac ? ac.signal : undefined })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         btn.textContent = '\u9009\u62E9\u5E76\u5BFC\u5165\u2026';
@@ -111577,7 +111849,11 @@ function buildPanelScript(apiPort) {
         $('zb-scene-path').value = d.path;
         $('zb-import').click();
       })
-      .catch(function () { btn.textContent = '\u9009\u62E9\u5E76\u5BFC\u5165\u2026'; status('\u65E0\u6CD5\u8FDE\u63A5\u7F8E\u5316\u670D\u52A1 service unreachable'); });
+      .catch(function () {
+        btn.textContent = '\u9009\u62E9\u5E76\u5BFC\u5165\u2026';
+        status('\u6587\u4EF6\u5BF9\u8BDD\u6846\u65E0\u54CD\u5E94 \u2014 \u8BF7\u76F4\u63A5\u628A\u8DEF\u5F84\u7C98\u8D34\u5230\u4E0B\u65B9\u8F93\u5165\u6846');
+      })
+      .then(function () { clearTimeout(timeout); });
   });
 
   $('zb-import').addEventListener('click', function () {
@@ -111586,29 +111862,62 @@ function buildPanelScript(apiPort) {
     showGuide('', false);
     post('/api/import-scene', { path: p }, function (d) {
       if (d && d.error) { status(d.error); return; }
+      importStartedAt = Date.now();
+      importLastStage = '';
+      importLastStageAt = 0;
+      importPollMisses = 0;
       setProgress(true, 'starting');
+      $('zb-cancel').hidden = false;
+      $('zb-cancel').disabled = false;
+      $('zb-cancel').textContent = '\u53D6\u6D88\u5BFC\u5165';
       if (importTimer) clearInterval(importTimer);
       importTimer = setInterval(pollImport, 600);
+    });
+  });
+  $('zb-cancel').addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = '\u6B63\u5728\u53D6\u6D88\u2026';
+    post('/api/import-cancel', {}, function (d) {
+      if (d && d.ok) { status('\u6B63\u5728\u53D6\u6D88\u2026'); return; }
+      btn.disabled = false;
+      btn.textContent = '\u53D6\u6D88\u5BFC\u5165';
     });
   });
   function pollImport() {
     fetch(API + '/api/import-status')
       .then(function (r) { return r.json(); })
       .then(function (j) {
+        importPollMisses = 0;
         setProgress(j.running || j.stage === 'done', j.stage);
         if (j.error) {
-          clearInterval(importTimer); importTimer = null;
+          stopImportPolling();
           setProgress(false);
-          showGuide(j.guide || ('\u5BFC\u5165\u5931\u8D25: ' + j.error), Boolean(j.guide));
+          if (j.error === '\u5DF2\u53D6\u6D88\u5BFC\u5165') {
+            status('\u5DF2\u53D6\u6D88\u5BFC\u5165');
+          } else {
+            showGuide(j.guide || ('\u5BFC\u5165\u5931\u8D25: ' + j.error), Boolean(j.guide));
+          }
+          loadLibrary();
           return;
         }
         if (!j.running && j.stage === 'done') {
-          clearInterval(importTimer); importTimer = null;
+          stopImportPolling();
           status(j.result && j.result.fromCache ? '\u5DF2\u4ECE\u7F13\u5B58\u8F7D\u5165' : '\u52A8\u6001\u58C1\u7EB8\u5DF2\u5E94\u7528');
           refresh();
+          loadLibrary();
         }
       })
-      .catch(function () { /* transient */ });
+      .catch(function () {
+        // A single miss is normal (server busy); a run of them means the
+        // service is gone \u2014 stop instead of polling into the void.
+        importPollMisses++;
+        if (importPollMisses >= 10) {
+          stopImportPolling();
+          setProgress(false);
+          status('\u7F8E\u5316\u670D\u52A1\u5DF2\u65AD\u5F00,\u8BF7\u91CD\u542F\u670D\u52A1\u540E\u91CD\u8BD5');
+        }
+      });
   }
   $('zb-guide-retry').addEventListener('click', function () {
     showGuide('', false);
@@ -111796,15 +112105,16 @@ var init_panelScript = __esm({
 });
 
 // dist/core/media.js
-import fs10 from "node:fs";
+import fs11 from "node:fs";
 function sendMediaFile(req, res, filePath) {
   let stat;
   try {
-    stat = fs10.statSync(filePath);
+    stat = fs11.statSync(filePath);
   } catch {
     return false;
   }
-  const type = MIME[filePath.toLowerCase().split(".").pop() ?? ""] ?? "application/octet-stream";
+  const ext = `.${filePath.toLowerCase().split(".").pop() ?? ""}`;
+  const type = MIME[ext] ?? "application/octet-stream";
   const headers = {
     "Content-Type": type,
     "Accept-Ranges": "bytes",
@@ -111835,10 +112145,10 @@ function sendMediaFile(req, res, filePath) {
       "Content-Range": `bytes ${start}-${end}/${stat.size}`,
       "Content-Length": end - start + 1
     });
-    fs10.createReadStream(filePath, { start, end }).pipe(res);
+    fs11.createReadStream(filePath, { start, end }).pipe(res);
   } else {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
-    fs10.createReadStream(filePath).pipe(res);
+    fs11.createReadStream(filePath).pipe(res);
   }
   return true;
 }
@@ -111851,7 +112161,10 @@ var init_media = __esm({
       ".webm": "video/webm",
       ".jpg": "image/jpeg",
       ".jpeg": "image/jpeg",
-      ".png": "image/png"
+      ".png": "image/png",
+      ".webp": "image/webp",
+      ".bmp": "image/bmp",
+      ".gif": "image/gif"
     };
   }
 });
@@ -111863,25 +112176,43 @@ __export(server_exports, {
   startServe: () => startServe
 });
 import http from "node:http";
-import fs11 from "node:fs";
-import path10 from "node:path";
+import fs12 from "node:fs";
+import path11 from "node:path";
 import { execFile as execFile3 } from "node:child_process";
 import { promisify as promisify3 } from "node:util";
 async function getAssets(config) {
   const wallpaperPath = config.wallpaperPath;
-  if (!wallpaperPath || !fs11.existsSync(wallpaperPath))
+  if (!wallpaperPath || !fs12.existsSync(wallpaperPath))
     return void 0;
-  const sourcePath = config.mediaType === "video" ? path10.join(path10.dirname(wallpaperPath), "poster.jpg") : wallpaperPath;
-  if (!fs11.existsSync(sourcePath))
+  const sourcePath = config.mediaType === "video" ? path11.join(path11.dirname(wallpaperPath), "poster.jpg") : wallpaperPath;
+  if (!fs12.existsSync(sourcePath))
     return void 0;
-  const mtimeMs = fs11.statSync(sourcePath).mtimeMs;
+  const mtimeMs = fs12.statSync(sourcePath).mtimeMs;
   if (cachedAssets?.file === sourcePath && cachedAssets.mtimeMs === mtimeMs) {
     return cachedAssets.assets;
   }
-  try {
-    const assets = await loadWallpaper(sourcePath);
+  if (pendingAssets?.file === sourcePath && pendingAssets.mtimeMs === mtimeMs) {
+    return pendingAssets.promise;
+  }
+  const promise = loadWallpaperAssets(sourcePath, {
+    maxDimension: ASSET_MAX_DIMENSION,
+    needDataUri: false
+  }).then((assets) => {
     cachedAssets = { file: sourcePath, mtimeMs, assets };
     return assets;
+  }).catch(() => void 0).finally(() => {
+    if (pendingAssets?.promise === promise)
+      pendingAssets = void 0;
+  });
+  pendingAssets = { file: sourcePath, mtimeMs, promise };
+  return promise;
+}
+function wallpaperMediaUrl(config, apiPort) {
+  const p2 = config.wallpaperPath;
+  if (!p2 || config.mediaType === "video" || !fs12.existsSync(p2))
+    return void 0;
+  try {
+    return `http://127.0.0.1:${apiPort}/media/wallpaper?v=${Math.round(fs12.statSync(p2).mtimeMs)}`;
   } catch {
     return void 0;
   }
@@ -111890,10 +112221,10 @@ function currentConfig() {
   return { ...DEFAULT_CONFIG, ...loadConfig() };
 }
 function backupFile() {
-  return path10.join(dataDir(), "config.backup.json");
+  return path11.join(dataDir(), "config.backup.json");
 }
 function hasBackup() {
-  return fs11.existsSync(backupFile());
+  return fs12.existsSync(backupFile());
 }
 function publicConfig(config) {
   return {
@@ -111902,7 +112233,7 @@ function publicConfig(config) {
     monet: config.monet,
     wallpaperVisible: config.wallpaperVisible,
     fit: config.fit,
-    wallpaperSet: Boolean(config.wallpaperPath && fs11.existsSync(config.wallpaperPath)),
+    wallpaperSet: Boolean(config.wallpaperPath && fs12.existsSync(config.wallpaperPath)),
     hasBackup: hasBackup(),
     cdpPort: config.port,
     mediaType: config.mediaType ?? "image",
@@ -111934,7 +112265,7 @@ async function holdSession(target, config, apiPort) {
   await conn.send("Page.enable");
   const session = { conn };
   const assets = await getAssets(config);
-  const payload = buildPayload(config, assets);
+  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
@@ -111951,9 +112282,9 @@ async function holdSession(target, config, apiPort) {
   await conn.send("Runtime.evaluate", { expression: panelScript, returnByValue: true });
   held.set(target.id, session);
 }
-async function pushConfigToSessions(config) {
-  const assets = await getAssets(config);
-  const payload = buildPayload(config, assets);
+async function pushConfigToSessions(config, apiPort, opts = {}) {
+  const assets = opts.skipAssets ? void 0 : await getAssets(config);
+  const payload = buildPayload(config, assets, { wallpaperUrl: wallpaperMediaUrl(config, apiPort) });
   const bootstrap = buildBootstrapScript({
     css: payload.css,
     wallpaperDataUri: payload.wallpaperDataUri,
@@ -111976,6 +112307,21 @@ async function pushConfigToSessions(config) {
     }
   }
   return ok;
+}
+async function pushFastThenColors(config, apiPort, currentConfig2) {
+  const windows = await pushConfigToSessions(config, apiPort, { skipAssets: true }).catch(() => 0);
+  void (async () => {
+    const assets = await getAssets(config).catch(() => void 0);
+    if (!assets)
+      return;
+    const now = currentConfig2();
+    if (now.wallpaperPath !== config.wallpaperPath || now.mediaType !== config.mediaType)
+      return;
+    if (!now.monet)
+      return;
+    await pushConfigToSessions(now, apiPort).catch(() => 0);
+  })();
+  return windows;
 }
 async function poll(config, apiPort) {
   try {
@@ -112073,7 +112419,7 @@ async function startServe(opts) {
         const patch = sanitize(JSON.parse(await readBody(req)));
         const config = { ...runtimeConfig(), ...patch };
         saveConfig(persisted(config));
-        const windows = await pushConfigToSessions(config).catch(() => 0);
+        const windows = await pushConfigToSessions(config, apiPort).catch(() => 0);
         sendJson(res, 200, { ok: true, windows, ...publicConfig(config) });
         return;
       }
@@ -112088,20 +112434,20 @@ async function startServe(opts) {
           throw new Error(`image too large (max ${MAX_WALLPAPER_BYTES / 1024 / 1024} MB)`);
         }
         const config = runtimeConfig();
-        fs11.mkdirSync(dataDir(), { recursive: true });
-        const dest = path10.join(dataDir(), "wallpaper" + IMAGE_EXT[m[1]]);
-        fs11.writeFileSync(dest, bytes);
-        cachedAssets = { file: dest, mtimeMs: fs11.statSync(dest).mtimeMs, assets: await loadWallpaper(dest) };
-        saveConfig(persisted({ ...config, wallpaperPath: dest }));
-        const windows = await pushConfigToSessions({ ...config, wallpaperPath: dest }).catch(() => 0);
+        fs12.mkdirSync(dataDir(), { recursive: true });
+        const dest = path11.join(dataDir(), "wallpaper" + IMAGE_EXT[m[1]]);
+        fs12.writeFileSync(dest, bytes);
+        cachedAssets = void 0;
+        saveConfig(persisted({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: void 0, sceneVideoUrl: void 0 }));
+        const windows = await pushFastThenColors({ ...config, wallpaperPath: dest, mediaType: "image", sceneHash: void 0, sceneVideoUrl: void 0 }, apiPort, runtimeConfig);
         sendJson(res, 200, { ok: true, windows, ...publicConfig({ ...config, wallpaperPath: dest }) });
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/reset") {
         const stored = loadConfig();
-        if (stored.wallpaperPath && fs11.existsSync(stored.wallpaperPath)) {
-          fs11.mkdirSync(dataDir(), { recursive: true });
-          fs11.writeFileSync(backupFile(), JSON.stringify(stored));
+        if (stored.wallpaperPath && fs12.existsSync(stored.wallpaperPath)) {
+          fs12.mkdirSync(dataDir(), { recursive: true });
+          fs12.writeFileSync(backupFile(), JSON.stringify(stored));
         }
         for (const [id, session] of held) {
           try {
@@ -112124,13 +112470,13 @@ async function startServe(opts) {
       if (req.method === "POST" && url.pathname === "/api/restore") {
         let saved;
         try {
-          saved = JSON.parse(fs11.readFileSync(backupFile(), "utf8"));
+          saved = JSON.parse(fs12.readFileSync(backupFile(), "utf8"));
         } catch {
           throw new Error("no wallpaper backup available");
         }
         const config = { ...DEFAULT_CONFIG, ...saved };
         saveConfig(config);
-        const windows = await pushConfigToSessions(config).catch(() => 0);
+        const windows = await pushFastThenColors(config, apiPort, runtimeConfig);
         sendJson(res, 200, { ok: true, windows, ...publicConfig(config) });
         return;
       }
@@ -112149,19 +112495,45 @@ async function startServe(opts) {
         if (!scenePath)
           throw new Error("path is required");
         if (importJob.running) {
-          sendJson(res, 409, { error: "another import is already running", stage: importJob.stage });
+          sendJson(res, 409, { error: "\u53E6\u4E00\u4E2A\u5BFC\u5165\u4EFB\u52A1\u6B63\u5728\u8FD0\u884C", stage: importJob.stage });
           return;
         }
-        importJob = { running: true, stage: "starting" };
-        void importScene(scenePath, (stage, detail) => {
+        const token = ++importSeq;
+        const controller = new AbortController();
+        importAbort = controller;
+        importJob = { token, running: true, stage: "starting" };
+        const setStage = (stage, detail) => {
+          if (importJob.token !== token)
+            return;
           importJob.stage = stage;
           importJob.detail = detail;
-        }).then(async (result) => {
+        };
+        importTimeout = setTimeout(() => {
+          if (importJob.token !== token || !importJob.running)
+            return;
           importJob = {
+            token,
             running: false,
-            stage: "done",
-            result: { loopPath: result.loopPath, posterPath: result.posterPath, hash: result.hash, fromCache: result.fromCache }
+            stage: "error",
+            error: `\u5BFC\u5165\u8D85\u65F6(${Math.round(IMPORT_TIMEOUT_MS / 6e4)} \u5206\u949F),\u5DF2\u505C\u6B62 \u2014 \u53EF\u91CD\u8BD5,\u6216\u6539\u7528\u66F4\u77ED\u7684\u89C6\u9891\u58C1\u7EB8`
           };
+          controller.abort();
+        }, IMPORT_TIMEOUT_MS);
+        void importScene(scenePath, setStage, {
+          signal: controller.signal,
+          // Unique per attempt: a stale window from an interrupted import
+          // must not be mistaken for this one (and not be captured instead).
+          title: `WE_Render_${process.pid.toString(36)}_${token}`
+        }).then(async (result) => {
+          if (importJob.token !== token || controller.signal.aborted) {
+            if (importTimeout) {
+              clearTimeout(importTimeout);
+              importTimeout = void 0;
+            }
+            if (importAbort === controller)
+              importAbort = void 0;
+            return;
+          }
           const config = runtimeConfig();
           const next = {
             ...config,
@@ -112172,9 +112544,36 @@ async function startServe(opts) {
             sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${result.hash}.mp4`
           };
           saveConfig(persisted(next));
-          await pushConfigToSessions(next).catch(() => 0);
+          if (importJob.token === token) {
+            importJob = {
+              token,
+              running: false,
+              stage: "done",
+              result: { loopPath: result.loopPath, posterPath: result.posterPath, hash: result.hash, fromCache: result.fromCache }
+            };
+          }
+          if (importTimeout) {
+            clearTimeout(importTimeout);
+            importTimeout = void 0;
+          }
+          if (importAbort === controller)
+            importAbort = void 0;
+          await pushFastThenColors(next, apiPort, runtimeConfig);
         }).catch((err) => {
+          if (importJob.token !== token)
+            return;
+          if (importTimeout) {
+            clearTimeout(importTimeout);
+            importTimeout = void 0;
+          }
+          if (importAbort === controller)
+            importAbort = void 0;
+          if (controller.signal.aborted || isAbortError(err)) {
+            importJob = { ...importJob, running: false, stage: "error" };
+            return;
+          }
           importJob = {
+            token,
             running: false,
             stage: "error",
             error: err.message,
@@ -112182,6 +112581,22 @@ async function startServe(opts) {
           };
         });
         sendJson(res, 200, { ok: true, started: true });
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/api/import-cancel") {
+        if (!importJob.running || !importAbort) {
+          sendJson(res, 200, { ok: true, stage: importJob.stage });
+          return;
+        }
+        importJob = { token: importJob.token, running: false, stage: "error", error: "\u5DF2\u53D6\u6D88\u5BFC\u5165" };
+        if (importTimeout) {
+          clearTimeout(importTimeout);
+          importTimeout = void 0;
+        }
+        const controller = importAbort;
+        importAbort = void 0;
+        controller.abort();
+        sendJson(res, 200, { ok: true, cancelled: true });
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/import-status") {
@@ -112192,8 +112607,8 @@ async function startServe(opts) {
         const body = JSON.parse(await readBody(req));
         const config = runtimeConfig();
         if (typeof body?.hash === "string") {
-          const loopPath = path10.join(scenesCacheRoot(), body.hash, "loop.mp4");
-          if (!fs11.existsSync(loopPath))
+          const loopPath = path11.join(scenesCacheRoot(), body.hash, "loop.mp4");
+          if (!fs12.existsSync(loopPath))
             throw new Error("unknown scene hash");
           const next = {
             ...config,
@@ -112204,11 +112619,11 @@ async function startServe(opts) {
             sceneVideoUrl: `http://127.0.0.1:${apiPort}/media/scene/${body.hash}.mp4`
           };
           saveConfig(persisted(next));
-          const windows = await pushConfigToSessions(next).catch(() => 0);
+          const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
         }
-        if (typeof body?.path === "string" && fs11.existsSync(body.path)) {
+        if (typeof body?.path === "string" && fs12.existsSync(body.path)) {
           const next = {
             ...config,
             wallpaperPath: body.path,
@@ -112217,7 +112632,7 @@ async function startServe(opts) {
             sceneVideoUrl: void 0
           };
           saveConfig(persisted(next));
-          const windows = await pushConfigToSessions(next).catch(() => 0);
+          const windows = await pushFastThenColors(next, apiPort, runtimeConfig);
           sendJson(res, 200, { ok: true, windows, ...publicConfig(next) });
           return;
         }
@@ -112225,20 +112640,20 @@ async function startServe(opts) {
       }
       if (req.method === "GET" && url.pathname === "/api/library") {
         const images = [];
-        for (const f2 of fs11.readdirSync(dataDir())) {
+        for (const f2 of fs12.readdirSync(dataDir())) {
           if (/\.(jpe?g|png|webp|bmp)$/i.test(f2)) {
-            images.push({ name: f2, path: path10.join(dataDir(), f2) });
+            images.push({ name: f2, path: path11.join(dataDir(), f2) });
           }
         }
         const scenes = [];
         try {
-          for (const d of fs11.readdirSync(scenesCacheRoot())) {
-            const loop = path10.join(scenesCacheRoot(), d, "loop.mp4");
+          for (const d of fs12.readdirSync(scenesCacheRoot())) {
+            const loop = path11.join(scenesCacheRoot(), d, "loop.mp4");
             try {
-              const st = fs11.statSync(loop);
+              const st = fs12.statSync(loop);
               let name;
               try {
-                name = JSON.parse(fs11.readFileSync(path10.join(scenesCacheRoot(), d, "name.json"), "utf8")).name;
+                name = JSON.parse(fs12.readFileSync(path11.join(scenesCacheRoot(), d, "name.json"), "utf8")).name;
               } catch {
               }
               scenes.push({ hash: d, name, sizeBytes: st.size, mtimeMs: st.mtimeMs });
@@ -112259,15 +112674,15 @@ async function startServe(opts) {
         if (name.includes("/") || name.includes("\\") || name.includes(".."))
           throw new Error("invalid name");
         if (body?.kind === "scene" && typeof body?.hash === "string" && /^[a-f0-9]{8,64}$/.test(body.hash)) {
-          const dir = path10.join(scenesCacheRoot(), body.hash);
-          if (!fs11.existsSync(dir))
+          const dir = path11.join(scenesCacheRoot(), body.hash);
+          if (!fs12.existsSync(dir))
             throw new Error("unknown scene hash");
-          fs11.writeFileSync(path10.join(dir, "name.json"), JSON.stringify({ name }));
+          fs12.writeFileSync(path11.join(dir, "name.json"), JSON.stringify({ name }));
           sendJson(res, 200, { ok: true });
           return;
         }
         if (body?.kind === "image" && typeof body?.path === "string") {
-          const oldPath = path10.resolve(body.path);
+          const oldPath = path11.resolve(body.path);
           const renamed = renameLibraryImage(oldPath, name);
           if (runtimeConfig().wallpaperPath === oldPath) {
             saveConfig(persisted({ ...runtimeConfig(), wallpaperPath: renamed }));
@@ -112284,26 +112699,38 @@ async function startServe(opts) {
           if (config.sceneHash === body.hash) {
             throw new Error("\u8BE5\u58C1\u7EB8\u6B63\u5728\u4F7F\u7528\u4E2D \u2014 \u5148\u5207\u6362\u5230\u5176\u4ED6\u58C1\u7EB8\u518D\u5220\u9664");
           }
-          const dir = path10.join(scenesCacheRoot(), body.hash);
-          if (!fs11.existsSync(dir))
+          const dir = path11.join(scenesCacheRoot(), body.hash);
+          if (!fs12.existsSync(dir))
             throw new Error("unknown scene hash");
-          fs11.rmSync(dir, { recursive: true, force: true });
+          fs12.rmSync(dir, { recursive: true, force: true });
           sendJson(res, 200, { ok: true });
           return;
         }
         if (body?.kind === "image" && typeof body?.path === "string") {
-          const target = path10.resolve(body.path);
+          const target = path11.resolve(body.path);
           if (config.wallpaperPath === target) {
             throw new Error("\u8BE5\u58C1\u7EB8\u6B63\u5728\u4F7F\u7528\u4E2D \u2014 \u5148\u5207\u6362\u5230\u5176\u4ED6\u58C1\u7EB8\u518D\u5220\u9664");
           }
           if (!isInsideDataDir(target) || !/\.(jpe?g|png|webp|bmp)$/i.test(target)) {
             throw new Error("only plugin-managed wallpapers can be deleted here");
           }
-          fs11.rmSync(target, { force: true });
+          fs12.rmSync(target, { force: true });
           sendJson(res, 200, { ok: true });
           return;
         }
         throw new Error("kind must be scene (with hash) or image (with path)");
+      }
+      if (req.method === "GET" && url.pathname === "/media/wallpaper") {
+        const config = runtimeConfig();
+        const file = config.wallpaperPath;
+        if (!file || config.mediaType === "video" || !fs12.existsSync(file)) {
+          sendJson(res, 404, { error: "wallpaper not found" });
+          return;
+        }
+        if (!sendMediaFile(req, res, file)) {
+          sendJson(res, 404, { error: "wallpaper not found" });
+        }
+        return;
       }
       if (req.method === "GET" && url.pathname.startsWith("/media/scene/")) {
         const hash = /^\/media\/scene\/([a-f0-9]{8,64})\.mp4$/.exec(url.pathname)?.[1];
@@ -112311,7 +112738,7 @@ async function startServe(opts) {
           sendJson(res, 400, { error: "bad scene media path" });
           return;
         }
-        const file = path10.join(scenesCacheRoot(), hash, "loop.mp4");
+        const file = path11.join(scenesCacheRoot(), hash, "loop.mp4");
         if (!sendMediaFile(req, res, file)) {
           sendJson(res, 404, { error: "scene media not found" });
         }
@@ -112347,7 +112774,7 @@ $d.Title = '\u9009\u62E9\u52A8\u6001\u58C1\u7EB8 (\u573A\u666F .pkg / \u89C6\u98
 $d.Filter = '\u52A8\u6001\u58C1\u7EB8 (*.pkg;*.json;*.gif;*.jpg;*.png;*.mp4;*.webm)|*.pkg;*.json;*.gif;*.jpg;*.png;*.mp4;*.webm|\u6240\u6709\u6587\u4EF6 (*.*)|*.*'
 if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }`;
   try {
-    const { stdout } = await promisify3(execFile3)("powershell", ["-STA", "-NoProfile", "-Command", script], { timeout: 3e5, windowsHide: true });
+    const { stdout } = await promisify3(execFile3)("powershell", ["-STA", "-NoProfile", "-Command", script], { timeout: 18e4, windowsHide: true });
     return stdout.trim();
   } catch {
     return "";
@@ -112357,24 +112784,25 @@ function renameLibraryImage(oldPath, name) {
   if (!isInsideDataDir(oldPath) || !/\.(jpe?g|png|webp|bmp)$/i.test(oldPath)) {
     throw new Error("only plugin-managed wallpapers can be renamed here");
   }
-  const ext = path10.extname(oldPath);
+  const ext = path11.extname(oldPath);
   const safe = name.replace(/[\/:*?"<>|]/g, "").trim() || "wallpaper";
-  const newPath = path10.join(path10.dirname(oldPath), safe + ext);
+  const newPath = path11.join(path11.dirname(oldPath), safe + ext);
   if (newPath !== oldPath)
-    fs11.renameSync(oldPath, newPath);
+    fs12.renameSync(oldPath, newPath);
   return newPath;
 }
 function isInsideDataDir(target) {
-  const rel = path10.relative(path10.resolve(dataDir()), path10.resolve(target));
+  const rel = path11.relative(path11.resolve(dataDir()), path11.resolve(target));
   return rel !== "" && !rel.startsWith("..");
 }
-var MAX_WALLPAPER_BYTES, MAX_BODY_BYTES, POLL_MS, cachedAssets, importJob, held, IMAGE_EXT;
+var MAX_WALLPAPER_BYTES, MAX_BODY_BYTES, POLL_MS, ASSET_MAX_DIMENSION, IMPORT_TIMEOUT_MS, cachedAssets, pendingAssets, importSeq, importJob, importAbort, importTimeout, held, IMAGE_EXT;
 var init_server = __esm({
   "dist/core/server.js"() {
     "use strict";
     init_cdp();
     init_inject();
     init_monet();
+    init_abort();
     init_panelScript();
     init_launch();
     init_media();
@@ -112384,7 +112812,10 @@ var init_server = __esm({
     MAX_WALLPAPER_BYTES = 20 * 1024 * 1024;
     MAX_BODY_BYTES = MAX_WALLPAPER_BYTES + 1024 * 1024;
     POLL_MS = 1500;
-    importJob = { running: false, stage: "idle" };
+    ASSET_MAX_DIMENSION = 640;
+    IMPORT_TIMEOUT_MS = 15 * 60 * 1e3;
+    importSeq = 0;
+    importJob = { token: 0, running: false, stage: "idle" };
     held = /* @__PURE__ */ new Map();
     IMAGE_EXT = {
       "image/jpeg": ".jpg",
@@ -112400,8 +112831,8 @@ var init_server = __esm({
 init_inject();
 init_launch();
 init_session();
-import fs12 from "node:fs";
-import path11 from "node:path";
+import fs13 from "node:fs";
+import path12 from "node:path";
 var USAGE = `zcode-beautify <command> [options]
 
 Commands:
@@ -112558,12 +112989,12 @@ async function startServeDetached(cdpPort, apiPort) {
   if (already !== void 0) {
     throw new Error(`a beautify service is already running on http://127.0.0.1:${apiPort} (pid ${already}) \u2014 open its panel, or stop that process first`);
   }
-  fs12.mkdirSync(dataDir(), { recursive: true });
-  const logFile = path11.join(dataDir(), "serve.log");
-  const out = fs12.openSync(logFile, "a");
+  fs13.mkdirSync(dataDir(), { recursive: true });
+  const logFile = path12.join(dataDir(), "serve.log");
+  const out = fs13.openSync(logFile, "a");
   const child = spawn3(process.execPath, [process.argv[1], "serve", "--port", String(cdpPort), "--api-port", String(apiPort)], { detached: true, stdio: ["ignore", out, out], windowsHide: true });
   child.unref();
-  fs12.closeSync(out);
+  fs13.closeSync(out);
   for (let i2 = 0; i2 < 20; i2++) {
     await new Promise((r2) => setTimeout(r2, 500));
     try {

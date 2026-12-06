@@ -28,6 +28,8 @@ export interface SceneWindowOptions {
   /** Outer window position; defaults to centered on the primary display. */
   x?: number;
   y?: number;
+  /** Aborts the window wait / positioning (import cancelled or timed out). */
+  signal?: AbortSignal;
 }
 
 export interface SceneWindowHandle {
@@ -107,22 +109,31 @@ export async function openSceneWindow(
   const exe = wallpaperExePath ?? (await checkWallpaperEngine()).path;
   if (!exe) throw new SceneWindowError("Wallpaper Engine not found — cannot open scene window");
 
+  // The title is embedded into PowerShell single-quoted strings; a stray quote
+  // would break every subsequent window lookup.
+  const title = opts.title.replace(/['\r\n]/g, "");
+  // Unique titles (the server passes one per import) keep a stale window from
+  // a previously interrupted import from being mistaken for this one.
   const proc = spawn(exe, [
     "-control", "openWallpaper",
     "-file", pkgPath,
-    "-playInWindow", opts.title,
+    "-playInWindow", title,
     "-width", String(opts.width),
     "-height", String(opts.height),
   ], { stdio: "ignore", detached: false, windowsHide: true });
   proc.unref();
 
-  const hwnd = await waitForWindow(opts.title, 15_000);
+  // Cold-starting Wallpaper Engine can take a while the first time.
+  const hwnd = await waitForWindow(title, 30_000, opts.signal);
   if (hwnd === null) {
-    throw new SceneWindowError(`Window "${opts.title}" did not appear within 15s`);
+    throw new SceneWindowError(
+      `Window "${title}" did not appear within 30s — ` +
+        `请先启动 Wallpaper Engine 主程序、确认该壁纸能在窗口中正常播放,然后重试`,
+    );
   }
 
-  const client = await positionWindow(hwnd, opts);
-  return { title: opts.title, hwnd, client, proc };
+  const client = await positionWindow(hwnd, { ...opts, title });
+  return { title, hwnd, client, proc };
 }
 
 /** Closes the scene window via the control IPC and waits until it is gone. */
@@ -144,7 +155,7 @@ export async function closeSceneWindow(handle: SceneWindowHandle, wallpaperExePa
 // --- window helpers (single PowerShell roundtrip per operation) -------------
 
 /** Polls for the window inside one PowerShell process to avoid cold-start costs per iteration. */
-async function waitForWindow(title: string, timeoutMs: number): Promise<number | null> {
+async function waitForWindow(title: string, timeoutMs: number, signal?: AbortSignal): Promise<number | null> {
   const script = `${PS_WINDOW_HELPERS}
 $deadline = (Get-Date).AddMilliseconds(${timeoutMs})
 while ((Get-Date) -lt $deadline) {
@@ -154,10 +165,11 @@ while ((Get-Date) -lt $deadline) {
 }
 exit 3`;
   try {
-    const { stdout } = await exec("powershell", ["-NoProfile", "-Command", script], { timeout: timeoutMs + 10_000 });
+    const { stdout } = await exec("powershell", ["-NoProfile", "-Command", script], { timeout: timeoutMs + 10_000, signal });
     const hwnd = Number(stdout.trim());
     return Number.isFinite(hwnd) && hwnd > 0 ? hwnd : null;
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err; // cancellation must not look like "window never appeared"
     return null;
   }
 }
@@ -193,7 +205,7 @@ if ($x -eq -1 -or $y -eq -1) {
 Start-Sleep -Milliseconds 200
 $c = Measure-Client $h
 Write-Output ("{0},{1},{2},{3}" -f $c[0], $c[1], $c[2], $c[3])`;
-  const { stdout } = await exec("powershell", ["-NoProfile", "-Command", script], { timeout: 15_000 });
+  const { stdout } = await exec("powershell", ["-NoProfile", "-Command", script], { timeout: 15_000, signal: opts.signal });
   return parseClientRect(stdout, opts.title);
 }
 
@@ -203,11 +215,15 @@ Write-Output ("{0},{1},{2},{3}" -f $c[0], $c[1], $c[2], $c[3])`;
  * at open time can be stale by the time recording starts — always measure
  * right before capturing (the WE window is topmost at that point).
  */
-export async function measureClientRect(hwnd: number, title: string): Promise<SceneWindowHandle["client"]> {
+export async function measureClientRect(
+  hwnd: number,
+  title: string,
+  signal?: AbortSignal,
+): Promise<SceneWindowHandle["client"]> {
   const script = `${PS_WINDOW_HELPERS}
 $c = Measure-Client ([IntPtr]${hwnd})
 Write-Output ("{0},{1},{2},{3}" -f $c[0], $c[1], $c[2], $c[3])`;
-  const { stdout } = await exec("powershell", ["-NoProfile", "-Command", script], { timeout: 15_000 });
+  const { stdout } = await exec("powershell", ["-NoProfile", "-Command", script], { timeout: 15_000, signal });
   return parseClientRect(stdout, title);
 }
 

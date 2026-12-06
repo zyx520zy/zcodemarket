@@ -41,6 +41,7 @@ export const DEFAULT_CONFIG: BeautifyConfig = {
 
 export interface BuiltPayload {
   css: string;
+  /** Wallpaper source: a localhost URL (serve mode) or an inline data URI. */
   wallpaperDataUri?: string;
   /** Set for scene wallpapers: the loop video URL for the <video> layer. */
   videoSrc?: string;
@@ -51,7 +52,22 @@ export interface BuiltPayload {
   focusY: number;
 }
 
-export function buildPayload(config: BeautifyConfig, assets?: WallpaperAssets): BuiltPayload {
+export interface PayloadOptions {
+  /**
+   * Serve mode: the wallpaper is streamed from the local API instead of being
+   * embedded as a multi-MB data URI. This keeps every settings push small
+   * (blur/dim/monet changes would otherwise re-send the whole image over CDP
+   * and rewrite it into localStorage, stalling the renderer's main thread).
+   * It also keeps the wallpaper visible when Monet extraction failed.
+   */
+  wallpaperUrl?: string;
+}
+
+export function buildPayload(
+  config: BeautifyConfig,
+  assets?: WallpaperAssets,
+  opts: PayloadOptions = {},
+): BuiltPayload {
   const parts: string[] = [];
 
   // "smart" resolves to the analyzed suggestion at build time, so the injected
@@ -109,9 +125,16 @@ html, body { background: transparent !important; }
     } else if (config.wallpaperVisible) {
       parts.push(buildTransparencyOverrides({ dim: config.dim }));
     }
+  } else if (config.wallpaperVisible) {
+    // No colors available (still extracting, or an undecodable image): keep
+    // the wallpaper visible with translucent native surfaces instead of
+    // silently leaving an opaque UI on top of it.
+    parts.push(buildTransparencyOverrides({ dim: config.dim }));
   }
-  const wallpaperDataUri =
-    config.sceneVideoUrl || !config.wallpaperVisible ? undefined : assets?.dataUri;
+  const wallpaperSrc = config.sceneVideoUrl
+    ? undefined
+    : opts.wallpaperUrl ?? assets?.dataUri;
+  const wallpaperDataUri = config.wallpaperVisible ? wallpaperSrc : undefined;
   const videoSrc = config.wallpaperVisible ? config.sceneVideoUrl : undefined;
 
   return {

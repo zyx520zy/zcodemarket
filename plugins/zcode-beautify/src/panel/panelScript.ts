@@ -123,6 +123,7 @@ export function buildPanelScript(apiPort: number): string {
     '        <button class="zb-btn" id="zb-import" title="渲染并录制场景壁纸,生成无缝循环动态背景">导入粘贴的路径</button>' +
     '      </div>' +
     '      <div id="zb-progress" hidden><div id="zb-progress-bar"></div><span>…</span></div>' +
+    '      <div class="zb-actions" style="margin-top:6px"><button class="zb-btn" id="zb-cancel" hidden>取消导入</button></div>' +
     '      <div id="zb-guide" hidden></div>' +
     '      <div class="zb-actions" style="margin-top:6px"><button class="zb-btn" id="zb-guide-retry" hidden>已安装,重试</button></div>' +
     '    </div>' +
@@ -155,7 +156,9 @@ export function buildPanelScript(apiPort: number): string {
     var b = Number($('zb-blur').value), d = Number($('zb-dim').value);
     w.style.filter = b > 0 ? 'blur(' + b + 'px)' : 'none';
     w.style.transform = b > 0 ? 'scale(1.04)' : 'none';
-    document.documentElement.style.setProperty('--zcode-beautify-dim', String(d / 100));
+    // Scope the dim variable to the wallpaper layer: setting it on <html>
+    // invalidates styles for the whole app on every slider tick.
+    w.style.setProperty('--zcode-beautify-dim', String(d / 100));
   }
 
   var pushTimer = null;
@@ -259,29 +262,57 @@ export function buildPanelScript(apiPort: number): string {
     if (f.size > 20 * 1024 * 1024) { status('图片过大,上限 20 MB'); return; }
     var fr = new FileReader();
     fr.onload = function () {
-      post('/api/wallpaper', { dataUri: fr.result, name: f.name }, function () { status('壁纸已更新 updated'); });
+      post('/api/wallpaper', { dataUri: fr.result, name: f.name }, function (d) {
+        if (d && d.error) { status(d.error); return; }
+        status('壁纸已更新 updated');
+        loadLibrary();
+      });
     };
     fr.readAsDataURL(f);
   });
 
   // --- scene wallpaper import ------------------------------------------------
   var STAGE_LABELS = {
-    starting: '准备中', detect: '识别中', deps: '检查依赖', opening: '渲染中', 'render-ready': '渲染中',
-    recording: '录制中', closing: '录制中', processing: '处理中', poster: '处理中', saving: '保存中',
+    starting: '准备中', detect: '识别中', deps: '检查依赖', hash: '校验文件', opening: '渲染中',
+    'render-ready': '渲染中', recording: '录制中', closing: '录制中', analyzing: '分析中',
+    truncating: '截取中', processing: '处理中', poster: '处理中', saving: '保存中',
     'cache-hit': '缓存命中', done: '完成', error: '失败'
   };
   var importTimer = null;
+  var importStartedAt = 0;
+  var importLastStage = '';
+  var importLastStageAt = 0;
+  var importPollMisses = 0;
+
+  function fmtElapsed(ms) {
+    var s = Math.floor(ms / 1000);
+    var m = Math.floor(s / 60);
+    return m + ':' + ('0' + (s % 60)).slice(-2);
+  }
   function setProgress(on, stage, fromCache) {
     var box = $('zb-progress');
     box.hidden = !on;
-    if (on) {
-      var label = STAGE_LABELS[stage] || stage || '…';
-      // The pipeline stages advance in order; map them onto a smooth bar.
-      var order = ['starting', 'detect', 'deps', 'opening', 'render-ready', 'recording', 'closing', 'processing', 'poster', 'saving', 'done'];
-      var pct = stage === 'done' ? 100 : (stage === 'cache-hit' ? 100 : 8 + 88 * Math.max(0, order.indexOf(stage)) / (order.length - 1));
-      $('zb-progress-bar').style.width = pct + '%';
-      box.firstElementChild.nextSibling.textContent = label + (stage === 'cache-hit' ? '(缓存)' : '');
+    if (!on) return;
+    if (stage && stage !== importLastStage) {
+      importLastStage = stage;
+      importLastStageAt = Date.now();
     }
+    var label = STAGE_LABELS[stage] || stage || '…';
+    // The pipeline stages advance in order; map them onto a smooth bar.
+    var order = ['starting', 'detect', 'deps', 'hash', 'opening', 'render-ready', 'recording', 'closing', 'analyzing', 'truncating', 'processing', 'poster', 'saving', 'done'];
+    var pct = stage === 'done' ? 100 : (stage === 'cache-hit' ? 100 : 8 + 88 * Math.max(0, order.indexOf(stage)) / (order.length - 1));
+    $('zb-progress-bar').style.width = pct + '%';
+    var text = label + (stage === 'cache-hit' ? '(缓存)' : '');
+    // An encode can legitimately run for minutes; showing elapsed time keeps
+    // the panel from looking frozen.
+    if (importStartedAt) text += ' · ' + fmtElapsed(Date.now() - importStartedAt);
+    if (importLastStageAt && Date.now() - importLastStageAt > 180000) text += ' (仍在处理,请稍候)';
+    box.firstElementChild.nextSibling.textContent = text;
+  }
+  function stopImportPolling() {
+    if (importTimer) { clearInterval(importTimer); importTimer = null; }
+    $('zb-cancel').hidden = true;
+    $('zb-cancel').disabled = false;
   }
   function showGuide(guide, retryable) {
     var g = $('zb-guide');
@@ -292,7 +323,11 @@ export function buildPanelScript(apiPort: number): string {
   $('zb-pick').addEventListener('click', function () {
     var btn = this;
     btn.textContent = '打开选择器…';
-    fetch(API + '/api/pick-scene', { method: 'POST' })
+    // The dialog lives in the serve process; if it never surfaces (or the
+    // process died) the UI must not sit on "打开选择器…" forever.
+    var ac = typeof AbortController === 'function' ? new AbortController() : null;
+    var timeout = setTimeout(function () { if (ac) ac.abort(); }, 190000);
+    fetch(API + '/api/pick-scene', { method: 'POST', signal: ac ? ac.signal : undefined })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         btn.textContent = '选择并导入…';
@@ -300,7 +335,11 @@ export function buildPanelScript(apiPort: number): string {
         $('zb-scene-path').value = d.path;
         $('zb-import').click();
       })
-      .catch(function () { btn.textContent = '选择并导入…'; status('无法连接美化服务 service unreachable'); });
+      .catch(function () {
+        btn.textContent = '选择并导入…';
+        status('文件对话框无响应 — 请直接把路径粘贴到下方输入框');
+      })
+      .then(function () { clearTimeout(timeout); });
   });
 
   $('zb-import').addEventListener('click', function () {
@@ -309,29 +348,62 @@ export function buildPanelScript(apiPort: number): string {
     showGuide('', false);
     post('/api/import-scene', { path: p }, function (d) {
       if (d && d.error) { status(d.error); return; }
+      importStartedAt = Date.now();
+      importLastStage = '';
+      importLastStageAt = 0;
+      importPollMisses = 0;
       setProgress(true, 'starting');
+      $('zb-cancel').hidden = false;
+      $('zb-cancel').disabled = false;
+      $('zb-cancel').textContent = '取消导入';
       if (importTimer) clearInterval(importTimer);
       importTimer = setInterval(pollImport, 600);
+    });
+  });
+  $('zb-cancel').addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = '正在取消…';
+    post('/api/import-cancel', {}, function (d) {
+      if (d && d.ok) { status('正在取消…'); return; }
+      btn.disabled = false;
+      btn.textContent = '取消导入';
     });
   });
   function pollImport() {
     fetch(API + '/api/import-status')
       .then(function (r) { return r.json(); })
       .then(function (j) {
+        importPollMisses = 0;
         setProgress(j.running || j.stage === 'done', j.stage);
         if (j.error) {
-          clearInterval(importTimer); importTimer = null;
+          stopImportPolling();
           setProgress(false);
-          showGuide(j.guide || ('导入失败: ' + j.error), Boolean(j.guide));
+          if (j.error === '已取消导入') {
+            status('已取消导入');
+          } else {
+            showGuide(j.guide || ('导入失败: ' + j.error), Boolean(j.guide));
+          }
+          loadLibrary();
           return;
         }
         if (!j.running && j.stage === 'done') {
-          clearInterval(importTimer); importTimer = null;
+          stopImportPolling();
           status(j.result && j.result.fromCache ? '已从缓存载入' : '动态壁纸已应用');
           refresh();
+          loadLibrary();
         }
       })
-      .catch(function () { /* transient */ });
+      .catch(function () {
+        // A single miss is normal (server busy); a run of them means the
+        // service is gone — stop instead of polling into the void.
+        importPollMisses++;
+        if (importPollMisses >= 10) {
+          stopImportPolling();
+          setProgress(false);
+          status('美化服务已断开,请重启服务后重试');
+        }
+      });
   }
   $('zb-guide-retry').addEventListener('click', function () {
     showGuide('', false);

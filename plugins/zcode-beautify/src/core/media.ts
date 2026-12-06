@@ -16,6 +16,9 @@ const MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
+  ".webp": "image/webp",
+  ".bmp": "image/bmp",
+  ".gif": "image/gif",
 };
 
 /**
@@ -35,7 +38,10 @@ export function sendMediaFile(
     return false;
   }
 
-  const type = MIME[filePath.toLowerCase().split(".").pop() ?? ""] ?? "application/octet-stream";
+  // The map is keyed by ".ext" (old code looked up the bare extension, so every
+// file — including scene loops — went out as application/octet-stream).
+  const ext = `.${filePath.toLowerCase().split(".").pop() ?? ""}`;
+  const type = MIME[ext] ?? "application/octet-stream";
   const headers: Record<string, string | number> = {
     "Content-Type": type,
     "Accept-Ranges": "bytes",

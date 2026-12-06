@@ -13,21 +13,21 @@ function check(label: string, cond: boolean, extra = "") {
 }
 
 // hash determinism & sensitivity
-const h1 = computeHash("./test/fixtures/scene.pkg", { w: 1920, h: 1080, fps: 60 });
-const h2 = computeHash("./test/fixtures/scene.pkg", { w: 1920, h: 1080, fps: 60 });
-const h3 = computeHash("./test/fixtures/scene.pkg", { w: 1280, h: 720, fps: 60 });
+const h1 = await computeHash("./test/fixtures/scene.pkg", { w: 1920, h: 1080, fps: 60 });
+const h2 = await computeHash("./test/fixtures/scene.pkg", { w: 1920, h: 1080, fps: 60 });
+const h3 = await computeHash("./test/fixtures/scene.pkg", { w: 1280, h: 720, fps: 60 });
 check("same input+opts -> same hash", h1 === h2);
 check("different opts -> different hash", h1 !== h3);
 
 // same content at a different path hits the same hash (content addressing)
 const copy = "./test/fixtures/_t6_copy.pkg";
 fs.copyFileSync("./test/fixtures/scene.pkg", copy);
-check("same content other path -> same hash", computeHash(copy, { w: 1920, h: 1080, fps: 60 }) === h1);
+check("same content other path -> same hash", (await computeHash(copy, { w: 1920, h: 1080, fps: 60 })) === h1);
 fs.rmSync(copy);
 
 // changed content -> different hash
 fs.writeFileSync(copy, "different bytes");
-check("different content -> different hash", computeHash(copy, { w: 1920, h: 1080, fps: 60 }) !== h1);
+check("different content -> different hash", (await computeHash(copy, { w: 1920, h: 1080, fps: 60 })) !== h1);
 fs.rmSync(copy);
 
 // directory fingerprinting is stable and content-sensitive
@@ -35,9 +35,9 @@ const dirA = "./test/fixtures/_t6_dir";
 fs.mkdirSync(dirA, { recursive: true });
 fs.writeFileSync(path.join(dirA, "scene.pkg"), "AAA");
 fs.writeFileSync(path.join(dirA, "project.json"), "{}");
-const d1 = computeHash(dirA, {});
+const d1 = await computeHash(dirA, {});
 fs.writeFileSync(path.join(dirA, "scene.pkg"), "AAB");
-check("dir content change -> different hash", computeHash(dirA, {}) !== d1);
+check("dir content change -> different hash", (await computeHash(dirA, {})) !== d1);
 fs.rmSync(dirA, { recursive: true, force: true });
 
 // cache path layout per spec
@@ -58,7 +58,7 @@ const mk = (hash: string, mtime: number) => {
   fs.writeFileSync(f, "y".repeat(64));
   fs.utimesSync(f, new Date(mtime), new Date(mtime));
 };
-const old = computeHash("old", {}), mid = computeHash("mid", {}), neu = computeHash("new", {});
+const old = await computeHash("old", {}), mid = await computeHash("mid", {}), neu = await computeHash("new", {});
 mk(old, Date.now() - 60_000);
 mk(mid, Date.now() - 30_000);
 mk(neu, Date.now());

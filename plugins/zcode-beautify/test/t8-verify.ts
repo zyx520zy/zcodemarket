@@ -20,7 +20,7 @@ const OPTS = { duration: 6, fadeSec: 1, fps: 30 };
 
 // A previous run may have left this wallpaper cached; clear it so "first
 // import" really renders.
-const priorHash = computeHash(pkg, { width: 1920, height: 1080, fps: OPTS.fps, duration: OPTS.duration, fadeSec: OPTS.fadeSec });
+const priorHash = await computeHash(pkg, { width: 1920, height: 1080, fps: OPTS.fps, duration: OPTS.duration, fadeSec: OPTS.fadeSec });
 rmSync(path.dirname(getCachePath(priorHash)), { recursive: true, force: true });
 
 try {

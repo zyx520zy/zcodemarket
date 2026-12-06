@@ -1,21 +1,30 @@
 /**
  * Monet / Material Design 3 dynamic color extraction from a wallpaper image.
- * Pure Node: jimp decodes the image, @material/material-color-utilities does
- * quantization (Celebi), scoring and scheme generation.
+ *
+ * The heavy part (decode + quantize) runs in a worker thread by default so the
+ * serve process's HTTP loop keeps answering panel/status requests while a
+ * large photo is being analyzed. In-process execution remains as a fallback
+ * for source/tsx runs and as the synchronous-compatible `loadWallpaper` path
+ * used by the CLI.
  */
 
-import { Jimp } from "jimp";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+import { themeFromSourceColor, type Theme } from "@material/material-color-utilities";
 import {
-  QuantizerCelebi,
-  Score,
-  argbFromRgb,
-  themeFromSourceColor,
-  type Theme,
-} from "@material/material-color-utilities";
+  analyzeWallpaperFile,
+  type AnalyzeOptions,
+  type ImageFocus,
+  type WallpaperAnalysis,
+} from "./monetCore.js";
+
+export type { ImageFocus, WallpaperAnalysis };
 
 export interface WallpaperAssets {
-  /** Processed wallpaper as a data URI (resized + JPEG-compressed). */
-  dataUri: string;
+  /** Processed wallpaper as a data URI (resized + JPEG-compressed); serve mode omits it. */
+  dataUri?: string;
   /** MD3 source color extracted from the image (ARGB int). */
   sourceArgb: number;
   /** Light and dark MD3 themes generated from the source color. */
@@ -24,94 +33,113 @@ export interface WallpaperAssets {
   focus: ImageFocus;
 }
 
-export interface ImageFocus {
-  /** Salient-region center, normalized 0-1. */
-  x: number;
-  y: number;
-  /** Whether the image suits full cover cropping or letterboxed contain. */
-  fit: "cover" | "contain";
-}
-
 const MAX_WIDTH = 2560;
-const JPEG_QUALITY = 82;
 
-export async function loadWallpaper(imagePath: string, maxDimension = MAX_WIDTH): Promise<WallpaperAssets> {
-  const image = await Jimp.read(imagePath);
-
-  // Downscale so the embedded data URI and the quantizer stay fast.
-  const { width, height } = image.bitmap;
-  if (Math.max(width, height) > maxDimension) {
-    const scale = maxDimension / Math.max(width, height);
-    image.resize({ w: Math.round(width * scale), h: Math.round(height * scale) });
-  }
-
-  const sourceArgb = extractSourceColor(image.bitmap);
-  const theme = themeFromSourceColor(sourceArgb);
-  const focus = analyzeFocus(image.bitmap);
-
-  const jpeg = await image.getBuffer("image/jpeg", { quality: JPEG_QUALITY });
-  const dataUri = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
-
-  return { dataUri, sourceArgb, theme, focus };
+export interface AssetsOptions extends AnalyzeOptions {
+  /** Hard cap for one analysis; a timed-out worker is killed and falls back. */
+  timeoutMs?: number;
 }
 
 /**
- * Lightweight "smart fit" analysis, fully local: a saliency-weighted centroid
- * (pixels far from the global mean color get the most weight) becomes the
- * focus point, and extreme aspect ratios switch to a letterboxed contain mode
- * so the picture is never cropped beyond recognition.
+ * Builds the full assets (theme + optional data URI) for a wallpaper, using a
+ * worker thread when the bundled worker is available.
  */
-export function analyzeFocus(bitmap: { width: number; height: number; data: Uint8Array | Buffer }): ImageFocus {
-  const { width, height, data } = bitmap;
-  const aspect = width / height;
-  const fit: ImageFocus["fit"] = aspect > 2.4 || aspect < 0.42 ? "contain" : "cover";
-
-  // First pass: mean color of an opaque sample.
-  const stride = Math.max(1, Math.floor(Math.sqrt((width * height) / 24000)));
-  let rs = 0, gs = 0, bs = 0, n = 0;
-  const samples: Array<[number, number, number, number, number]> = [];
-  for (let y = 0; y < height; y += stride) {
-    for (let x = 0; x < width; x += stride) {
-      const i = (y * width + x) * 4;
-      if (data[i + 3] < 255) continue;
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      samples.push([x, y, r, g, b]);
-      rs += r; gs += g; bs += b; n++;
-    }
-  }
-  if (n === 0) return { x: 0.5, y: 0.5, fit };
-  const mr = rs / n, mg = gs / n, mb = bs / n;
-
-  // Second pass: weight = squared color distance from the mean → centroid of
-  // whatever stands out (subject, highlights, accents).
-  let wx = 0, wy = 0, wsum = 0;
-  for (const [x, y, r, g, b] of samples) {
-    const dr = r - mr, dg = g - mg, db = b - mb;
-    const w = dr * dr + dg * dg + db * db + 1;
-    wx += x * w; wy += y * w; wsum += w;
-  }
-  const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  return { x: clamp(wx / wsum / width), y: clamp(wy / wsum / height), fit };
+export async function loadWallpaperAssets(
+  imagePath: string,
+  opts: AssetsOptions = {},
+): Promise<WallpaperAssets> {
+  const analysis = await analyzeOffThread(imagePath, opts);
+  return toAssets(analysis);
 }
 
-/** Celebi quantization + MD3 scoring, on a decimated pixel sample. */
-function extractSourceColor(bitmap: { width: number; height: number; data: Uint8Array | Buffer }): number {
-  const { width, height, data } = bitmap;
-  const pixels: number[] = [];
-  const stride = Math.max(1, Math.floor(Math.sqrt((width * height) / 24000)));
-  for (let y = 0; y < height; y += stride) {
-    for (let x = 0; x < width; x += stride) {
-      const i = (y * width + x) * 4;
-      const alpha = data[i + 3];
-      if (alpha < 255) continue;
-      pixels.push(argbFromRgb(data[i], data[i + 1], data[i + 2]));
+/** In-process variant (blocking the caller while it runs), kept for the CLI. */
+export async function loadWallpaper(imagePath: string, maxDimension = MAX_WIDTH): Promise<WallpaperAssets> {
+  return toAssets(await analyzeWallpaperFile(imagePath, { maxDimension, needDataUri: true }));
+}
+
+function toAssets(analysis: WallpaperAnalysis): WallpaperAssets {
+  return {
+    dataUri: analysis.dataUri,
+    sourceArgb: analysis.sourceArgb,
+    theme: themeFromSourceColor(analysis.sourceArgb),
+    focus: analysis.focus,
+  };
+}
+
+// --- worker plumbing ---------------------------------------------------------
+
+const DEFAULT_WORKER_TIMEOUT_MS = 20_000;
+let workerFileCache: string | null | undefined;
+
+/** Finds the bundled `monetWorker.js` next to cli.js or one directory up (mcp/). */
+function findWorkerFile(): string | undefined {
+  if (workerFileCache !== undefined) return workerFileCache ?? undefined;
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.join(here, "monetWorker.js"),
+    path.join(here, "..", "monetWorker.js"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      workerFileCache = candidate;
+      return candidate;
     }
   }
-  if (pixels.length === 0) pixels.push(argbFromRgb(255, 255, 255));
-  const quantized = QuantizerCelebi.quantize(pixels, 64);
-  const ranked = Score.score(quantized);
-  return ranked[0] ?? argbFromRgb(103, 80, 164);
+  // Source / tsx run: no bundle to load, stay in-process.
+  workerFileCache = null;
+  return undefined;
 }
+
+async function analyzeOffThread(
+  imagePath: string,
+  opts: AssetsOptions,
+): Promise<WallpaperAnalysis> {
+  const workerFile = findWorkerFile();
+  if (!workerFile) {
+    return analyzeWallpaperFile(imagePath, {
+      maxDimension: opts.maxDimension,
+      needDataUri: opts.needDataUri,
+      jpegQuality: opts.jpegQuality,
+    });
+  }
+
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS;
+  return new Promise<WallpaperAnalysis>((resolve, reject) => {
+    const worker = new Worker(workerFile, {
+      workerData: {
+        imagePath,
+        maxDimension: opts.maxDimension,
+        needDataUri: opts.needDataUri,
+        jpegQuality: opts.jpegQuality,
+      },
+    });
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      worker.terminate().catch(() => undefined);
+      fn();
+    };
+    const timer = setTimeout(
+      () => finish(() => reject(new Error(`Monet analysis timed out after ${timeoutMs}ms`))),
+      timeoutMs,
+    );
+    worker.once("message", (msg: { ok: boolean; result?: WallpaperAnalysis; error?: string }) => {
+      finish(() =>
+        msg.ok && msg.result
+          ? resolve(msg.result)
+          : reject(new Error(msg.error ?? "Monet worker failed")),
+      );
+    });
+    worker.once("error", (err) => finish(() => reject(err)));
+    worker.once("exit", (code) => {
+      if (code !== 0) finish(() => reject(new Error(`Monet worker exited with code ${code}`)));
+    });
+  });
+}
+
+// --- color helpers -----------------------------------------------------------
 
 export function argbToCss(argb: number, alpha = 1): string {
   const r = (argb & 0xff0000) >> 16;

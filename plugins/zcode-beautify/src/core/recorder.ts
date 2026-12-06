@@ -27,6 +27,8 @@ export interface RecordOptions {
   /** Output size; defaults to 1920x1080. */
   outWidth?: number;
   outHeight?: number;
+  /** Cancels the capture (kills ffmpeg) when the import is aborted. */
+  signal?: AbortSignal;
 }
 
 export class RecordError extends Error {}
@@ -45,7 +47,7 @@ export async function recordSceneWindow(
   // WE moves/resizes its play window asynchronously, so re-measure the client
   // rect right before capturing (the window is topmost at this point) instead
   // of trusting the rect from open time.
-  const client = await measureClientRect(handle.hwnd, handle.title);
+  const client = await measureClientRect(handle.hwnd, handle.title, opts.signal);
   const { x, y, width, height } = client;
   const outW = opts.outWidth ?? 1920;
   const outH = opts.outHeight ?? 1080;
@@ -66,9 +68,19 @@ export async function recordSceneWindow(
 
   await setTopmost(handle.hwnd, true);
   try {
-    await exec(ffmpeg, args, { timeout: (opts.duration + 30) * 1000, maxBuffer: 16 * 1024 * 1024 });
+    // Recording is real-time plus encode time; give slow/4K machines headroom
+    // instead of killing ffmpeg mid-encode and leaving a corrupt fragment.
+    await exec(ffmpeg, args, {
+      timeout: (opts.duration * 2 + 120) * 1000,
+      maxBuffer: 16 * 1024 * 1024,
+      signal: opts.signal,
+    });
   } catch (err) {
-    throw new RecordError(`ffmpeg ddagrab capture failed: ${(err as Error).message}`);
+    if (opts.signal?.aborted) throw err;
+    throw new RecordError(
+      `ffmpeg ddagrab capture failed: ${(err as Error).message} — ` +
+        `如果反复失败,请确认显卡支持 Desktop Duplication、且录制时桌面未被独占`,
+    );
   } finally {
     await setTopmost(handle.hwnd, false).catch(() => undefined);
   }
@@ -87,7 +99,7 @@ export interface BlacknessReport {
  * Advisory self-check for captured footage (see spike: dark wallpapers can
  * legitimately score a low meanLuma — use as a warning, not a hard failure).
  */
-export async function analyzeBlackness(file: string, ffmpegPath?: string): Promise<BlacknessReport> {
+export async function analyzeBlackness(file: string, ffmpegPath?: string, signal?: AbortSignal): Promise<BlacknessReport> {
   const ffmpeg = ffmpegPath ?? (await checkFfmpeg()).path;
   if (!ffmpeg) throw new RecordError("ffmpeg not found — cannot analyze footage");
 
@@ -99,8 +111,9 @@ export async function analyzeBlackness(file: string, ffmpegPath?: string): Promi
       "-vf", "blackdetect=d=0.5:pix_th=0.05",
       "-an",
       "-f", "null", "-",
-    ], { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }).then((r) => (stderr = r.stderr));
+    ], { timeout: 120_000, maxBuffer: 16 * 1024 * 1024, signal }).then((r) => (stderr = r.stderr));
   } catch (err) {
+    if (signal?.aborted) throw err;
     stderr = (err as { stderr?: string }).stderr ?? String(err);
   }
 
@@ -109,11 +122,11 @@ export async function analyzeBlackness(file: string, ffmpegPath?: string): Promi
   const blackSec = blackRanges.reduce((sum, m) => sum + Number(m[2]), 0);
   const blackFraction = durationSec > 0 ? blackSec / durationSec : 1;
 
-  const meanLuma = await meanLumaOf(file, ffmpeg);
+  const meanLuma = await meanLumaOf(file, ffmpeg, signal);
   return { blackFraction, meanLuma, durationSec };
 }
 
-async function meanLumaOf(file: string, ffmpeg: string): Promise<number> {
+async function meanLumaOf(file: string, ffmpeg: string, signal?: AbortSignal): Promise<number> {
   try {
     const { stdout } = await exec(ffmpeg, [
       "-hide_banner",
@@ -121,11 +134,12 @@ async function meanLumaOf(file: string, ffmpeg: string): Promise<number> {
       "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-",
       "-an",
       "-f", "null", "-",
-    ], { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+    ], { timeout: 120_000, maxBuffer: 16 * 1024 * 1024, signal });
     const values = [...stdout.matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]));
     if (values.length === 0) return -1;
     return values.reduce((a, b) => a + b, 0) / values.length;
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     return -1;
   }
 }
