@@ -98,6 +98,8 @@ export async function applySceneWallpaper(
   opts: ApplyOptions & {
     onProgress?: (stage: string, detail?: string) => void;
     engine?: "auto" | "we" | "webgl";
+    /** Video wallpapers: re-encode a crossfaded seamless loop (slow). */
+    seamless?: boolean;
   } = {},
 ): Promise<SceneApplyResult> {
   const abs = path.resolve(scenePath);
@@ -138,7 +140,7 @@ export async function applySceneWallpaper(
     return { windows, config, live: { id: entry.id, name: entry.name }, served };
   }
 
-  const scene = await importScene(abs, opts.onProgress ?? (() => undefined));
+  const scene = await importScene(abs, opts.onProgress ?? (() => undefined), { seamless: opts.seamless === true });
   const config = baseConfig(opts, stored);
   const sceneVideoUrl = `http://127.0.0.1:${apiPort}/media/scene/${scene.hash}.mp4`;
 

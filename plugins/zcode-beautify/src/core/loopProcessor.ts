@@ -37,6 +37,8 @@ export interface SeamlessOptions {
   seconds?: number;
   /** Downscale so width <= maxWidth (keeps aspect, even heights). Default no scaling. */
   maxWidth?: number;
+  /** Cap the output frame rate (a wallpaper does not need 60 fps). */
+  maxFps?: number;
   /** Cancels the encode (kills ffmpeg) when the import is aborted. */
   signal?: AbortSignal;
 }
@@ -73,6 +75,7 @@ export async function makeSeamless(
     options.maxWidth && options.maxWidth > 0
       ? `scale=w='min(${options.maxWidth}\\,iw)':h=-2,`
       : "";
+  const fps = options.maxFps && options.maxFps > 0 ? `fps=${options.maxFps},` : "";
   const filter = [
     `[0:v]split[base][src]`,
     // crossfade base: the source tail, head image fades in over it
@@ -82,7 +85,7 @@ export async function makeSeamless(
     // main body: the source between the crossfade end and the tail start
     `[base]trim=start=${fadeSec.toFixed(4)}:end=${mainEnd.toFixed(4)},setpts=PTS-STARTPTS[main]`,
     `[xfade][main]concat=n=2:v=1:a=0[joined]`,
-    `[joined]${scale}format=yuv420p[out]`,
+    `[joined]${scale}${fps}format=yuv420p[out]`,
   ].join(";");
 
   mkdirSync(path.dirname(path.resolve(output)), { recursive: true });
@@ -146,4 +149,134 @@ export async function probeDuration(file: string, ffmpegPath: string, signal?: A
     const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(stderr);
     return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number.NaN;
   }
+}
+
+export interface VideoProbe {
+  codec: string;
+  width: number;
+  height: number;
+  pixFmt: string;
+  fps: number;
+  duration: number;
+}
+
+/** Reads the first video stream + container duration via ffprobe JSON. */
+export async function probeVideo(file: string, ffmpegPath: string, signal?: AbortSignal): Promise<VideoProbe> {
+  const ffprobe = ffmpegPath.replace(/ffmpeg(\.exe)?$/i, "ffprobe$1");
+  let stdout = "";
+  try {
+    ({ stdout } = await exec(ffprobe, [
+      "-v", "error",
+      "-select_streams", "v:0",
+      "-show_entries", "stream=codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate:format=duration",
+      "-of", "json",
+      file,
+    ], { timeout: 30_000, signal }));
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    // Fall back to the plain duration probe below; stream metadata is unknown.
+  }
+  let stream: Record<string, unknown> = {};
+  let duration = Number.NaN;
+  try {
+    const parsed = JSON.parse(stdout) as { streams?: Array<Record<string, unknown>>; format?: { duration?: string } };
+    stream = parsed.streams?.[0] ?? {};
+    duration = Number(parsed.format?.duration);
+  } catch {
+    /* keep defaults */
+  }
+  if (!Number.isFinite(duration) || duration <= 0) {
+    duration = await probeDuration(file, ffmpegPath, signal);
+  }
+  const rate = parseRate(String(stream.avg_frame_rate ?? stream.r_frame_rate ?? ""));
+  return {
+    codec: String(stream.codec_name ?? ""),
+    width: Number(stream.width) || 0,
+    height: Number(stream.height) || 0,
+    pixFmt: String(stream.pix_fmt ?? ""),
+    fps: rate,
+    duration,
+  };
+}
+
+function parseRate(value: string): number {
+  const [num, den] = value.split("/").map(Number);
+  if (Number.isFinite(num) && Number.isFinite(den) && den > 0) return num / den;
+  const plain = Number(value);
+  return Number.isFinite(plain) ? plain : 0;
+}
+
+/** Chromium decodes these codecs/pixel formats from an MP4 container directly. */
+function isDirectlyPlayable(probe: VideoProbe): boolean {
+  if (!probe.width || !probe.height) return false;
+  if (probe.codec !== "h264" && probe.codec !== "av1") return false;
+  return probe.pixFmt === "" || probe.pixFmt === "yuv420p" || probe.pixFmt === "yuvj420p";
+}
+
+export interface CopyVideoOptions {
+  startAt?: number;
+  seconds?: number;
+  /** Downscale only when a transcode is required. Default 1920. */
+  maxWidth?: number;
+  maxFps?: number;
+  signal?: AbortSignal;
+  probe?: VideoProbe;
+}
+
+/**
+ * Fast video-wallpaper import: trim/remux with stream copy (no re-encode), so
+ * even a 400 MB 4K clip takes well under a second. The injected <video loop>
+ * repeats the segment; use makeSeamless() when the user explicitly wants a
+ * crossfaded seamless loop.
+ *
+ * Sources Chromium cannot play from MP4 (HEVC, VP9, 10-bit, odd pixel formats)
+ * are transcoded with a fast x264 preset instead, which is slower but still
+ * bounded by the trimmed segment rather than the whole file.
+ */
+export async function copyVideoSegment(
+  input: string,
+  output: string,
+  ffmpegPath?: string,
+  options: CopyVideoOptions = {},
+): Promise<{ inputDuration: number; outputDuration: number; transcoded: boolean }> {
+  const ffmpeg = ffmpegPath || (await checkFfmpeg()).path;
+  if (!ffmpeg) throw new LoopError("ffmpeg not found — cannot import video");
+  const probe = options.probe ?? await probeVideo(input, ffmpeg, options.signal);
+  if (!Number.isFinite(probe.duration) || probe.duration <= 0) {
+    throw new LoopError(`无法读取视频时长 — 文件可能已损坏 (${input})`);
+  }
+
+  const startAt = Math.max(0, Math.min(options.startAt ?? 0, Math.max(0, probe.duration - 1)));
+  const duration = Math.min(options.seconds ?? probe.duration, probe.duration - startAt);
+  if (!(duration > 0)) throw new LoopError(`截取区间为空 (duration ${probe.duration}s)`);
+  const transcoded = !isDirectlyPlayable(probe);
+  const maxWidth = options.maxWidth ?? 1920;
+  const maxFps = options.maxFps ?? 30;
+
+  mkdirSync(path.dirname(path.resolve(output)), { recursive: true });
+  const seek = startAt > 0.05 ? ["-ss", startAt.toFixed(3)] : [];
+  const trim = options.seconds ? ["-t", duration.toFixed(3)] : [];
+  const common = ["-y", "-hide_banner", "-loglevel", "warning", ...seek, ...trim, "-i", input];
+  const tail = ["-an", "-movflags", "+faststart", output];
+
+  const args = transcoded
+    ? [
+        ...common,
+        "-vf", `scale=w='min(${maxWidth}\,iw)':h=-2:flags=fast_bilinear,fps=${maxFps},format=yuv420p`,
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-crf", "20",
+        "-pix_fmt", "yuv420p",
+        ...tail,
+      ]
+    : [...common, "-map", "0:v:0", "-c:v", "copy", "-avoid_negative_ts", "make_zero", ...tail];
+
+  await exec(ffmpeg, args, {
+    timeout: transcoded ? 15 * 60_000 : 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    signal: options.signal,
+  });
+
+  const outputDuration = await probeDuration(output, ffmpeg, options.signal);
+  return { inputDuration: duration, outputDuration, transcoded };
 }

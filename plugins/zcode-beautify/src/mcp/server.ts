@@ -64,7 +64,7 @@ bootstrapServe();
 
 const server = new McpServer({
   name: "zcode-beautify",
-  version: "0.3.3",
+  version: "0.3.4",
 });
 
 /** Registry of the tools this server exposes (used by tests / docs). */

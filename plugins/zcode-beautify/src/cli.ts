@@ -26,6 +26,8 @@ Commands:
     --dim <0-100>                Darken the wallpaper (default 25)
     --fit <mode>                 cover | contain | smart (default cover)
     --no-monet                   Keep ZCode's original colors
+    --seamless                   Video wallpapers: re-encode a crossfaded
+                                 seamless loop (slow; default is a fast copy)
     --port <N>                   CDP port (default 9222)
   apply-scene <pkg-or-dir> [options]
                                  Import a Wallpaper Engine scene wallpaper,
@@ -110,6 +112,7 @@ async function main(): Promise<void> {
           dim: Number(flag("--dim") ?? 25),
           monet: !has("--no-monet"),
           fit: flag("--fit") as ApplyOptions["fit"],
+          seamless: has("--seamless"),
           onProgress: (stage, detail) => console.log(`  [${stage}]${detail ? ` ${detail}` : ""}`),
         });
         if (live) {

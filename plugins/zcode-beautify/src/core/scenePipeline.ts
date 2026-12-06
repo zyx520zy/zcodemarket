@@ -21,7 +21,7 @@ import { isAbortError } from "./abort.js";
 import { checkWallpaperEngine, checkFfmpeg } from "./dependencyCheck.js";
 import { openSceneWindow, closeSceneWindow } from "./weLauncher.js";
 import { recordSceneWindow, analyzeBlackness } from "./recorder.js";
-import { makeSeamless, probeDuration } from "./loopProcessor.js";
+import { makeSeamless, probeVideo, copyVideoSegment } from "./loopProcessor.js";
 import {
   computeHash,
   getCachePath,
@@ -40,6 +40,11 @@ export interface SceneImportOptions {
   fadeSec?: number;
   /** Video imports longer than this are truncated to a middle segment. */
   maxSeconds?: number;
+  /**
+   * Video wallpapers: crossfade the loop seam instead of a hard cut. Slow
+   * (full re-encode); the default stream-copies the segment in ~1 s.
+   */
+  seamless?: boolean;
   /** Window title for the temporary WE render window. Must be unique per job. */
   title?: string;
   maxCacheBytes?: number;
@@ -108,7 +113,7 @@ export function resolveSceneInput(input: string): string {
   return input;
 }
 
-export const DEFAULT_SCENE_OPTIONS: Required<Pick<SceneImportOptions, "width" | "height" | "fps" | "duration" | "fadeSec" | "title" | "maxCacheBytes" | "maxSeconds">> = {
+export const DEFAULT_SCENE_OPTIONS: Required<Pick<SceneImportOptions, "width" | "height" | "fps" | "duration" | "fadeSec" | "title" | "maxCacheBytes" | "maxSeconds" | "seamless">> = {
   width: 1920,
   height: 1080,
   fps: 30,
@@ -117,6 +122,7 @@ export const DEFAULT_SCENE_OPTIONS: Required<Pick<SceneImportOptions, "width" | 
   title: "WE_Render",
   maxCacheBytes: 10 * 1024 ** 3,
   maxSeconds: 60,
+  seamless: false,
 };
 
 export async function importScene(
@@ -167,7 +173,13 @@ export async function importScene(
 
   onProgress("hash", path.basename(pkgPath));
   const hash = isVideo
-    ? await computeHash(pkgPath, { kind: "video", maxWidth: 1920, maxSeconds: opts.maxSeconds, fadeSec: opts.fadeSec })
+    ? await computeHash(pkgPath, {
+        kind: "video",
+        mode: opts.seamless ? "seamless" : "fast",
+        maxWidth: 1920,
+        maxSeconds: opts.maxSeconds,
+        fadeSec: opts.fadeSec,
+      })
     : await computeHash(pkgPath, {
         width: opts.width,
         height: opts.height,
@@ -192,32 +204,43 @@ export async function importScene(
 
   if (isVideo) {
     // Direct video wallpaper: no WE window, no recording — the source IS the
-    // footage. Normalize (truncate long clips, cap width), loop, poster, cache.
+    // footage. Fast default: trim/remux with stream copy (a 400 MB 4K clip is
+    // ready in under a second). Only an explicit seamless request re-encodes.
     onProgress("analyzing", pkgPath);
-    const sourceDuration = await probeDuration(pkgPath, ffmpeg!, signal);
+    const probe = await probeVideo(pkgPath, ffmpeg!, signal);
+    const sourceDuration = probe.duration;
     const trim =
       sourceDuration > opts.maxSeconds
         ? { startAt: (sourceDuration - opts.maxSeconds) / 2, seconds: opts.maxSeconds }
         : undefined;
     if (trim) onProgress("truncating", `${sourceDuration.toFixed(1)}s -> ${opts.maxSeconds}s`);
 
-    onProgress("processing", `crossfade ${opts.fadeSec}s`);
     const tmpLoop = `${loopPath}.tmp.mp4`;
     try {
-      await makeSeamless(pkgPath, tmpLoop, opts.fadeSec, ffmpeg, {
-        startAt: trim?.startAt,
-        seconds: trim?.seconds,
-        maxWidth: 1920,
-        signal,
-      });
+      if (opts.seamless) {
+        onProgress("processing", `crossfade ${opts.fadeSec}s`);
+        await makeSeamless(pkgPath, tmpLoop, opts.fadeSec, ffmpeg, {
+          startAt: trim?.startAt,
+          seconds: trim?.seconds,
+          maxWidth: 1920,
+          maxFps: 30,
+          signal,
+        });
+      } else {
+        onProgress("processing", "快速导入");
+        const copied = await copyVideoSegment(pkgPath, tmpLoop, ffmpeg, {
+          startAt: trim?.startAt,
+          seconds: trim?.seconds,
+          maxWidth: 1920,
+          maxFps: 30,
+          signal,
+          probe,
+        });
+        if (copied.transcoded) onProgress("processing", "转码中(源格式浏览器不支持)");
+      }
 
       onProgress("poster");
-      // Poster + advisory blackness analysis both read the finished loop and
-      // are independent — run them together instead of one after the other.
-      const [, blackness] = await Promise.all([
-        extractPosterBestEffort(tmpLoop, posterPath, ffmpeg, signal),
-        analyzeBlackness(tmpLoop, ffmpeg, signal),
-      ]);
+      await extractPosterBestEffort(tmpLoop, posterPath, ffmpeg, signal);
 
       onProgress("saving", hash);
       fs.mkdirSync(path.dirname(loopPath), { recursive: true });
@@ -225,7 +248,8 @@ export async function importScene(
 
       enforceLimit(opts.maxCacheBytes);
       onProgress("done", loopPath);
-      return { loopPath, posterPath, hash, blackness, fromCache: false };
+      // Blackness is advisory only and would cost two more full decodes.
+      return { loopPath, posterPath, hash, blackness: { blackFraction: -1, meanLuma: -1, durationSec: -1 }, fromCache: false };
     } catch (err) {
       await removeWithRetry(tmpLoop);
       throw err;

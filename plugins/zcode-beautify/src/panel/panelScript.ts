@@ -120,6 +120,7 @@ export function buildPanelScript(apiPort: number): string {
     '      </div>' +
     '      <div class="zb-row" style="opacity:.55;font-size:10.5px;line-height:1.45">场景壁纸由内置 WebGL 引擎实时渲染,无需安装 Wallpaper Engine;视频壁纸只需要 ffmpeg</div>' +
     '      <input type="text" id="zb-scene-path" placeholder="或粘贴 .pkg / .mp4 / 壁纸目录完整路径…" spellcheck="false">' +
+    '      <div class="zb-row zb-toggles" style="margin:6px 0 0"><label title="重新编码成首尾无缝循环;4K/长视频会明显更慢。默认快速导入:直接截取原视频,不重编码"><input type="checkbox" id="zb-seamless">无缝循环(较慢)</label></div>' +
     '      <div class="zb-actions" style="margin-top:6px">' +
     '        <button class="zb-btn" id="zb-import" title="导入场景/视频/网页壁纸:场景由内置 WebGL 引擎实时渲染,无需 Wallpaper Engine">导入粘贴的路径</button>' +
     '      </div>' +
@@ -347,7 +348,7 @@ export function buildPanelScript(apiPort: number): string {
     var p = $('zb-scene-path').value.trim();
     if (!p) { status('请先粘贴场景壁纸路径'); return; }
     showGuide('', false);
-    post('/api/import-scene', { path: p }, function (d) {
+    post('/api/import-scene', { path: p, seamless: $('zb-seamless').checked }, function (d) {
       if (d && d.error) { status(d.error); return; }
       importStartedAt = Date.now();
       importLastStage = '';

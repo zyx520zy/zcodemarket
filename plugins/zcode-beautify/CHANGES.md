@@ -3,6 +3,15 @@
 > 基于 fork 上游 0.2.1（27d8699）。所有改动均为增量，静态壁纸原有链路保持不变。
 > 0.3.0：场景壁纸 + 视频壁纸（.mp4/.webm 直接导入）+ 循环冻结看门狗 + ZCode 启动自动拉起 serve。
 
+## 0.3.4 — 视频壁纸快速导入（4K 长视频秒级完成）
+
+- **视频默认「快速导入」**：用 ffmpeg 流复制（`-c copy`）截取中段并去音轨，不重新编码。实测 408 MB / 4096×1890 / 60 fps / 5:42 的源文件 **1.3 s** 完成（旧版对 60 s 中段重编码，40 s 仍未完成）。
+- **浏览器播放不了的源自动转码**：HEVC / VP9 / 10-bit / 非 420 像素格式等无法直接放进 MP4 播放，自动走 `x264 ultrafast + fps 30 + 最快缩放`，仍远快于旧链路。
+- **「无缝循环」改为可选**：面板复选框 / CLI `--seamless`；只有勾选时才做交叉淡化重编码（默认 `<video loop>` 硬切循环，壁纸视频通常本身可循环）。
+- 视频导入不再做黑屏/亮度自检（两次全量解码、纯参考信息），保留海报抽帧。
+- 无缝链路本身也降帧到 30 fps（60 fps 源帧数减半）并使用最快缩放，失败时错误提示不变。
+- 导入进度更直观：`hash → poster → done`（缓存命中 <1 s，其中 408 MB 文件哈希约 0.5 s）。
+
 ## 0.3.3 — 不再依赖 Wallpaper Engine：内置 WebGL 场景渲染
 
 - **场景壁纸实时渲染（无需 WE）**：内置并 vendor 了 [WebWallGL](https://github.com/oneincase/webwallgl) 3.1.1（MIT，`vendor/webwallgl/`，单文件约 1.1 MB），在 ZCode 渲染器里用一个**跨源沙箱 iframe**（`sandbox="allow-scripts allow-same-origin"`，iframe 自身源为 `http://127.0.0.1`）解析并渲染 `.pkg` / 松散工程目录；场景自带的 SceneScript 只在 iframe 里执行，接触不到 ZCode 渲染器的 DOM / IPC。

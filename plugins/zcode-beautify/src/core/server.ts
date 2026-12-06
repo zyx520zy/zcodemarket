@@ -731,6 +731,9 @@ export async function startServe(opts: ServeOptions): Promise<void> {
 
             const result = await importScene(scenePath, setStage, {
               signal: controller.signal,
+              // Video wallpapers default to a fast stream-copy; a crossfaded
+              // seamless loop is opt-in (it re-encodes the whole segment).
+              seamless: body?.seamless === true,
               // Unique per attempt: a stale window from an interrupted import
               // must not be mistaken for this one (and not be captured instead).
               title: `WE_Render_${process.pid.toString(36)}_${token}`,

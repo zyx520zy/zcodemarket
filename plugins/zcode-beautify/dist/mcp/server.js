@@ -37629,6 +37629,7 @@ async function makeSeamless(input2, output2, fadeSec, ffmpegPath, options = {}) 
   const tailStart = duration3 - fadeSec;
   const mainEnd = duration3 - fadeSec;
   const scale = options.maxWidth && options.maxWidth > 0 ? `scale=w='min(${options.maxWidth}\\,iw)':h=-2,` : "";
+  const fps = options.maxFps && options.maxFps > 0 ? `fps=${options.maxFps},` : "";
   const filter = [
     `[0:v]split[base][src]`,
     // crossfade base: the source tail, head image fades in over it
@@ -37638,7 +37639,7 @@ async function makeSeamless(input2, output2, fadeSec, ffmpegPath, options = {}) 
     // main body: the source between the crossfade end and the tail start
     `[base]trim=start=${fadeSec.toFixed(4)}:end=${mainEnd.toFixed(4)},setpts=PTS-STARTPTS[main]`,
     `[xfade][main]concat=n=2:v=1:a=0[joined]`,
-    `[joined]${scale}format=yuv420p[out]`
+    `[joined]${scale}${fps}format=yuv420p[out]`
   ].join(";");
   mkdirSync2(path5.dirname(path5.resolve(output2)), { recursive: true });
   await exec4(ffmpeg, [
@@ -37684,6 +37685,102 @@ async function probeDuration(file2, ffmpegPath, signal) {
     const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(stderr);
     return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number.NaN;
   }
+}
+async function probeVideo(file2, ffmpegPath, signal) {
+  const ffprobe = ffmpegPath.replace(/ffmpeg(\.exe)?$/i, "ffprobe$1");
+  let stdout = "";
+  try {
+    ({ stdout } = await exec4(ffprobe, [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate:format=duration",
+      "-of",
+      "json",
+      file2
+    ], { timeout: 3e4, signal }));
+  } catch (err) {
+    if (signal?.aborted)
+      throw err;
+  }
+  let stream = {};
+  let duration3 = Number.NaN;
+  try {
+    const parsed = JSON.parse(stdout);
+    stream = parsed.streams?.[0] ?? {};
+    duration3 = Number(parsed.format?.duration);
+  } catch {
+  }
+  if (!Number.isFinite(duration3) || duration3 <= 0) {
+    duration3 = await probeDuration(file2, ffmpegPath, signal);
+  }
+  const rate = parseRate(String(stream.avg_frame_rate ?? stream.r_frame_rate ?? ""));
+  return {
+    codec: String(stream.codec_name ?? ""),
+    width: Number(stream.width) || 0,
+    height: Number(stream.height) || 0,
+    pixFmt: String(stream.pix_fmt ?? ""),
+    fps: rate,
+    duration: duration3
+  };
+}
+function parseRate(value) {
+  const [num, den] = value.split("/").map(Number);
+  if (Number.isFinite(num) && Number.isFinite(den) && den > 0)
+    return num / den;
+  const plain = Number(value);
+  return Number.isFinite(plain) ? plain : 0;
+}
+function isDirectlyPlayable(probe) {
+  if (!probe.width || !probe.height)
+    return false;
+  if (probe.codec !== "h264" && probe.codec !== "av1")
+    return false;
+  return probe.pixFmt === "" || probe.pixFmt === "yuv420p" || probe.pixFmt === "yuvj420p";
+}
+async function copyVideoSegment(input2, output2, ffmpegPath, options = {}) {
+  const ffmpeg = ffmpegPath || (await checkFfmpeg()).path;
+  if (!ffmpeg)
+    throw new LoopError("ffmpeg not found \u2014 cannot import video");
+  const probe = options.probe ?? await probeVideo(input2, ffmpeg, options.signal);
+  if (!Number.isFinite(probe.duration) || probe.duration <= 0) {
+    throw new LoopError(`\u65E0\u6CD5\u8BFB\u53D6\u89C6\u9891\u65F6\u957F \u2014 \u6587\u4EF6\u53EF\u80FD\u5DF2\u635F\u574F (${input2})`);
+  }
+  const startAt = Math.max(0, Math.min(options.startAt ?? 0, Math.max(0, probe.duration - 1)));
+  const duration3 = Math.min(options.seconds ?? probe.duration, probe.duration - startAt);
+  if (!(duration3 > 0))
+    throw new LoopError(`\u622A\u53D6\u533A\u95F4\u4E3A\u7A7A (duration ${probe.duration}s)`);
+  const transcoded = !isDirectlyPlayable(probe);
+  const maxWidth = options.maxWidth ?? 1920;
+  const maxFps = options.maxFps ?? 30;
+  mkdirSync2(path5.dirname(path5.resolve(output2)), { recursive: true });
+  const seek = startAt > 0.05 ? ["-ss", startAt.toFixed(3)] : [];
+  const trim = options.seconds ? ["-t", duration3.toFixed(3)] : [];
+  const common = ["-y", "-hide_banner", "-loglevel", "warning", ...seek, ...trim, "-i", input2];
+  const tail = ["-an", "-movflags", "+faststart", output2];
+  const args = transcoded ? [
+    ...common,
+    "-vf",
+    `scale=w='min(${maxWidth},iw)':h=-2:flags=fast_bilinear,fps=${maxFps},format=yuv420p`,
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-crf",
+    "20",
+    "-pix_fmt",
+    "yuv420p",
+    ...tail
+  ] : [...common, "-map", "0:v:0", "-c:v", "copy", "-avoid_negative_ts", "make_zero", ...tail];
+  await exec4(ffmpeg, args, {
+    timeout: transcoded ? 15 * 6e4 : 12e4,
+    maxBuffer: 16 * 1024 * 1024,
+    signal: options.signal
+  });
+  const outputDuration = await probeDuration(output2, ffmpeg, options.signal);
+  return { inputDuration: duration3, outputDuration, transcoded };
 }
 var exec4, LoopError;
 var init_loopProcessor = __esm({
@@ -38019,7 +38116,13 @@ async function importScene(pkgPath, onProgress = () => void 0, options = {}, ffm
     throw new MissingDependencyError(missing);
   const ffmpeg = ffmpegPath ?? ffmpegCheck.path;
   onProgress("hash", path7.basename(pkgPath));
-  const hash2 = isVideo ? await computeHash(pkgPath, { kind: "video", maxWidth: 1920, maxSeconds: opts.maxSeconds, fadeSec: opts.fadeSec }) : await computeHash(pkgPath, {
+  const hash2 = isVideo ? await computeHash(pkgPath, {
+    kind: "video",
+    mode: opts.seamless ? "seamless" : "fast",
+    maxWidth: 1920,
+    maxSeconds: opts.maxSeconds,
+    fadeSec: opts.fadeSec
+  }) : await computeHash(pkgPath, {
     width: opts.width,
     height: opts.height,
     fps: opts.fps,
@@ -38037,30 +38140,43 @@ async function importScene(pkgPath, onProgress = () => void 0, options = {}, ffm
   cleanupStaleTemps();
   if (isVideo) {
     onProgress("analyzing", pkgPath);
-    const sourceDuration = await probeDuration(pkgPath, ffmpeg, signal);
+    const probe = await probeVideo(pkgPath, ffmpeg, signal);
+    const sourceDuration = probe.duration;
     const trim = sourceDuration > opts.maxSeconds ? { startAt: (sourceDuration - opts.maxSeconds) / 2, seconds: opts.maxSeconds } : void 0;
     if (trim)
       onProgress("truncating", `${sourceDuration.toFixed(1)}s -> ${opts.maxSeconds}s`);
-    onProgress("processing", `crossfade ${opts.fadeSec}s`);
     const tmpLoop2 = `${loopPath}.tmp.mp4`;
     try {
-      await makeSeamless(pkgPath, tmpLoop2, opts.fadeSec, ffmpeg, {
-        startAt: trim?.startAt,
-        seconds: trim?.seconds,
-        maxWidth: 1920,
-        signal
-      });
+      if (opts.seamless) {
+        onProgress("processing", `crossfade ${opts.fadeSec}s`);
+        await makeSeamless(pkgPath, tmpLoop2, opts.fadeSec, ffmpeg, {
+          startAt: trim?.startAt,
+          seconds: trim?.seconds,
+          maxWidth: 1920,
+          maxFps: 30,
+          signal
+        });
+      } else {
+        onProgress("processing", "\u5FEB\u901F\u5BFC\u5165");
+        const copied = await copyVideoSegment(pkgPath, tmpLoop2, ffmpeg, {
+          startAt: trim?.startAt,
+          seconds: trim?.seconds,
+          maxWidth: 1920,
+          maxFps: 30,
+          signal,
+          probe
+        });
+        if (copied.transcoded)
+          onProgress("processing", "\u8F6C\u7801\u4E2D(\u6E90\u683C\u5F0F\u6D4F\u89C8\u5668\u4E0D\u652F\u6301)");
+      }
       onProgress("poster");
-      const [, blackness] = await Promise.all([
-        extractPosterBestEffort(tmpLoop2, posterPath, ffmpeg, signal),
-        analyzeBlackness(tmpLoop2, ffmpeg, signal)
-      ]);
+      await extractPosterBestEffort(tmpLoop2, posterPath, ffmpeg, signal);
       onProgress("saving", hash2);
       fs7.mkdirSync(path7.dirname(loopPath), { recursive: true });
       fs7.renameSync(tmpLoop2, loopPath);
       enforceLimit(opts.maxCacheBytes);
       onProgress("done", loopPath);
-      return { loopPath, posterPath, hash: hash2, blackness, fromCache: false };
+      return { loopPath, posterPath, hash: hash2, blackness: { blackFraction: -1, meanLuma: -1, durationSec: -1 }, fromCache: false };
     } catch (err) {
       await removeWithRetry(tmpLoop2);
       throw err;
@@ -38187,7 +38303,8 @@ var init_scenePipeline = __esm({
       fadeSec: 1,
       title: "WE_Render",
       maxCacheBytes: 10 * 1024 ** 3,
-      maxSeconds: 60
+      maxSeconds: 60,
+      seamless: false
     };
   }
 });
@@ -146464,7 +146581,7 @@ async function applySceneWallpaper(scenePath, opts = {}) {
     const windows2 = await applyToZCode(config3, await buildPayloadFromConfig(config3));
     return { windows: windows2, config: config3, live: { id: entry.id, name: entry.name }, served: served2 };
   }
-  const scene = await importScene2(abs, opts.onProgress ?? (() => void 0));
+  const scene = await importScene2(abs, opts.onProgress ?? (() => void 0), { seamless: opts.seamless === true });
   const config2 = baseConfig(opts, stored);
   const sceneVideoUrl = `http://127.0.0.1:${apiPort}/media/scene/${scene.hash}.mp4`;
   const served = await isServeAlive(apiPort);
@@ -146565,7 +146682,7 @@ function bootstrapServe() {
 bootstrapServe();
 var server = new McpServer({
   name: "zcode-beautify",
-  version: "0.3.3"
+  version: "0.3.4"
 });
 var TOOL_NAMES = [
   "set_background",

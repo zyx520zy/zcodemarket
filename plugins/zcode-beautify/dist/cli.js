@@ -110811,6 +110811,7 @@ async function makeSeamless(input, output, fadeSec, ffmpegPath, options = {}) {
   const tailStart = duration - fadeSec;
   const mainEnd = duration - fadeSec;
   const scale = options.maxWidth && options.maxWidth > 0 ? `scale=w='min(${options.maxWidth}\\,iw)':h=-2,` : "";
+  const fps = options.maxFps && options.maxFps > 0 ? `fps=${options.maxFps},` : "";
   const filter = [
     `[0:v]split[base][src]`,
     // crossfade base: the source tail, head image fades in over it
@@ -110820,7 +110821,7 @@ async function makeSeamless(input, output, fadeSec, ffmpegPath, options = {}) {
     // main body: the source between the crossfade end and the tail start
     `[base]trim=start=${fadeSec.toFixed(4)}:end=${mainEnd.toFixed(4)},setpts=PTS-STARTPTS[main]`,
     `[xfade][main]concat=n=2:v=1:a=0[joined]`,
-    `[joined]${scale}format=yuv420p[out]`
+    `[joined]${scale}${fps}format=yuv420p[out]`
   ].join(";");
   mkdirSync2(path6.dirname(path6.resolve(output)), { recursive: true });
   await exec4(ffmpeg, [
@@ -110866,6 +110867,102 @@ async function probeDuration(file, ffmpegPath, signal) {
     const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(stderr);
     return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number.NaN;
   }
+}
+async function probeVideo(file, ffmpegPath, signal) {
+  const ffprobe = ffmpegPath.replace(/ffmpeg(\.exe)?$/i, "ffprobe$1");
+  let stdout = "";
+  try {
+    ({ stdout } = await exec4(ffprobe, [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate:format=duration",
+      "-of",
+      "json",
+      file
+    ], { timeout: 3e4, signal }));
+  } catch (err) {
+    if (signal?.aborted)
+      throw err;
+  }
+  let stream = {};
+  let duration = Number.NaN;
+  try {
+    const parsed = JSON.parse(stdout);
+    stream = parsed.streams?.[0] ?? {};
+    duration = Number(parsed.format?.duration);
+  } catch {
+  }
+  if (!Number.isFinite(duration) || duration <= 0) {
+    duration = await probeDuration(file, ffmpegPath, signal);
+  }
+  const rate = parseRate(String(stream.avg_frame_rate ?? stream.r_frame_rate ?? ""));
+  return {
+    codec: String(stream.codec_name ?? ""),
+    width: Number(stream.width) || 0,
+    height: Number(stream.height) || 0,
+    pixFmt: String(stream.pix_fmt ?? ""),
+    fps: rate,
+    duration
+  };
+}
+function parseRate(value) {
+  const [num, den] = value.split("/").map(Number);
+  if (Number.isFinite(num) && Number.isFinite(den) && den > 0)
+    return num / den;
+  const plain = Number(value);
+  return Number.isFinite(plain) ? plain : 0;
+}
+function isDirectlyPlayable(probe) {
+  if (!probe.width || !probe.height)
+    return false;
+  if (probe.codec !== "h264" && probe.codec !== "av1")
+    return false;
+  return probe.pixFmt === "" || probe.pixFmt === "yuv420p" || probe.pixFmt === "yuvj420p";
+}
+async function copyVideoSegment(input, output, ffmpegPath, options = {}) {
+  const ffmpeg = ffmpegPath || (await checkFfmpeg()).path;
+  if (!ffmpeg)
+    throw new LoopError("ffmpeg not found \u2014 cannot import video");
+  const probe = options.probe ?? await probeVideo(input, ffmpeg, options.signal);
+  if (!Number.isFinite(probe.duration) || probe.duration <= 0) {
+    throw new LoopError(`\u65E0\u6CD5\u8BFB\u53D6\u89C6\u9891\u65F6\u957F \u2014 \u6587\u4EF6\u53EF\u80FD\u5DF2\u635F\u574F (${input})`);
+  }
+  const startAt = Math.max(0, Math.min(options.startAt ?? 0, Math.max(0, probe.duration - 1)));
+  const duration = Math.min(options.seconds ?? probe.duration, probe.duration - startAt);
+  if (!(duration > 0))
+    throw new LoopError(`\u622A\u53D6\u533A\u95F4\u4E3A\u7A7A (duration ${probe.duration}s)`);
+  const transcoded = !isDirectlyPlayable(probe);
+  const maxWidth = options.maxWidth ?? 1920;
+  const maxFps = options.maxFps ?? 30;
+  mkdirSync2(path6.dirname(path6.resolve(output)), { recursive: true });
+  const seek = startAt > 0.05 ? ["-ss", startAt.toFixed(3)] : [];
+  const trim = options.seconds ? ["-t", duration.toFixed(3)] : [];
+  const common = ["-y", "-hide_banner", "-loglevel", "warning", ...seek, ...trim, "-i", input];
+  const tail = ["-an", "-movflags", "+faststart", output];
+  const args = transcoded ? [
+    ...common,
+    "-vf",
+    `scale=w='min(${maxWidth},iw)':h=-2:flags=fast_bilinear,fps=${maxFps},format=yuv420p`,
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-crf",
+    "20",
+    "-pix_fmt",
+    "yuv420p",
+    ...tail
+  ] : [...common, "-map", "0:v:0", "-c:v", "copy", "-avoid_negative_ts", "make_zero", ...tail];
+  await exec4(ffmpeg, args, {
+    timeout: transcoded ? 15 * 6e4 : 12e4,
+    maxBuffer: 16 * 1024 * 1024,
+    signal: options.signal
+  });
+  const outputDuration = await probeDuration(output, ffmpeg, options.signal);
+  return { inputDuration: duration, outputDuration, transcoded };
 }
 var exec4, LoopError;
 var init_loopProcessor = __esm({
@@ -111201,7 +111298,13 @@ async function importScene(pkgPath, onProgress = () => void 0, options = {}, ffm
     throw new MissingDependencyError(missing);
   const ffmpeg = ffmpegPath ?? ffmpegCheck.path;
   onProgress("hash", path8.basename(pkgPath));
-  const hash = isVideo ? await computeHash(pkgPath, { kind: "video", maxWidth: 1920, maxSeconds: opts.maxSeconds, fadeSec: opts.fadeSec }) : await computeHash(pkgPath, {
+  const hash = isVideo ? await computeHash(pkgPath, {
+    kind: "video",
+    mode: opts.seamless ? "seamless" : "fast",
+    maxWidth: 1920,
+    maxSeconds: opts.maxSeconds,
+    fadeSec: opts.fadeSec
+  }) : await computeHash(pkgPath, {
     width: opts.width,
     height: opts.height,
     fps: opts.fps,
@@ -111219,30 +111322,43 @@ async function importScene(pkgPath, onProgress = () => void 0, options = {}, ffm
   cleanupStaleTemps();
   if (isVideo) {
     onProgress("analyzing", pkgPath);
-    const sourceDuration = await probeDuration(pkgPath, ffmpeg, signal);
+    const probe = await probeVideo(pkgPath, ffmpeg, signal);
+    const sourceDuration = probe.duration;
     const trim = sourceDuration > opts.maxSeconds ? { startAt: (sourceDuration - opts.maxSeconds) / 2, seconds: opts.maxSeconds } : void 0;
     if (trim)
       onProgress("truncating", `${sourceDuration.toFixed(1)}s -> ${opts.maxSeconds}s`);
-    onProgress("processing", `crossfade ${opts.fadeSec}s`);
     const tmpLoop2 = `${loopPath}.tmp.mp4`;
     try {
-      await makeSeamless(pkgPath, tmpLoop2, opts.fadeSec, ffmpeg, {
-        startAt: trim?.startAt,
-        seconds: trim?.seconds,
-        maxWidth: 1920,
-        signal
-      });
+      if (opts.seamless) {
+        onProgress("processing", `crossfade ${opts.fadeSec}s`);
+        await makeSeamless(pkgPath, tmpLoop2, opts.fadeSec, ffmpeg, {
+          startAt: trim?.startAt,
+          seconds: trim?.seconds,
+          maxWidth: 1920,
+          maxFps: 30,
+          signal
+        });
+      } else {
+        onProgress("processing", "\u5FEB\u901F\u5BFC\u5165");
+        const copied = await copyVideoSegment(pkgPath, tmpLoop2, ffmpeg, {
+          startAt: trim?.startAt,
+          seconds: trim?.seconds,
+          maxWidth: 1920,
+          maxFps: 30,
+          signal,
+          probe
+        });
+        if (copied.transcoded)
+          onProgress("processing", "\u8F6C\u7801\u4E2D(\u6E90\u683C\u5F0F\u6D4F\u89C8\u5668\u4E0D\u652F\u6301)");
+      }
       onProgress("poster");
-      const [, blackness] = await Promise.all([
-        extractPosterBestEffort(tmpLoop2, posterPath, ffmpeg, signal),
-        analyzeBlackness(tmpLoop2, ffmpeg, signal)
-      ]);
+      await extractPosterBestEffort(tmpLoop2, posterPath, ffmpeg, signal);
       onProgress("saving", hash);
       fs8.mkdirSync(path8.dirname(loopPath), { recursive: true });
       fs8.renameSync(tmpLoop2, loopPath);
       enforceLimit(opts.maxCacheBytes);
       onProgress("done", loopPath);
-      return { loopPath, posterPath, hash, blackness, fromCache: false };
+      return { loopPath, posterPath, hash, blackness: { blackFraction: -1, meanLuma: -1, durationSec: -1 }, fromCache: false };
     } catch (err) {
       await removeWithRetry(tmpLoop2);
       throw err;
@@ -111369,7 +111485,8 @@ var init_scenePipeline = __esm({
       fadeSec: 1,
       title: "WE_Render",
       maxCacheBytes: 10 * 1024 ** 3,
-      maxSeconds: 60
+      maxSeconds: 60,
+      seamless: false
     };
   }
 });
@@ -111810,7 +111927,7 @@ async function applySceneWallpaper(scenePath, opts = {}) {
     const windows2 = await applyToZCode(config2, await buildPayloadFromConfig(config2));
     return { windows: windows2, config: config2, live: { id: entry.id, name: entry.name }, served: served2 };
   }
-  const scene = await importScene2(abs, opts.onProgress ?? (() => void 0));
+  const scene = await importScene2(abs, opts.onProgress ?? (() => void 0), { seamless: opts.seamless === true });
   const config = baseConfig(opts, stored);
   const sceneVideoUrl = `http://127.0.0.1:${apiPort}/media/scene/${scene.hash}.mp4`;
   const served = await isServeAlive(apiPort);
@@ -112077,6 +112194,7 @@ function buildPanelScript(apiPort) {
     '      </div>' +
     '      <div class="zb-row" style="opacity:.55;font-size:10.5px;line-height:1.45">\u573A\u666F\u58C1\u7EB8\u7531\u5185\u7F6E WebGL \u5F15\u64CE\u5B9E\u65F6\u6E32\u67D3,\u65E0\u9700\u5B89\u88C5 Wallpaper Engine;\u89C6\u9891\u58C1\u7EB8\u53EA\u9700\u8981 ffmpeg</div>' +
     '      <input type="text" id="zb-scene-path" placeholder="\u6216\u7C98\u8D34 .pkg / .mp4 / \u58C1\u7EB8\u76EE\u5F55\u5B8C\u6574\u8DEF\u5F84\u2026" spellcheck="false">' +
+    '      <div class="zb-row zb-toggles" style="margin:6px 0 0"><label title="\u91CD\u65B0\u7F16\u7801\u6210\u9996\u5C3E\u65E0\u7F1D\u5FAA\u73AF;4K/\u957F\u89C6\u9891\u4F1A\u660E\u663E\u66F4\u6162\u3002\u9ED8\u8BA4\u5FEB\u901F\u5BFC\u5165:\u76F4\u63A5\u622A\u53D6\u539F\u89C6\u9891,\u4E0D\u91CD\u7F16\u7801"><input type="checkbox" id="zb-seamless">\u65E0\u7F1D\u5FAA\u73AF(\u8F83\u6162)</label></div>' +
     '      <div class="zb-actions" style="margin-top:6px">' +
     '        <button class="zb-btn" id="zb-import" title="\u5BFC\u5165\u573A\u666F/\u89C6\u9891/\u7F51\u9875\u58C1\u7EB8:\u573A\u666F\u7531\u5185\u7F6E WebGL \u5F15\u64CE\u5B9E\u65F6\u6E32\u67D3,\u65E0\u9700 Wallpaper Engine">\u5BFC\u5165\u7C98\u8D34\u7684\u8DEF\u5F84</button>' +
     '      </div>' +
@@ -112304,7 +112422,7 @@ function buildPanelScript(apiPort) {
     var p = $('zb-scene-path').value.trim();
     if (!p) { status('\u8BF7\u5148\u7C98\u8D34\u573A\u666F\u58C1\u7EB8\u8DEF\u5F84'); return; }
     showGuide('', false);
-    post('/api/import-scene', { path: p }, function (d) {
+    post('/api/import-scene', { path: p, seamless: $('zb-seamless').checked }, function (d) {
       if (d && d.error) { status(d.error); return; }
       importStartedAt = Date.now();
       importLastStage = '';
@@ -113162,6 +113280,9 @@ async function startServe(opts) {
             }
             const result = await importScene(scenePath, setStage, {
               signal: controller.signal,
+              // Video wallpapers default to a fast stream-copy; a crossfaded
+              // seamless loop is opt-in (it re-encodes the whole segment).
+              seamless: body?.seamless === true,
               // Unique per attempt: a stale window from an interrupted import
               // must not be mistaken for this one (and not be captured instead).
               title: `WE_Render_${process.pid.toString(36)}_${token}`
@@ -113577,6 +113698,8 @@ Commands:
     --dim <0-100>                Darken the wallpaper (default 25)
     --fit <mode>                 cover | contain | smart (default cover)
     --no-monet                   Keep ZCode's original colors
+    --seamless                   Video wallpapers: re-encode a crossfaded
+                                 seamless loop (slow; default is a fast copy)
     --port <N>                   CDP port (default 9222)
   apply-scene <pkg-or-dir> [options]
                                  Import a Wallpaper Engine scene wallpaper,
@@ -113656,6 +113779,7 @@ Quit ZCode completely (including any tray icon), then run \`zcode-beautify launc
           dim: Number(flag("--dim") ?? 25),
           monet: !has("--no-monet"),
           fit: flag("--fit"),
+          seamless: has("--seamless"),
           onProgress: (stage, detail) => console.log(`  [${stage}]${detail ? ` ${detail}` : ""}`)
         });
         if (live) {
