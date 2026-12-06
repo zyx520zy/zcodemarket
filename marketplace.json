@@ -1,9 +1,9 @@
 {
   "name": "zcodemarket",
-  "description": "A curated community marketplace for ZCode plugins: browse, search, and install with one click.",
+  "description": "A curated ZCode plugin marketplace with 27 plugins to browse, search and install with one click — developer tools, productivity, utilities and finance boards. A plain GitHub repo is the manifest, no server needed; community plugins are vetted and vendored so installs never depend on upstream GitHub.",
   "description_i18n": {
-    "en": "A curated community marketplace for ZCode plugins: browse, search, and install with one click.",
-    "zh-CN": "精选的 ZCode 社区插件市场：浏览、搜索、一键安装。"
+    "en": "A curated ZCode plugin marketplace with 27 plugins to browse, search and install with one click — developer tools, productivity, utilities and finance boards. A plain GitHub repo is the manifest, no server needed; community plugins are vetted and vendored so installs never depend on upstream GitHub.",
+    "zh-CN": "精选 ZCode 插件市场：27 款插件，浏览 / 搜索 / 一键安装，覆盖开发工具、效率、实用工具与财务看板。纯 GitHub 仓库即清单，无需服务器；社区插件经校验收编，安装不依赖上游网络。"
   },
   "owner": {
     "name": "zyx520zy",

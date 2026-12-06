@@ -7,12 +7,12 @@
 [中文](README.zh.md) | [English](README.md)
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-23-4657e6)](site/index.zh.html)
+[![plugins](https://img.shields.io/badge/plugins-27-4657e6)](site/index.zh.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 好用的 ZCode 插件市场：**浏览 / 搜索 / 一键安装**，仓库根目录的 `marketplace.json` 就是市场清单，任何 ZCode 客户端都可以直接添加，无需搭建任何服务。
 
-👉 **[在线浏览插件（支持实时筛选）](https://zyx520zy.github.io/zcodemarket/)**
+👉 **[在线浏览插件（支持实时筛选）](https://zyx520zy.github.io/zcodemarket/)** · **[更新日志](CHANGELOG.md)**
 
 ## 特性
 
@@ -23,7 +23,7 @@
 - **自动校验** — CI 对清单结构、插件命名、本地组件路径、SKILL.md frontmatter、分类字段逐项检查
 - **第三方市场源推荐** — 精选 7 个社区市场仓库，可作为额外市场源添加
 
-## 已收录插件（23）
+## 已收录插件（27）
 
 ### 开发工具
 
@@ -44,6 +44,7 @@
 | Go Ultimate（Go 开发技能） | 观点鲜明的 Go 开发技能，另附 6 个通用伴生技能 | 0.15.0 | [Djarvur/go-ultimate](https://github.com/Djarvur/go-ultimate) |
 | Prove It（证据驱动交付） | 「拿出证据才算完成」：从规格到测试再到交付，逐条证明测试能抓住缺陷 | 2.1.2 | [xtieume/proveit](https://github.com/xtieume/proveit) |
 | TUI Design（TUI 界面设计） | Bubble Tea、Textual、Ratatui、Ink 的生产级终端界面设计模式 | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
+| ZCode Rewind（对话回退） | 用原生 revert 掩码把对话回退到任意历史用户消息（消息永不删除），可同时把被跟踪文件还原到那一刻 | 0.1.0 | 内置 |
 
 ### 效率
 
@@ -54,6 +55,7 @@
 | Auto Resume（自动恢复） | 因系统繁忙/限流/5xx 中断时自动恢复任务，永久性错误不盲目重试 | 0.1.0 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents（研究型子代理） | 仓库地图、审计、CI 分诊、代码评审、论断核查、金融研究简报等子代理 | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper（产品需求交付包） | 从一句话产品想法到可开工的交付包：产品 Brief、竞品调研、用户声音、需求分层、技术框架 | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
+| WorkBuddy Connect（额度连接） | 把 ZCode 连到你自己的 CodeBuddy / WorkBuddy 额度：登录、账号切换、账号池、每日自动任务、模型目录、聊天栏挂件 | 0.4.3 | 内置 |
 
 ### 实用工具
 
@@ -62,6 +64,13 @@
 | TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify（壁纸美化） | 导入壁纸（含 Wallpaper Engine），Material Design 3 动态取色 | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 | Awesome ChatGPT Search（AI 开源仓库检索） | 离线检索 2500+ 精选的 ChatGPT / 大模型开源仓库 | 1.0.0 | [taishi-i/awesome-ChatGPT-repositories](https://github.com/taishi-i/awesome-ChatGPT-repositories) |
+
+### 财务
+
+| 插件 | 说明 | 版本 | 来源 |
+| --- | --- | --- | --- |
+| Aliyun Balance（阿里云余额看板） | 多账号「还能花的钱」= 代金券 + 余额合计，聊天栏悬浮窗含只读验证的快捷添加，只读 BSS OpenAPI | 0.3.2 | 内置 |
+| TokenBank（词元平台） | 连接 TokenBank：配对登录、余额与签到、词元交易、凭证托管、免费模型（零依赖 MCP） | 0.1.0 | 内置 |
 
 > 社区插件的源码已收编进本仓库 `plugins/` 目录（表格中的「来源」列指向其上游仓库）。安装时全部文件都来自市场仓库本身，**无需访问上游 GitHub**——直连 GitHub 不稳定的网络环境也能正常安装。版本号与上游清单保持同步，由 `python3 scripts/import_plugins.py verify` 定期核对。
 
@@ -178,6 +187,7 @@ ZCODE_EXE=/path/to/ZCode.exe python3 scripts/smoke_test.py --execute aegis   # �
 ```text
 zcodemarket/
   marketplace.json                 # 市场清单，ZCode 添加市场的入口文件
+  CHANGELOG.md                     # 插件上架与版本更新日志
   marketplace-sources.json         # 推荐的第三方市场源
   plugins/                         # 收录插件（内置 + 收编的社区插件，安装不再依赖上游网络）
   scripts/

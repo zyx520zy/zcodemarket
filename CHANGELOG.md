@@ -1,0 +1,57 @@
+# 更新日志（Changelog）
+
+本文件记录 zcodemarket 市场的插件上架与版本变更，按日期倒序排列。市场上架插件当前共 **27** 款，源码收编于仓库 `plugins/` 目录，安装与更新均来自本仓库，不依赖上游 GitHub。
+
+## 2026-12-06
+
+### 新增插件
+
+- **ZCode Rewind** `0.1.0` — 借助原生 `session.revert` 掩码把对话回退到任意一条历史用户消息（消息永不删除），并可将被跟踪的工作区文件还原到那一刻；仿 dsh-rewind 设计。
+
+### 插件更新
+
+- **WorkBuddy Connect** `0.4.3` — 恢复聊天栏徽标的「点击打开控制中心」交互。
+- **Aliyun Balance** `0.3.2` — 聊天栏徽标支持快捷添加账号，保存前先用只读 `QueryAccountBalance` 验证连通性。
+
+## 2026-12-05
+
+### 新增插件
+
+- **Aliyun Balance** `0.3.2` — 阿里云余额与代金券看板：一条命令查看多账号「还能花的钱」合计，聊天栏余额悬浮窗，只读访问 BSS OpenAPI V3。
+- **TokenBank** `0.1.0` — 零依赖 stdio MCP 服务器：配对登录、余额与签到、词元交易、凭证托管、免费模型。
+- **WorkBuddy Connect** `0.4.1` — 连接自有 CodeBuddy / WorkBuddy 额度，含账号池、模型目录与倍率。
+
+### 插件更新
+
+- **WorkBuddy Connect** `0.3.0 → 0.4.1`
+  - `0.3.0` 扫码 / 网页登录添加账号、一键切换当前账号。
+  - `0.3.1` 精简控制中心面板文案。
+  - `0.3.2` 会话启动时自动拉起免费模型桥接。
+  - `0.3.3` 注入聊天栏账号切换快捷入口。
+  - `0.4.1` 新增每日自动任务（账号池自动挑号、自动签到、兑换成长奖励、点亮「今日活跃」）与聊天栏积分徽标。
+- **Aliyun Balance** `0.3.1` — 别名重命名后，不再于徽标中显示未保存的默认账号。
+- **ZCode Auto Resume** `0.1.1` — 新增 `/auto-resume` 别名与钩子心跳。
+- **ZCode TokenSpeed** `0.6.24` — TokenBank 401 视为已登出；新增 `--no-restart`；退出时看门狗改为在 ZCode 作业之外启动，避免随客户端退出被回收；注入 TokenBank 余额挂件。
+- **Auto Continue** — 移除目录形式的 hooks 键。
+- 全局 — 清理插件清单中冗余的 hooks 清单键。
+
+### 市场与脚本
+
+- 登记新插件并重建浏览站点；冒烟测试隔离 HOME 目录，并要求 hooks 声明具体文件路径。
+
+## 2026-12-04
+
+### 市场初始化
+
+- `a516e8b` 首个市场版本：收录 commit-writer、plugin-scaffold。
+- `51e8a6a` 市场升级：12 款插件 + 导入管线 + 浏览站点 + Pages 部署。
+- `de99772` 新增 demo-plugin。
+- `467212f` 收编首批社区插件（将带 "Z Code" 标签的仓库按固定提交号逐字节收编到 `plugins/`）。
+
+> 说明：`30bfe07` 又新增 ten vetted community plugins，并引入 `scripts/smoke_test.py` 真实安装冒烟测试（用 ZCode 自带安装器把每个插件装进一次性存储，未启用或声明组件缺失即失败）。
+
+## 约定
+
+- 版本号与插件清单（`.zcode-plugin/plugin.json`）保持一致，由 `python3 scripts/import_plugins.py verify` 定期核对。
+- 插件先经 `scripts/smoke_test.py` 干净安装、钩子与脚本逐个读过，才会上架。
+- 市场清单入口为根目录 `marketplace.json`；浏览站点源码见 `site/`，由 `scripts/build_site.py` 生成。

@@ -7,12 +7,12 @@
 English | [中文](README.zh.md)
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-23-4657e6)](site/index.en.html)
+[![plugins](https://img.shields.io/badge/plugins-27-4657e6)](site/index.en.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 A handy ZCode plugin marketplace: **browse / search / one-click install**. The `marketplace.json` at the repository root is the marketplace manifest — any ZCode client can add this repo directly, no server needed.
 
-👉 **[Browse the plugins online (with live filtering)](https://zyx520zy.github.io/zcodemarket/)**
+👉 **[Browse the plugins online (with live filtering)](https://zyx520zy.github.io/zcodemarket/)** · **[Changelog](CHANGELOG.md)**
 
 ## Features
 
@@ -23,14 +23,14 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 - **Automatic validation** — CI checks the manifest structure, plugin naming, local component paths, SKILL.md frontmatter, and category fields
 - **Curated third-party sources** — 7 community marketplace repos you can add as extra marketplace sources
 
-## Published plugins (23)
+## Published plugins (27)
 
 ### Developer tools
 
 | Plugin | Description | Version | Source |
 | --- | --- | --- | --- |
 | Commit Writer | Generate a conventional commit message from staged changes | 0.1.0 | built-in |
-| Plugin Scaffold | Scaffold a new ZCode plugin ready to submit to this marketplace | 0.1.0 | built-in |
+| Plugin Scaffold | Generate a ZCode plugin scaffold ready to submit to this marketplace | 0.1.0 | built-in |
 | Demo Plugin | A demo plugin for demonstration | 0.1.0 | built-in |
 | GLM Hammer | Engineering harness: 3-critic strong planning + worker-validator-critic loop with hook-enforced review gates | 0.6.0 | [tmdgusya/glm-hammer](https://github.com/tmdgusya/glm-hammer) |
 | pstack for ZCode | Full port of poteto's pstack workflow: all 54 skills + an optional summary hook | 0.15.50 | [ChHsiching/pstack-zcode](https://github.com/ChHsiching/pstack-zcode) |
@@ -44,6 +44,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | Go Ultimate | Opinionated Go development skill plus six language-agnostic companions | 0.15.0 | [Djarvur/go-ultimate](https://github.com/Djarvur/go-ultimate) |
 | Prove It | Verification-first skills: spec to tests to shipped code, each test proven to catch its bug | 2.1.2 | [xtieume/proveit](https://github.com/xtieume/proveit) |
 | TUI Design | Polished terminal UIs with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
+| ZCode Rewind | Rewind a conversation to any earlier user message via the native revert mask (messages never deleted), optionally restoring tracked workspace files | 0.1.0 | built-in |
 
 ### Productivity
 
@@ -54,6 +55,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly | 0.1.0 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents | Research subagents: repo maps, audits, CI triage, code review, claim verification, finance briefs | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper | From a one-sentence product idea to a development-ready package: brief, competitive research, user voice, requirements, tech framework | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
+| WorkBuddy Connect | Connect ZCode to your own CodeBuddy / WorkBuddy credits: sign-in, account switching, account pool, daily automations, model catalog, chat-bar badge | 0.4.3 | built-in |
 
 ### Utilities
 
@@ -62,6 +64,13 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify | Wallpaper backgrounds (Wallpaper Engine scenes included) + Material Design 3 dynamic color | 0.2.1 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 | Awesome ChatGPT Search | Offline search over 2500+ curated ChatGPT and LLM repositories | 1.0.0 | [taishi-i/awesome-ChatGPT-repositories](https://github.com/taishi-i/awesome-ChatGPT-repositories) |
+
+### Finance
+
+| Plugin | Description | Version | Source |
+| --- | --- | --- | --- |
+| Aliyun Balance | Aliyun balance & cash-coupon board: spendable total for one or many accounts, chat-bar badge with verified quick add, read-only BSS OpenAPI | 0.3.2 | built-in |
+| TokenBank | Connect ZCode to TokenBank: pair-login, balance & check-in, token trading, credential deposits, free models (zero-dependency MCP) | 0.1.0 | built-in |
 
 > Community plugins are vendored into this repo's `plugins/` directory (the "Source" column points at their upstream repo). Every install pulls files from this marketplace repo itself — **no access to upstream GitHub needed** — so installs work even on networks where github.com is unstable. Versions track the upstream manifest and are re-checked by `python3 scripts/import_plugins.py verify`.
 
@@ -178,6 +187,7 @@ ZCODE_EXE=/path/to/ZCode.exe python3 scripts/smoke_test.py --execute aegis   # a
 ```text
 zcodemarket/
   marketplace.json                 # marketplace manifest, the entry point for ZCode
+  CHANGELOG.md                     # plugin release / update log
   marketplace-sources.json         # recommended third-party marketplace sources
   plugins/                         # published plugins (built-in + vendored community plugins; installs need no upstream network)
   scripts/
