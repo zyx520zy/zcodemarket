@@ -617,7 +617,7 @@
     {
       "name": "zcode-tokenbank",
       "source": "./plugins/zcode-tokenbank",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "displayName": "TokenBank for ZCode",
       "displayName_i18n": {
         "en": "TokenBank for ZCode",

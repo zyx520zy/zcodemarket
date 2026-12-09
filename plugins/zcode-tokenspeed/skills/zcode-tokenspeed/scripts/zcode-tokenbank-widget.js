@@ -12,7 +12,7 @@
 (function () {
   "use strict";
   if (window.__ztbWidget) return;
-  window.__ztbWidget = { version: "1.1.0" };
+  window.__ztbWidget = { version: "1.2.0" };
 
   var MARK = "data-ztb";
   var BTN_ID = "zcode-tokenbank-btn";
@@ -23,7 +23,7 @@
   var DEP_TTL_MS = 30000;
 
   var diag = (window.__ztbDiag = {
-    scriptVersion: "1.1.0",
+    scriptVersion: "1.2.0",
     buttonAttached: false,
     reattaches: 0,
     panelOpens: 0,
@@ -44,6 +44,7 @@
   var depError = null;
   var busy = false;          // 托管账号操作进行中
   var flash = null;          // { kind: 'ok'|'err', text }
+  var lastAutoPortAt = 0;    // 上次自动弹出连接网页的时间戳（60s 节流）
   var addKeys = "";          // 添加托管表单输入
   var addGroupId = "";
 
@@ -205,7 +206,9 @@
       html =
         '<div class="ztb-head">' + logoSvgSmall("ztb-logo").outerHTML + '<span class="ztb-title">TOKENBANK</span></div>' +
         '<div class="ztb-err">TokenBank 未登录或会话已过期</div>' +
-        '<div class="ztb-sub"><span>在 ZCode 里运行 /tokenbank 完成配对登录</span></div>';
+        '<button class="ztb-primary" data-ztb-open-portal>打开连接网页 ↗</button>' +
+        (flash ? flashHtml() : "") +
+        '<div class="ztb-sub"><span>在网页端登录后此处自动恢复；或在 ZCode 里运行 /tokenbank 配对登录</span></div>';
       return panel.innerHTML = html;
     }
     if (!data || data.success !== true) {
@@ -213,7 +216,9 @@
       html =
         '<div class="ztb-head">' + logoSvgSmall("ztb-logo").outerHTML + '<span class="ztb-title">TOKENBANK</span></div>' +
         '<div class="ztb-err">' + esc(msg) + "</div>" +
-        '<div class="ztb-sub"><span>点右上 ↻ 重试</span></div>';
+        '<button class="ztb-primary" data-ztb-open-portal>打开连接网页 ↗</button>' +
+        (flash ? flashHtml() : "") +
+        '<div class="ztb-sub"><span>连接失败时可直接打开 TokenBank 网页端；稍后再点挂件按钮自动重试</span></div>';
       panel.classList.add("ztb-error");
       return panel.innerHTML = html;
     }
@@ -450,7 +455,17 @@
   }
 
   function openPortal() {
-    if (!hasAction()) return;
+    if (!hasAction()) {
+      // preload 桥缺失（旧版注入）：退回 renderer 直接开新窗
+      try {
+        window.open("https://bank.skillpie.cn", "_blank", "noopener,noreferrer");
+        flash = { kind: "ok", text: "已在浏览器打开 TokenBank 网页端" };
+      } catch (e) {
+        flash = { kind: "err", text: "无法打开网页端，请手动访问 bank.skillpie.cn" };
+      }
+      renderPanel();
+      return;
+    }
     api
       .tokenbankAction({ op: "open-portal" })
       .then(function (res) {
@@ -471,6 +486,15 @@
         flash = { kind: "err", text: String((err && err.message) || err) };
         renderPanel();
       });
+  }
+
+  // 点击挂件、数据仍是连接失败时，自动弹出连接网页（60s 节流，避免连点开一堆标签页）
+  function maybeAutoOpenPortal(data) {
+    if (!data || data.success === true) return;
+    var now = Date.now();
+    if (now - lastAutoPortAt < 60000) return;
+    lastAutoPortAt = now;
+    openPortal();
   }
 
   /* ---------- 面板开合 / 定位 ---------- */
@@ -496,7 +520,10 @@
     diag.panelOpens++;
     btn && btn.setAttribute("data-ztb-open", "1");
     fetchData(false).then(function (data) {
-      if (panelOpen && data) setPanelContent(data);
+      if (panelOpen && data) {
+        setPanelContent(data);
+        maybeAutoOpenPortal(data);  // 连接失败：点击挂件自动弹出连接网页
+      }
     });
   }
 

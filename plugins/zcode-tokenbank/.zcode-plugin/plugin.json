@@ -1,6 +1,6 @@
 {
   "name": "zcode-tokenbank",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Connect ZCode to https://bank.skillpie.cn (TokenBank): pair-login, balance & check-in, token trading, credential deposits, free models. Zero-dependency MCP server over stdio.",
   "description_i18n": {
     "en": "Connect ZCode to https://bank.skillpie.cn (TokenBank): pair-login, balance & check-in, token trading, credential deposits, free models. Zero-dependency MCP server over stdio.",
