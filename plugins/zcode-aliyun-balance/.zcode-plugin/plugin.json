@@ -1,10 +1,10 @@
 {
   "name": "zcode-aliyun-balance",
-  "version": "0.3.2",
-  "description": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",
+  "version": "0.3.3",
+  "description": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",
   "description_i18n": {
-    "en": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",
-    "zh-CN": "ZCode 阿里云余额与代金券看板：一条命令查看「还能花的钱」= 代金券余额 + 账户余额，支持多个账号逐个查询并汇总合计；聊天输入框上方可显示余额悬浮窗，内置快捷添加账号（先只读验证连通性再保存），5 分钟缓存，可选的会话启动余额行。只读访问 BSS OpenAPI V3（ACS3-HMAC-SHA256）。"
+    "en": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",
+    "zh-CN": "ZCode 阿里云余额与代金券看板：一条命令查看「还能花的钱」= 代金券余额 + 账户余额，支持多个账号逐个查询并汇总合计；聊天输入框上方可显示余额悬浮窗，内置快捷添加账号（先只读验证连通性再保存），5 分钟缓存，可选的会话启动余额行。悬浮窗守护进程运行在 ZCode 会话作业之外并常驻，打开 ZCode 窗口数秒内自动注入，无需等待会话或生成事件。只读访问 BSS OpenAPI V3（ACS3-HMAC-SHA256）。"
   },
   "author": {
     "name": "zcodemarket"

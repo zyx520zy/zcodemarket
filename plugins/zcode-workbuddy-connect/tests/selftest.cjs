@@ -86,6 +86,10 @@ check('auth headers omit empty identity fields', () => {
 })
 
 // Real 2026-12-05 shape: expired gift, 81.8 gift, two gifts, monthly 500.
+// 固定日期 + 固定 now：上面两个解析校验永不漂移。走真实时钟的测试（credit_snapshot）
+// 用 shiftedCreditsBody()，把每个日期整体平移到现在，避免 soon-gift 到期后断言过期。
+const CREDITS_ANCHOR_MS = Date.parse('2026-12-05 12:00:00')
+
 const creditsBody = {
   code: 0,
   data: {
@@ -100,6 +104,21 @@ const creditsBody = {
       },
     },
   },
+}
+
+/** creditsBody 的每个日期整体平移到「现在」（相对锚点 2026-12-05 12:00），形状不变。 */
+function shiftedCreditsBody () {
+  const delta = Date.now() - CREDITS_ANCHOR_MS
+  const fmt = (ms) => {
+    const d = new Date(ms)
+    const p = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  }
+  const shift = (s) => (s ? fmt(Date.parse(s) + delta) : '')
+  const accounts = creditsBody.data.Response.Data.Accounts.map((a) => ({
+    ...a, ExpiredTime: shift(a.ExpiredTime), CycleEndTime: shift(a.CycleEndTime),
+  }))
+  return { code: 0, data: { Response: { Data: { Accounts: accounts } } } }
 }
 
 check('credits: cycle/precise fields add up and expired gifts are dropped', () => {
@@ -507,7 +526,7 @@ const oauthFetch = async (url, opts) => {
     global.fetch = async (url, opts = {}) => {
       const auth = String((opts.headers && opts.headers.Authorization) || '')
       if (auth.includes('good-token')) {
-        return { ok: true, status: 200, async text() { return JSON.stringify(creditsBody) } }
+        return { ok: true, status: 200, async text() { return JSON.stringify(shiftedCreditsBody()) } }
       }
       throw new Error('network down')
     }

@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 // 阿里云余额悬浮窗：把 badge-renderer.js 通过 CDP 注入 ZCode 渲染进程，并作为单实例守护进程
 // 定时刷新（默认 60s 检查一次；底层仍走 aliyun-balance 的 5 分钟缓存，--refresh 才真正调 API）。
-// 只读，不修改 ZCode 安装文件；ZCode 重启后由下一次 SessionStart 钩子（badge ensure）重新拉起。
+// 只读，不修改 ZCode 安装文件。
+//
+// 守护进程由 SessionStart 钩子（badge ensure）经 WMI 在 ZCode 的作业之外拉起（Windows：
+// 会话钩子进程在 KILL_ON_JOB_CLOSE 作业里，普通 spawn 的「后台」进程会随 ZCode 退出一起被杀）。
+// 出作业后守护进程常驻：CDP 断开时以 3s 快节奏重连，ZCode 重新打开后几秒内自动重新注入，
+// 不等下一次会话/生成事件。
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { loadConfig, overviewAccounts, quickAddAccount, stateDir } from './aliyun-balance.mjs'
 import { buildReport } from './report.mjs'
@@ -15,10 +20,16 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SELF = fileURLToPath(import.meta.url)
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
 const RENDERER_VERSION = 4
+/** 守护进程协议版本：ensure 发现健康检查的版本不一致时替换旧进程。 */
+const BADGE_DAEMON_VERSION = '0.3.3'
 const DEFAULT_HTTP_PORT = 57321
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
+/** 连不上 CDP 时的重连节奏：ZCode 一打开就注入，而不是等下一轮 60s 轮询。 */
+const FAST_RETRY_MS = 3000
 const REFRESH_EVENT = '[zcb-aliyun-badge:refresh]'
+/** WMI 出作业启动时带进新进程的环境变量白名单（WMI 新进程拿不到钩子里注入的变量）。 */
+const ENV_SNAPSHOT_KEYS = ['ZCODE_HOME', 'ZCODE_PLUGIN_DATA', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'PATH', 'SystemRoot']
 
 function badgeLog (obj) {
   try {
@@ -44,9 +55,69 @@ function parseArgs (argv) {
     httpPort: num(opt('port'), DEFAULT_HTTP_PORT),
     cdpPort: num(opt('cdp-port'), num(process.env.ZCODE_BADGE_CDP_PORT, DEFAULT_CDP_PORT)),
     intervalMs: Math.max(15000, num(opt('interval'), DEFAULT_INTERVAL_MS)),
+    envFile: String(opt('env-file', '') || ''),
     json: flag('json'),
     quiet: flag('quiet'),
   }
+}
+
+// ---------- 窗口打开即注入：出作业常驻 + 快节奏重连 ----------
+
+/** 把出作业的新进程需要的环境变量快照交给 hook 写的 JSON（--env-file），由守护进程启动时补上。 */
+function writeEnvSnapshot (envFile) {
+  try {
+    const snap = {}
+    for (const key of ENV_SNAPSHOT_KEYS) {
+      const v = process.env[key]
+      if (v) snap[key] = String(v)
+    }
+    fs.writeFileSync(envFile, JSON.stringify(snap), 'utf8')
+    return true
+  } catch { return false }
+}
+
+/** 启动时读回快照：只补本进程缺失的变量，不覆盖真实环境。 */
+function applyEnvSnapshot (envFile) {
+  if (!envFile) return
+  try {
+    const snap = JSON.parse(fs.readFileSync(envFile, 'utf8'))
+    for (const [key, value] of Object.entries(snap)) {
+      if ((typeof value === 'string' || typeof value === 'number') && value && !process.env[key]) {
+        process.env[key] = String(value)
+      }
+    }
+  } catch { /* 快照读不到不影响运行 */ }
+}
+
+/**
+ * 经 WMI `Win32_Process.Create` 把守护进程提到 ZCode 会话作业之外（Windows）。
+ * 由 WmiPrvSE 创建的新进程不随 ZCode 退出被杀；WMI 只传命令行+工作目录，环境是
+ * 用户注册表环境 —— 需要传递的变量走 --env-file 快照。返回是否创建成功（PID 非 0）。
+ */
+function spawnOutsideJob ({ exe, args, cwd }) {
+  if (process.platform !== 'win32') return false
+  try {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    if (!fs.existsSync(ps)) return false
+    // 命令行整体包双引号；内嵌双引号转义（与子进程 spawn 一致，两端有引号才归 CreateProcess）。
+    const cmdLine = [exe, ...args].map((a) => '"' + String(a).replace(/"/g, '\\"') + '"').join(' ')
+    // PowerShell 单引号字符串里唯一的转义就是把 ' 写成 ''；反斜杠无需处理。
+    const script =
+      "$ErrorActionPreference = 'Stop'\n" +
+      "$ProgressPreference = 'SilentlyContinue'\n" +
+      "$su = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }\n" +
+      "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '" +
+      cmdLine.replace(/'/g, "''") + "'; CurrentDirectory = '" + String(cwd).replace(/'/g, "''") +
+      "'; ProcessStartupInformation = $su }\n" +
+      "'PID=' + $r.ProcessId + ' RV=' + $r.ReturnValue\n"
+    const encoded = Buffer.from(script, 'utf16le').toString('base64')
+    // 超时给足 3s：钩子的 timeoutMs 只有 4s，WMI 冷启动约 0.4s。
+    const out = execFileSync(ps, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+      timeout: 3000, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const m = /PID=(\d+)\s+RV=0/.exec(out || '')
+    return Boolean(m && Number(m[1]) > 0)
+  } catch { return false }
 }
 
 // ---------- CDP ----------
@@ -250,8 +321,9 @@ async function daemonHealth (port) {
   } catch { return null }
 }
 
-function spawnDaemon ({ httpPort, cdpPort, intervalMs }) {
+function spawnDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
   const args = [SELF, 'daemon', '--port', String(httpPort), '--cdp-port', String(cdpPort), '--interval', String(intervalMs)]
+  if (envFile) args.push('--env-file', envFile)
   const child = spawn(process.execPath, args, {
     detached: true,
     stdio: 'ignore',
@@ -295,7 +367,8 @@ async function stopDaemon (port) {
 
 // ---------- 守护进程 ----------
 
-async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
+async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
+  applyEnvSnapshot(envFile) // 出作业启动时补回 ZCODE_HOME 等环境，必须先于 stateDir() 的第一次调用
   const startedAt = Date.now()
   let latest = null
   let cdp = null
@@ -327,7 +400,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     let payload = {}
     try { payload = body ? JSON.parse(body) : {} } catch { payload = {} }
     if (url.pathname === '/health') {
-      return reply(200, { ok: true, pid: process.pid, since: startedAt, cdp: !!cdp, injected: !!(cdp && latest), lastOkAt, lastError })
+      return reply(200, { ok: true, version: BADGE_DAEMON_VERSION, pid: process.pid, since: startedAt, cdp: !!cdp, injected: !!(cdp && latest), lastOkAt, lastError })
     }
     if (url.pathname === '/balance') {
       if (!latest) return reply(503, { ok: false, error: lastError || '还没有数据' })
@@ -404,7 +477,10 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
         void loop(true)
       }
     })
-    cdp.ws.addEventListener('close', () => { cdp = null })
+    cdp.ws.addEventListener('close', () => {
+      cdp = null
+      void loop(true) // 页面/进程消失立即重连，ZCode 重开时不用等下一轮轮询
+    })
     try { await cdp.send('Runtime.enable') } catch { /* 老版本没有也不影响 */ }
     badgeLog({ event: 'cdp-connected', target: found.page.id, title: found.page.title })
     return cdp
@@ -448,10 +524,16 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     })()
   }
 
-  // 先出一版数据，再进入定时循环。
+  // 先出一版数据，再进入定时循环：CDP 在线时按常规节奏轮询，
+  // 断开后自动换 3s 快节奏，ZCode 重新打开（调试端口恢复）后几秒内重新注入。
   await loop(true)
-  const timer = setInterval(() => { void loop(false) }, intervalMs)
-  timer.unref && timer.unref()
+  let nextTimer = null
+  const schedule = () => {
+    const delay = (cdp && !cdp.closed) ? intervalMs : FAST_RETRY_MS
+    nextTimer = setTimeout(() => { void loop(false); schedule() }, delay)
+    nextTimer.unref && nextTimer.unref()
+  }
+  schedule()
 }
 
 // ---------- 终端命令 ----------
@@ -461,10 +543,10 @@ function usage () {
 
 命令：
   start                 启动悬浮窗守护进程（已在跑则复用）
-  ensure                钩子用：没在跑就在后台拉起，立即返回（不输出 JSON）
+  ensure                钩子用：没在跑就在 ZCode 作业之外拉起（常驻，开窗即注入），立即返回
   stop                  停止守护进程
   status                查看守护进程与最近一次余额
-  inject                只注入一次并刷新（不常驻），用于验证窗口位置
+  inject                只注入一次并刷新（不常驻），用于验证位置
   help                  显示本帮助
 
 选项：
@@ -506,9 +588,16 @@ async function cmdEnsure (args) {
   if (!badgeEnabled()) return 0
   try {
     const health = await daemonHealth(args.httpPort)
-    if (health) return 0
-    // 钩子只负责拉起，不等健康检查结果，避免拖慢会话启动。
-    spawnDaemon(args)
+    if (health && health.version === BADGE_DAEMON_VERSION) return 0
+    if (health) await stopDaemon(args.httpPort) // 旧版守护进程：先停再起，否则聊天栏还是旧控件
+    // 出作业启动：守护进程常驻、ZCode 退出也不被杀，下次打开窗口立刻重新注入。
+    // 钩子只负责拉起，不等健康检查结果，避免拖慢会话启动；WMI 不可用时退回作业内 spawn。
+    const envFile = path.join(stateDir(), 'aliyun-badge-env.json')
+    writeEnvSnapshot(envFile)
+    const daemonArgs = ['daemon', '--port', String(args.httpPort), '--cdp-port', String(args.cdpPort), '--interval', String(args.intervalMs), '--env-file', envFile]
+    const outside = spawnOutsideJob({ exe: process.execPath, args: [SELF, ...daemonArgs], cwd: HERE })
+    badgeLog({ event: 'ensure-spawn', outsideJob: !!outside })
+    if (!outside) spawnDaemon({ ...args, envFile })
   } catch { /* 钩子失败不能阻塞会话 */ }
   return 0
 }

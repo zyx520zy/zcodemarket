@@ -7,11 +7,17 @@
  *
  * 只读展示账号（不回显令牌）；不修改 ZCode 安装文件。与阿里云余额悬浮窗共存：
  * 独立 HOST_ID / localStorage key / window 全局 / 控制端口（57322）。
+ *
+ * 守护进程由 SessionStart 钩子（switch-badge ensure）经 WMI 在 ZCode 的作业之外拉起
+ * （Windows：会话钩子进程在 KILL_ON_JOB_CLOSE 作业里，普通 spawn 的后台进程会随
+ * ZCode 退出一起被杀）。出作业后守护进程常驻：CDP 断开时以 3s 快节奏重连，ZCode
+ * 重新打开后几秒内自动重新注入，不等下一次会话/生成事件；每日任务也因此不受 ZCode
+ * 开关影响。WMI 新进程只有用户注册表环境，ZCODE_PLUGIN_DATA 等靠 --env-file 快照补回。
  */
 const fs = require('fs')
 const path = require('path')
 const http = require('http')
-const { spawn } = require('child_process')
+const { spawn, execFileSync } = require('child_process')
 const { dispatch } = require('../lib/actions.cjs')
 const S = require('../lib/store.cjs')
 const E = require('../lib/switch-events.cjs')
@@ -21,14 +27,18 @@ const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
 const RENDERER_VERSION = 7
 /** 守护进程协议版本：与旧版不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.4.6'
+const DAEMON_VERSION = '0.4.7'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
+/** 连不上 CDP 时的重连节奏：ZCode 一打开就注入，而不是等下一轮 60s 轮询。 */
+const FAST_RETRY_MS = 3000
 /** 积分后台刷新间隔：不要太勤，账单网关按账号计时。 */
 const CREDITS_REFRESH_MS = 5 * 60 * 1000
 /** 换号事件文件轮询间隔：只 stat 一个本地文件，足够轻，保证详情页近实时。 */
 const EVENT_POLL_MS = 2000
+/** WMI 出作业启动时带进新进程的环境变量白名单（WMI 新进程拿不到钩子里注入的变量）。 */
+const ENV_SNAPSHOT_KEYS = ['ZCODE_HOME', 'ZCODE_PLUGIN_DATA', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'PATH', 'SystemRoot']
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback)
@@ -50,9 +60,69 @@ function parseArgs (argv) {
     httpPort: num(opt('port'), DEFAULT_HTTP_PORT),
     cdpPort: num(opt('cdp-port'), num(process.env.ZCODE_SWITCH_CDP_PORT, DEFAULT_CDP_PORT)),
     intervalMs: Math.max(15000, num(opt('interval'), DEFAULT_INTERVAL_MS)),
+    envFile: String(opt('env-file', '') || ''),
     json: flag('json'),
     quiet: flag('quiet'),
   }
+}
+
+// ---------- 窗口打开即注入：出作业常驻 + 快节奏重连 ----------
+
+/** 把出作业的新进程需要的环境变量快照交给 hook 写的 JSON（--env-file），由守护进程启动时补上。 */
+function writeEnvSnapshot (envFile) {
+  try {
+    const snap = {}
+    for (const key of ENV_SNAPSHOT_KEYS) {
+      const v = process.env[key]
+      if (v) snap[key] = String(v)
+    }
+    fs.writeFileSync(envFile, JSON.stringify(snap), 'utf8')
+    return true
+  } catch { return false }
+}
+
+/** 启动时读回快照：只补本进程缺失的变量，不覆盖真实环境。 */
+function applyEnvSnapshot (envFile) {
+  if (!envFile) return
+  try {
+    const snap = JSON.parse(fs.readFileSync(envFile, 'utf8'))
+    for (const [key, value] of Object.entries(snap)) {
+      if ((typeof value === 'string' || typeof value === 'number') && value && !process.env[key]) {
+        process.env[key] = String(value)
+      }
+    }
+  } catch { /* 快照读不到不影响运行 */ }
+}
+
+/**
+ * 经 WMI `Win32_Process.Create` 把守护进程提到 ZCode 会话作业之外（Windows）。
+ * 由 WmiPrvSE 创建的新进程不随 ZCode 退出被杀；WMI 只传命令行+工作目录，环境是
+ * 用户注册表环境 —— 需要传递的变量走 --env-file 快照。返回是否创建成功（PID 非 0）。
+ */
+function spawnOutsideJob ({ exe, args, cwd }) {
+  if (process.platform !== 'win32') return false
+  try {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    if (!fs.existsSync(ps)) return false
+    // 命令行整体包双引号；内嵌双引号转义（与子进程 spawn 一致，两端有引号才归 CreateProcess）。
+    const cmdLine = [exe, ...args].map((a) => '"' + String(a).replace(/"/g, '\\"') + '"').join(' ')
+    // PowerShell 单引号字符串里唯一的转义就是把 ' 写成 ''；反斜杠无需处理。
+    const script =
+      "$ErrorActionPreference = 'Stop'\n" +
+      "$ProgressPreference = 'SilentlyContinue'\n" +
+      "$su = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }\n" +
+      "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '" +
+      cmdLine.replace(/'/g, "''") + "'; CurrentDirectory = '" + String(cwd).replace(/'/g, "''") +
+      "'; ProcessStartupInformation = $su }\n" +
+      "'PID=' + $r.ProcessId + ' RV=' + $r.ReturnValue\n"
+    const encoded = Buffer.from(script, 'utf16le').toString('base64')
+    // 超时给足 3s：钩子的 timeoutMs 只有 4s，WMI 冷启动约 0.4s。
+    const out = execFileSync(ps, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+      timeout: 3000, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const m = /PID=(\d+)\s+RV=0/.exec(out || '')
+    return Boolean(m && Number(m[1]) > 0)
+  } catch { return false }
 }
 
 // ---------- CDP ----------
@@ -301,8 +371,10 @@ async function openExternal (url) {
   return spawnOpen({ cmd: 'explorer.exe', args: [target] }, target)
 }
 
-function spawnDaemon ({ httpPort, cdpPort, intervalMs }) {
-  const child = spawn(process.execPath, [SELF, 'daemon', '--port', String(httpPort), '--cdp-port', String(cdpPort), '--interval', String(intervalMs)], {
+function spawnDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
+  const args = [SELF, 'daemon', '--port', String(httpPort), '--cdp-port', String(cdpPort), '--interval', String(intervalMs)]
+  if (envFile) args.push('--env-file', envFile)
+  const child = spawn(process.execPath, args, {
     detached: true, stdio: 'ignore', windowsHide: true,
     env: { ...process.env, ZCODE_WORKBUDDY_SWITCH_DAEMON: '1' },
   })
@@ -365,14 +437,23 @@ async function cmdEnsure (args) {
     const health = await daemonHealth(args.httpPort)
     if (health && health.version === DAEMON_VERSION) return 0
     if (health) await stopDaemon(args.httpPort) // 旧版：让新进程接管，否则聊天栏还是旧控件
-    spawnDaemon(args) // 钩子只负责拉起，不等健康检查结果，避免拖慢会话启动
+    // 出作业启动：守护进程常驻、ZCode 退出也不被杀，下次打开窗口立刻重新注入。
+    // 钩子只负责拉起，不等健康检查结果，避免拖慢会话启动；WMI 不可用时退回作业内 spawn。
+    let envFile = ''
+    try { envFile = path.join(S.dataDir(), 'switch-env.json') } catch { /* 数据目录拿不到时仍可启动 */ }
+    if (envFile) writeEnvSnapshot(envFile)
+    const daemonArgs = ['daemon', '--port', String(args.httpPort), '--cdp-port', String(args.cdpPort), '--interval', String(args.intervalMs)]
+    if (envFile) daemonArgs.push('--env-file', envFile)
+    const outside = spawnOutsideJob({ exe: process.execPath, args: [SELF, ...daemonArgs], cwd: HERE })
+    if (!outside) spawnDaemon({ ...args, envFile })
   } catch { /* 钩子失败不能阻塞会话 */ }
   return 0
 }
 
 // ---------- 守护进程 ----------
 
-async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
+async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
+  applyEnvSnapshot(envFile) // 出作业启动时补回 ZCODE_PLUGIN_DATA 等环境，必须先于 dataDir() 的第一次调用
   const startedAt = Date.now()
   let latest = null
   let cdp = null
@@ -572,7 +653,10 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     try { found = await findChatPage(cdpPort) } catch { found = null }
     if (!found) return null
     cdp = found.cdp
-    cdp.ws.addEventListener('close', () => { cdp = null })
+    cdp.ws.addEventListener('close', () => {
+      cdp = null
+      void loop(true) // 页面/进程消失立即重连，ZCode 重开时不用等下一轮轮询
+    })
     return cdp
   }
 
@@ -675,9 +759,16 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs }) {
     })()
   }
 
+  // 先出一版数据，再进入定时循环：CDP 在线时按常规节奏轮询，
+  // 断开后自动换 3s 快节奏，ZCode 重新打开（调试端口恢复）后几秒内重新注入。
   await loop(true)
-  const timer = setInterval(() => { void loop(false) }, intervalMs)
-  timer.unref && timer.unref()
+  let nextTimer = null
+  const schedule = () => {
+    const delay = (cdp && !cdp.closed) ? intervalMs : FAST_RETRY_MS
+    nextTimer = setTimeout(() => { void loop(false); schedule() }, delay)
+    nextTimer.unref && nextTimer.unref()
+  }
+  schedule()
 
   // 自动挑号由免费模型代理进程写入 switch-events.json（tmp + rename 原子替换）。
   // fs.watch 在文件被替换后会失效（Linux 上监听的是旧 inode），所以改为轻量轮询
@@ -701,7 +792,7 @@ function usage () {
 
 命令：
   start                 启动账号切换控件守护进程（已在跑则复用）
-  ensure                钩子用：没在跑就在后台拉起，立即返回
+  ensure                钩子用：没在跑就在 ZCode 作业之外拉起（常驻，开窗即注入），立即返回
   stop                  停止守护进程
   status                查看守护进程、当前账号与今日任务进度
   daily                 立即执行一次已开启的每日任务（签到/兑换/点亮）
