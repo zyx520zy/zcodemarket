@@ -88,12 +88,12 @@ footer a{color:var(--ink2)}
 <div class="head">
   <h1>ZCode plugin marketplace</h1>
   <p>A GitHub-based plugin marketplace for ZCode. Add this repo as a marketplace source to install the plugins below; this page offers browsing and live filtering, generated from marketplace.json.</p>
-  <div class="stats"><span>27 plugins</span><span>4 categories</span><span>7 third-party sources</span></div>
+  <div class="stats"><span>28 plugins</span><span>4 categories</span><span>7 third-party sources</span></div>
   <div class="addbox">Add marketplace: Plugin Marketplace → Add → Add Plugin Marketplace, paste <code>zyx520zy/zcodemarket</code></div>
-  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>16</small></button> <button data-target="#cat-productivity">Productivity<small>6</small></button> <button data-target="#cat-utilities">Utilities<small>3</small></button> <button data-target="#cat-finance">Finance<small>2</small></button></nav>
+  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>16</small></button> <button data-target="#cat-productivity">Productivity<small>6</small></button> <button data-target="#cat-utilities">Utilities<small>3</small></button> <button data-target="#cat-finance">Finance<small>3</small></button></nav>
   <div class="filterrow">
     <input id="filter" class="filter" type="search" placeholder="Filter plugins (name / description / keyword)…" aria-label="Filter plugins (name / description / keyword)…" autocomplete="off">
-    <span class="count" id="count" aria-live="polite">27 plugins</span>
+    <span class="count" id="count" aria-live="polite">28 plugins</span>
   </div>
 </div>
 
@@ -403,11 +403,11 @@ footer a{color:var(--ink2)}
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-workbuddy-connect" rel="noopener">WorkBuddy for ZCode</a>
-            <span class="badge">v0.4.6</span>
+            <span class="badge">v0.4.8</span>
             <span class="chip">Productivity</span>
             <span class="chip">built-in</span>
           </div>
-          <p>Connect ZCode to your own CodeBuddy / WorkBuddy credits: QR/web sign-in to add accounts, one-click active-account switching (incl. chat-bar quick switch with credits and today&#x27;s task progress), automatic account-pool selection, daily auto check-in, automatic growth-reward redemption, automatic &quot;active today&quot; lighting, region-aware CN + global accounts, model catalog, precise credits and diagnostics. Zero-dependency stdio MCP server with an interactive control-center panel.</p>
+          <p>Connect ZCode to your own CodeBuddy / WorkBuddy credits: QR/web sign-in to add accounts, one-click active-account switching (incl. chat-bar quick switch with credits and today&#x27;s task progress), automatic account-pool selection, daily auto check-in, automatic growth-reward redemption, automatic &quot;active today&quot; lighting, region-aware CN + global accounts, model catalog, precise credits and diagnostics. The chat-bar badge daemon runs outside the ZCode session job and lives on, re-injecting within seconds of the window opening. Zero-dependency stdio MCP server with an interactive control-center panel.</p>
           <div class="kw"><code>workbuddy</code> <code>codebuddy</code> <code>credits</code> <code>check-in</code> <code>auto-checkin</code> <code>growth-rewards</code> <code>daily-active</code> <code>model-catalog</code> <code>qr-login</code> <code>account-switch</code> <code>account-pool</code> <code>mcp-app</code></div>
           <div class="meta">
             <span>zcode-workbuddy-connect · zcodemarket</span>
@@ -464,20 +464,34 @@ footer a{color:var(--ink2)}
     </ul>
   </section>
   <section class="cat" id="cat-finance">
-    <h2>Finance<small>2 plugins</small></h2>
+    <h2>Finance<small>3 plugins</small></h2>
     <ul class="grid">
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-aliyun-balance" rel="noopener">Aliyun Balance</a>
-            <span class="badge">v0.3.2</span>
+            <span class="badge">v0.3.4</span>
             <span class="chip">Finance</span>
             <span class="chip">built-in</span>
           </div>
-          <p>Aliyun balance &amp; cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).</p>
+          <p>Aliyun balance &amp; cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).</p>
           <div class="kw"><code>aliyun</code> <code>balance</code> <code>billing</code> <code>cash-coupon</code> <code>finance</code> <code>multi-account</code></div>
           <div class="meta">
             <span>zcode-aliyun-balance · zcodemarket</span>
             <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-aliyun-balance" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-fox-widget" rel="noopener">Fox Widget</a>
+            <span class="badge">v1.17.2</span>
+            <span class="chip">Finance</span>
+            <span class="chip">built-in</span>
+          </div>
+          <p>ZCode desktop-pet widget (fox / whale) floating above the chat: DeepSeek balance with peak/off-peak pricing, GLM Plan quota, CommandCode triple-window quota, per-vendor daily usage and per-turn cost bubbles, press-bubble message queue, six built-in characters with per-model auto-switching and custom colors, three themes, desktop-pet mode, in-widget auto-update, and optional real-billing reconciliation via read-only Aliyun BSS (auto-detected account, configurable via WHALE_BILL_ACCOUNT).</p>
+          <div class="kw"><code>deepseek</code> <code>balance</code> <code>widget</code> <code>whale</code> <code>usage</code> <code>pricing</code> <code>desktop-pet</code> <code>billing</code></div>
+          <div class="meta">
+            <span>zcode-fox-widget · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-fox-widget" rel="noopener">repo</a>
           </div>
         </li>
         <li>

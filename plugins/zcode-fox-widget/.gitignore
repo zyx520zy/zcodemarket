@@ -1,0 +1,20 @@
+# 运行时与开发过程中的产物，不应入库
+.mimosa/
+node_modules/
+*.log
+
+# 本机数据目录（配置、账本、Electron 运行时）不在这里，但以防有人拷贝进来
+desktop-runtime/
+
+# 宿主 agent 在本目录工作时留下的本地状态（WorkBuddy 的项目记忆、ZCode 的临时产物）
+.workbuddy/
+.zcode/
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# README 插画的本地渲染预览（只用于审阅，不入库）
+docs/readme/previews/

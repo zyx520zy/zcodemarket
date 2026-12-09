@@ -723,6 +723,35 @@
         "restore",
         "snapshot"
       ]
+    },
+    {
+      "name": "zcode-fox-widget",
+      "source": "./plugins/zcode-fox-widget",
+      "version": "1.17.2",
+      "displayName": "Fox Widget",
+      "displayName_i18n": {
+        "en": "Fox Widget",
+        "zh-CN": "狐娘小挂件"
+      },
+      "description": "ZCode desktop-pet widget (fox / whale) floating above the chat: DeepSeek balance with peak/off-peak pricing, GLM Plan quota, CommandCode triple-window quota, per-vendor daily usage and per-turn cost bubbles, press-bubble message queue, six built-in characters with per-model auto-switching and custom colors, three themes, desktop-pet mode, in-widget auto-update, and optional real-billing reconciliation via read-only Aliyun BSS (auto-detected account, configurable via WHALE_BILL_ACCOUNT).",
+      "description_i18n": {
+        "en": "ZCode desktop-pet widget (fox / whale) floating above the chat: DeepSeek balance with peak/off-peak pricing, GLM Plan quota, CommandCode triple-window quota, per-vendor daily usage and per-turn cost bubbles, press-bubble message queue, six built-in characters with per-model auto-switching and custom colors, three themes, desktop-pet mode, in-widget auto-update, and optional real-billing reconciliation via read-only Aliyun BSS (auto-detected account, configurable via WHALE_BILL_ACCOUNT).",
+        "zh-CN": "ZCode 桌面宠物挂件（狐娘 / 鲸鱼），浮在聊天界面上方：DeepSeek 余额与峰谷计价、GLM Plan 套餐配额、CommandCode 三重额度、按厂商今日用量与每轮消耗气泡、按压泡泡消息队列、六套内置角色（按模型自动换装、气泡配色自定义）、三套主题、桌宠模式、挂件内自动更新，并可通过只读阿里云 BSS 接入真实账单对账（自动探测消费账号，可用 WHALE_BILL_ACCOUNT 指定）。"
+      },
+      "author": {
+        "name": "zcodemarket"
+      },
+      "category": "finance",
+      "keywords": [
+        "deepseek",
+        "balance",
+        "widget",
+        "whale",
+        "usage",
+        "pricing",
+        "desktop-pet",
+        "billing"
+      ]
     }
   ]
 }
