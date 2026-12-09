@@ -14,10 +14,7 @@
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/dist/mcp/server.js"
-      ],
-      "env": {
-        "ZCODE_BEAUTIFY_DATA_DIR": "${ZCODE_PLUGIN_DATA}"
-      }
+      ]
     }
   },
   "category": "themes"
