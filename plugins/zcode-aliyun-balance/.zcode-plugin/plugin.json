@@ -1,6 +1,6 @@
 {
   "name": "zcode-aliyun-balance",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",
   "description_i18n": {
     "en": "Aliyun balance & cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).",

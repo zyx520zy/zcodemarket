@@ -590,7 +590,7 @@
     {
       "name": "zcode-aliyun-balance",
       "source": "./plugins/zcode-aliyun-balance",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "displayName": "Aliyun Balance",
       "displayName_i18n": {
         "en": "Aliyun Balance",
@@ -644,7 +644,7 @@
     {
       "name": "zcode-workbuddy-connect",
       "source": "./plugins/zcode-workbuddy-connect",
-      "version": "0.4.7",
+      "version": "0.4.8",
       "displayName": "WorkBuddy for ZCode",
       "displayName_i18n": {
         "en": "WorkBuddy for ZCode",

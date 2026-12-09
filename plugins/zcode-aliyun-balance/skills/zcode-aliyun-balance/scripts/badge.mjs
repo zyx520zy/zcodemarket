@@ -21,7 +21,7 @@ const SELF = fileURLToPath(import.meta.url)
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
 const RENDERER_VERSION = 4
 /** 守护进程协议版本：ensure 发现健康检查的版本不一致时替换旧进程。 */
-const BADGE_DAEMON_VERSION = '0.3.3'
+const BADGE_DAEMON_VERSION = '0.3.4'
 const DEFAULT_HTTP_PORT = 57321
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
@@ -206,26 +206,51 @@ async function evaluate (cdp, expression, { awaitPromise = true } = {}) {
   return out && out.result ? out.result.value : undefined
 }
 
-/** 找到真正的聊天窗口（有 composer 的那个），设置窗口不算。 */
+/** 聊天页候选排序：restoreSession 的恢复页最先，其次是 index.html；设置页等排最后。 */
+export function rankChatPage (t) {
+  const url = String((t && t.url) || '')
+  return (/restoreSession=true/.test(url) ? 0 : 1) + (/index\.html/.test(url) ? 0 : 2)
+}
+
+/** 从 /json 页面列表挑出 CDP 页面并按聊天页优先排序（纯函数，供自测）。 */
+export function pickChatTargets (pages) {
+  return (pages || [])
+    .filter((t) => t && t.type === 'page' && t.webSocketDebuggerUrl)
+    .sort((a, b) => rankChatPage(a) - rankChatPage(b))
+}
+
+/**
+ * 找到聊天窗口：优先带 composer 的页面（会话已挂载的正常情况）；全部没有时退而注入
+ * 排序最靠前的聊天页 —— 恢复期聊天页在第一条消息发出前还没有 composer，若不注入，
+ * 悬浮窗要等「发起对话」后才出现。渲染脚本自带 1.2s 定位轮询，composer 出现后自动
+ * 对齐默认位置。
+ */
 async function findChatPage (cdpPort, { createConnection = true } = {}) {
-  const pages = await cdpPages(cdpPort)
-  const ordered = pages.slice().sort((a, b) => {
-    const score = (t) => (/restoreSession=true/.test(t.url) ? 0 : 1) + (/index\.html/.test(t.url) ? 0 : 2)
-    return score(a) - score(b)
-  })
-  for (const page of ordered) {
+  const candidates = pickChatTargets(await cdpPages(cdpPort))
+  for (const page of candidates) {
     const cdp = new Cdp(page.webSocketDebuggerUrl)
     try {
       await cdp.open()
       const hasComposer = await evaluate(cdp, `!!document.querySelector('.chat-composer-input-surface')`)
-      if (!hasComposer) { cdp.close(); continue }
-      if (!createConnection) { cdp.close(); return page }
-      return { page, cdp }
+      if (hasComposer) {
+        if (!createConnection) { cdp.close(); return page }
+        return { page, cdp }
+      }
+      cdp.close()
     } catch {
       cdp.close()
     }
   }
-  return null
+  if (!candidates.length) return null
+  if (!createConnection) return candidates[0]
+  const cdp = new Cdp(candidates[0].webSocketDebuggerUrl)
+  try {
+    await cdp.open()
+    return { page: candidates[0], cdp }
+  } catch {
+    cdp.close()
+    return null
+  }
 }
 
 const rendererSource = () => fs.readFileSync(RENDERER_FILE, 'utf8')
@@ -470,6 +495,12 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
     cdp = found.cdp
     // 点击悬浮窗刷新 → 渲染进程 console.debug → 这里收到事件后强制刷新。
     cdp.onEvent((msg) => {
+      if (msg.method === 'Runtime.executionContextsCleared') {
+        // 页面导航把注入的 DOM 清了（恢复页 → 会话页等）：立即重新注入，不等下一轮轮询。
+        forceNext = true
+        void loop(true)
+        return
+      }
       if (msg.method !== 'Runtime.consoleAPICalled') return
       const values = (msg.params && msg.params.args || []).map((a) => a && (a.value ?? a.description)).filter((v) => typeof v === 'string')
       if (values.some((v) => v.includes(REFRESH_EVENT))) {

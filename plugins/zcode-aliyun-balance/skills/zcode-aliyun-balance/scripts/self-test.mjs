@@ -7,7 +7,7 @@ import { buildSignedRequest } from './bss-client.mjs'
 import { normalizeBalance, normalizeCoupons, spendableCents } from './normalize.mjs'
 import { DEFAULT_ALIAS, parseAccounts, selectAccounts, validAlias } from './accounts.mjs'
 import { buildReport, formatReport, formatSessionLine } from './report.mjs'
-import { toBadgePayload } from './badge.mjs'
+import { pickChatTargets, toBadgePayload } from './badge.mjs'
 import { quickAddAccount, translateError } from './aliyun-balance.mjs'
 
 const CR_HASH = {
@@ -107,6 +107,17 @@ function unitTests(check) {
   check('badge: per-account totals are coupon + cash', badge.accounts.map((a) => a.total).join() === '1.10,2.25,')
   check('badge: a failed account carries its readable error', badge.accounts[2].ok === false &&
     badge.accounts[2].error === 'no permission（Forbidden）' && badge.missing.join() === 'c')
+
+  // 恢复期聊天页没有 composer 也要被选中（打开 ZCode 立即注入），排序恢复页 > index > 设置页。
+  const picked = pickChatTargets([
+    { type: 'page', webSocketDebuggerUrl: 'ws://d/3', url: 'settings.html' },
+    { type: 'worker', url: 'index.html' },
+    { type: 'page', webSocketDebuggerUrl: 'ws://d/2', url: 'index.html' },
+    { type: 'page', webSocketDebuggerUrl: 'ws://d/1', url: 'index.html?restoreSession=true' },
+  ])
+  check('badge: restore-phase chat page is picked without a composer',
+    picked.length === 3 && /restoreSession=true/.test(picked[0].url) &&
+    picked[1].url === 'index.html' && picked[2].url === 'settings.html')
 
   check('quickAdd: translateError maps common codes',
     translateError('NoCredentials').includes('未配置') &&

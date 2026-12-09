@@ -27,7 +27,7 @@ const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
 const RENDERER_VERSION = 7
 /** 守护进程协议版本：与旧版不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.4.7'
+const DAEMON_VERSION = '0.4.8'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
@@ -134,6 +134,7 @@ class Cdp {
     this.pending = new Map()
     this.ws = null
     this.closed = true
+    this.listeners = new Set()
   }
 
   async open () {
@@ -147,6 +148,10 @@ class Cdp {
         this.pending.delete(msg.id)
         if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)))
         else resolve(msg.result)
+        return
+      }
+      for (const fn of this.listeners) {
+        try { fn(msg) } catch { /* 监听器自己兜底 */ }
       }
     })
     this.ws.addEventListener('close', () => {
@@ -164,6 +169,8 @@ class Cdp {
     })
     this.closed = false
   }
+
+  onEvent (fn) { this.listeners.add(fn) }
 
   send (method, params = {}, timeoutMs = 10000) {
     if (this.closed) return Promise.reject(new Error('CDP 未连接'))
@@ -201,21 +208,44 @@ async function evaluate (cdp, expression, { awaitPromise = true } = {}) {
   return out && out.result ? out.result.value : undefined
 }
 
+/** 聊天页候选排序：restoreSession 的恢复页最先，其次是 index.html；设置页等排最后。 */
+function rankChatPage (t) {
+  const url = String((t && t.url) || '')
+  return (/restoreSession=true/.test(url) ? 0 : 1) + (/index\.html/.test(url) ? 0 : 2)
+}
+
+/** 从 /json 页面列表挑出 CDP 页面并按聊天页优先排序（纯函数，供自测）。 */
+function pickChatTargets (pages) {
+  return (pages || [])
+    .filter((t) => t && t.type === 'page' && t.webSocketDebuggerUrl)
+    .sort((a, b) => rankChatPage(a) - rankChatPage(b))
+}
+
+/**
+ * 找到聊天窗口：优先带 composer 的页面（会话已挂载的正常情况）；全部没有时退而注入
+ * 排序最靠前的聊天页 —— 恢复期聊天页在第一条消息发出前还没有 composer，若不注入，
+ * 徽标要等「发起对话」后才出现。渲染脚本自带 1.2s 定位轮询，composer 出现后自动
+ * 对齐默认位置。
+ */
 async function findChatPage (cdpPort) {
-  const pages = await cdpPages(cdpPort)
-  const ordered = pages.slice().sort((a, b) => {
-    const score = (t) => (/restoreSession=true/.test(t.url) ? 0 : 1) + (/index\.html/.test(t.url) ? 0 : 2)
-    return score(a) - score(b)
-  })
-  for (const page of ordered) {
+  const candidates = pickChatTargets(await cdpPages(cdpPort))
+  for (const page of candidates) {
     const cdp = new Cdp(page.webSocketDebuggerUrl)
     try {
       await cdp.open()
-      if (!await evaluate(cdp, `!!document.querySelector('.chat-composer-input-surface')`)) { cdp.close(); continue }
-      return { page, cdp }
+      if (await evaluate(cdp, `!!document.querySelector('.chat-composer-input-surface')`)) return { page, cdp }
+      cdp.close()
     } catch { cdp.close() }
   }
-  return null
+  if (!candidates.length) return null
+  const cdp = new Cdp(candidates[0].webSocketDebuggerUrl)
+  try {
+    await cdp.open()
+    return { page: candidates[0], cdp }
+  } catch {
+    cdp.close()
+    return null
+  }
 }
 
 function rendererSource (port) {
@@ -657,6 +687,14 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
       cdp = null
       void loop(true) // 页面/进程消失立即重连，ZCode 重开时不用等下一轮轮询
     })
+    cdp.onEvent((msg) => {
+      if (msg.method === 'Runtime.executionContextsCleared') {
+        // 页面导航把注入的 DOM 清了（恢复页 → 会话页等）：立即重新注入，不等下一轮轮询。
+        forceNext = true
+        void loop(true)
+      }
+    })
+    try { await cdp.send('Runtime.enable') } catch { /* 老版本没有也不影响 */ }
     return cdp
   }
 
@@ -902,7 +940,7 @@ async function run (argv, { stdout = console.log, stderr = console.error } = {})
 }
 
 // 供测试复用（纯命令构造，不会真的打开浏览器）。
-module.exports = { openCommand, openExternal }
+module.exports = { openCommand, openExternal, pickChatTargets }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
   run(process.argv.slice(2)).then((code) => { if (code) process.exitCode = code })

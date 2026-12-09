@@ -599,6 +599,21 @@ const oauthFetch = async (url, opts) => {
     assert.deepStrictEqual(B.openCommand('linux', url), { cmd: 'xdg-open', args: [url] })
   })
 
+  // 恢复期聊天页没有 composer 也要被选中（打开 ZCode 立即注入），排序恢复页 > index > 设置页。
+  check('badge: restore-phase chat pages are picked even without a composer', () => {
+    const B = require('../scripts/switch-badge.cjs')
+    const picked = B.pickChatTargets([
+      { type: 'page', webSocketDebuggerUrl: 'ws://d/3', url: 'file:///settings.html' },
+      { type: 'worker', url: 'file:///index.html' },
+      { type: 'page', webSocketDebuggerUrl: 'ws://d/2', url: 'file:///index.html' },
+      { type: 'page', webSocketDebuggerUrl: 'ws://d/1', url: 'file:///index.html?restoreSession=true' },
+    ])
+    assert.strictEqual(picked.length, 3)
+    assert.match(picked[0].url, /restoreSession=true/)
+    assert.strictEqual(picked[1].url, 'file:///index.html')
+    assert.strictEqual(picked[2].url, 'file:///settings.html')
+  })
+
   await asyncCheck('pool_activate: manual switch clears cooldown, records an event and shows in overview', async () => {
     const prevDir = process.env.ZCODE_PLUGIN_DATA
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-manual-switch-'))
