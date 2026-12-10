@@ -3,7 +3,7 @@
 // 与阿里云余额、WorkBuddy 胶囊互不干扰。安装请求全部发给本机守护进程，
 // 渲染层不直接访问 GitHub，也不接触安装目录。
 (() => {
-  const VERSION = 3
+  const VERSION = 4
   const HOST_ID = 'zcb-plugin-finder'
   const POS_KEY = 'zcb-plugin-finder-pos-v1'
   const API_BASE = 'http://127.0.0.1:__FINDER_PORT__'
@@ -328,7 +328,7 @@
       if (inst) {
         state.installed.set(String(inst.name), inst)
         const fixed = Array.isArray(inst.runtimeFixes) && inst.runtimeFixes.length
-          ? ` · 已自动修正清单 ${inst.runtimeFixes.length} 项` : ''
+          ? ` · 已自动兼容修正 ${inst.runtimeFixes.length} 项` : ''
         setNotice(`已安装 ${inst.name} v${inst.version}${fixed} · 新开对话或重启 ZCode 后生效`)
       }
       state.view = 'list'

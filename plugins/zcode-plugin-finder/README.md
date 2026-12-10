@@ -40,14 +40,15 @@ node "${ZCODE_PLUGIN_ROOT}/scripts/finder-badge.cjs" status
 
 新装的插件需要**新开对话或重启 ZCode** 才加载技能/命令/钩子；本插件自己的胶囊由 SessionStart 钩子拉起，装好后本次会话即可用。
 
-### 清单兼容修正
+### 运行时兼容修正
 
-安装时只改落到缓存里的插件清单，修掉两类在 ZCode 4.1.2 上会让组件不加载的问题：
+安装时只改落到缓存里的安装副本，修掉三类在 ZCode 4.1.2 上会让组件不加载的问题：
 
 - `hooks` 写成目录（如 `"hooks": "hooks"`）时去掉该键 —— ZCode 把字符串当文件路径，会报 `plugin_hook_read_failed`；`hooks/hooks.json` 本来就会被自动发现，删键不丢钩子。
 - 可选项 `userConfig` 没有默认值时补 `""` —— 否则 `${user_config.x}` 展开会报 `plugin_variable_missing`，依赖它的 MCP 服务器直接不启动。
+- MCP 服务器用 LSP 式 `Content-Length` 帧输出时（ZCode 的 stdio 客户端按行解析 JSON，会 `CONNECT_TIMEOUT`）—— 在安装副本里新增 `.zcf-compat/mcp-bridge.cjs`，把 `.mcp.json`（或清单声明的 MCP 配置）里该服务器的入口包一层，做「ZCode 按行 JSON ↔ 子进程 Content-Length 帧」双向转换。不改服务器源码；静态识别不到或本来就用按行 JSON 的服务器不会被包装。
 
-修正项记录在安装记录的 `runtimeFixes` 字段，安装成功提示会显示修正数量。清单名、版本和其他字段一律不改，仓库源码也不会被执行。
+修正项记录在安装记录的 `runtimeFixes` 字段（如 `hooks-dir`、`default:metrics_url`、`mcp-bridge:zcode-tps-monitor`），安装成功提示会显示修正数量。清单名、版本和其他字段一律不改；仓库源码在安装时不会执行——桥只在 ZCode 启动该 MCP 服务器时运行。
 
 ## 安全边界
 

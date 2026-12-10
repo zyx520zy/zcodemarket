@@ -563,7 +563,7 @@
     {
       "name": "zcode-plugin-finder",
       "source": "./plugins/zcode-plugin-finder",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "displayName": "ZCode Plugin Finder",
       "displayName_i18n": {
         "en": "ZCode Plugin Finder",

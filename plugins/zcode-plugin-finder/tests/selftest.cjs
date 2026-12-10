@@ -10,6 +10,7 @@ const assert = require('assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { spawn } = require('child_process')
 
 const ROOT = path.join(__dirname, '..')
 const G = require(path.join(ROOT, 'lib', 'github.cjs'))
@@ -236,6 +237,77 @@ async function main () {
     const manifest = JSON.parse(fs.readFileSync(path.join(storage, 'cache', 'github', 'demo-hooks-file', '0.1.0', '.zcode-plugin', 'plugin.json'), 'utf8'))
     assert.strictEqual(manifest.hooks, 'hooks/hooks.json')
     I.uninstallPlugin({ name: 'demo-hooks-file', storageRoot: storage })
+    fs.rmSync(work, { recursive: true, force: true })
+  })
+
+  await test('LSP-framed MCP server is wrapped with the stdio bridge and speaks line JSON', async () => {
+    const work = mkTemp('zcf-mcp-')
+    const storage = path.join(work, 'storage')
+    const zip = path.join(work, 'repo.zip')
+    const lspServer = [
+      "let buf=Buffer.alloc(0);",
+      "const send=(obj)=>{const b=JSON.stringify(obj);process.stdout.write('Content-Length: '+Buffer.byteLength(b)+'\\r\\n\\r\\n'+b)};",
+      "process.stdin.on('data',(c)=>{buf=Buffer.concat([buf,c]);",
+      "  while(true){const i=buf.indexOf('\\r\\n\\r\\n');if(i<0)break;",
+      "    const m=/Content-Length:\\s*(\\d+)/i.exec(buf.slice(0,i).toString());if(!m)break;",
+      "    const s=i+4,e=s+Number(m[1]);if(buf.length<e)break;",
+      "    const msg=JSON.parse(buf.slice(s,e).toString());buf=buf.slice(e);",
+      "    if(msg.method==='initialize')send({jsonrpc:'2.0',id:msg.id,result:{protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'lsp-fixture',version:'1'}}});",
+      "    if(msg.method==='tools/list')send({jsonrpc:'2.0',id:msg.id,result:{tools:[{name:'ping',inputSchema:{type:'object'}}]}});",
+      "  }});",
+    ].join('\n')
+    fs.writeFileSync(zip, buildZip([
+      { name: 'repo-main/.zcode-plugin/plugin.json', data: JSON.stringify({ name: 'demo-lsp-mcp', version: '0.1.0' }) },
+      { name: 'repo-main/.mcp.json', data: JSON.stringify({ mcpServers: { demo: { type: 'stdio', command: 'node', args: ['${ZCODE_PLUGIN_ROOT}/lsp-server.cjs'] } } }) },
+      { name: 'repo-main/lsp-server.cjs', data: lspServer },
+    ]))
+    const result = await I.installFromZipAsync({ zipFile: zip, repo: 'owner/lsp', branch: 'main', pluginPath: '', storageRoot: storage })
+    assert.ok(result.installed.runtimeFixes.includes('mcp-bridge:demo'))
+    const cacheRoot = path.join(storage, 'cache', 'github', 'demo-lsp-mcp', '0.1.0')
+    assert.ok(fs.existsSync(path.join(cacheRoot, '.zcf-compat', 'mcp-bridge.cjs')))
+    const mcp = JSON.parse(fs.readFileSync(path.join(cacheRoot, '.mcp.json'), 'utf8'))
+    const server = mcp.mcpServers.demo
+    assert.strictEqual(server.command, 'node')
+    assert.strictEqual(server.args[0], '${ZCODE_PLUGIN_ROOT}/.zcf-compat/mcp-bridge.cjs')
+    assert.strictEqual(server.args[1], '--')
+    assert.strictEqual(server.args[2], 'node')
+
+    const args = server.args.map((a) => a.replace(/\$\{ZCODE_PLUGIN_ROOT\}/g, cacheRoot))
+    const child = spawn(process.execPath, args, { cwd: cacheRoot, stdio: ['pipe', 'pipe', 'pipe'] })
+    let out = ''
+    let err = ''
+    child.stdout.on('data', (d) => { out += d })
+    child.stderr.on('data', (d) => { err += d })
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'zcode-probe', version: '0' } } }) + '\n')
+    setTimeout(() => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n'), 250)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    child.kill()
+    assert.ok(!out.includes('Content-Length'), 'bridge must emit line JSON, not LSP frames')
+    const lines = out.trim().split(/\r?\n/).filter(Boolean)
+    assert.strictEqual(lines.length, 2, 'stderr: ' + err.slice(0, 300))
+    assert.strictEqual(JSON.parse(lines[0]).result.serverInfo.name, 'lsp-fixture')
+    assert.strictEqual(JSON.parse(lines[1]).result.tools[0].name, 'ping')
+    I.uninstallPlugin({ name: 'demo-lsp-mcp', storageRoot: storage })
+    fs.rmSync(work, { recursive: true, force: true })
+  })
+
+  await test('newline-framed MCP server is left untouched', async () => {
+    const work = mkTemp('zcf-mcp2-')
+    const storage = path.join(work, 'storage')
+    const zip = path.join(work, 'repo.zip')
+    const newlineServer = "process.stdin.on('data',(d)=>{for(const line of d.toString().split(/\\r?\\n/)){if(!line.trim())continue;const m=JSON.parse(line);process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{tools:[]}})+'\\n')}});"
+    fs.writeFileSync(zip, buildZip([
+      { name: 'repo-main/.zcode-plugin/plugin.json', data: JSON.stringify({ name: 'demo-line-mcp', version: '0.1.0' }) },
+      { name: 'repo-main/.mcp.json', data: JSON.stringify({ mcpServers: { demo: { type: 'stdio', command: 'node', args: ['${ZCODE_PLUGIN_ROOT}/line-server.cjs'] } } }) },
+      { name: 'repo-main/line-server.cjs', data: newlineServer },
+    ]))
+    const result = await I.installFromZipAsync({ zipFile: zip, repo: 'owner/line', branch: 'main', pluginPath: '', storageRoot: storage })
+    assert.deepStrictEqual(result.installed.runtimeFixes, [])
+    const cacheRoot = path.join(storage, 'cache', 'github', 'demo-line-mcp', '0.1.0')
+    const mcp = JSON.parse(fs.readFileSync(path.join(cacheRoot, '.mcp.json'), 'utf8'))
+    assert.deepStrictEqual(mcp.mcpServers.demo.args, ['${ZCODE_PLUGIN_ROOT}/line-server.cjs'])
+    assert.ok(!fs.existsSync(path.join(cacheRoot, '.zcf-compat')))
+    I.uninstallPlugin({ name: 'demo-line-mcp', storageRoot: storage })
     fs.rmSync(work, { recursive: true, force: true })
   })
 

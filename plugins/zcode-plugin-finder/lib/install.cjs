@@ -39,6 +39,147 @@ function installedPath (storageRoot) {
   return path.join(storageRoot || pluginStorageRoot(), 'installed_plugins.json')
 }
 
+const BRIDGE_SOURCE = path.join(__dirname, '..', 'scripts', 'mcp-stdio-bridge.cjs')
+const BRIDGE_REL = '.zcf-compat/mcp-bridge.cjs'
+
+function isInsideRoot (root, target) {
+  const absRoot = path.resolve(root)
+  const abs = path.resolve(target)
+  return abs === absRoot || abs.startsWith(absRoot + path.sep)
+}
+
+/** Resolve a manifest/MCP arg inside the plugin root (supports both root vars). */
+function resolveRootArg (root, value) {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const expanded = value.replace(/\$\{(?:ZCODE|CLAUDE)_PLUGIN_ROOT\}/g, root)
+  if (path.isAbsolute(expanded) || /^[A-Za-z]:[\\/]/.test(expanded) || expanded.startsWith('\\\\')) {
+    return isInsideRoot(root, expanded) ? path.resolve(expanded) : null
+  }
+  const abs = path.resolve(root, expanded)
+  return isInsideRoot(root, abs) ? abs : null
+}
+
+/**
+ * Detect a server that WRITES LSP-style frames (not merely parses them):
+ * a Content-Length header, a CRLF pair right after it, and a stdout write.
+ */
+function looksLspFramed (code) {
+  const idx = code.search(/Content-Length:/i)
+  if (idx < 0) return false
+  const near = code.slice(idx, idx + 240)
+  if (!/\\r\\n|\\n\\n|\r\n/.test(near)) return false
+  return /(process\.stdout\.write|console\.log)\s*\(/.test(code)
+}
+
+/**
+ * Rewrite one MCP server definition so its stdio goes through the bridge.
+ * Only local script servers are considered; npx/remote servers are left alone.
+ */
+function wrapMcpServer (root, server) {
+  if (!server || typeof server !== 'object' || Array.isArray(server)) return false
+  const command = typeof server.command === 'string' ? server.command.trim() : ''
+  if (!command) return false
+  const args = Array.isArray(server.args) ? server.args.map((value) => String(value)) : []
+  if (args.some((value) => value.includes('mcp-stdio-bridge'))) return false
+  const candidates = []
+  for (const value of args) {
+    const abs = resolveRootArg(root, value)
+    if (abs) candidates.push(abs)
+  }
+  const commandPath = resolveRootArg(root, command)
+  if (commandPath) candidates.push(commandPath)
+  let script = null
+  for (const candidate of candidates) {
+    try {
+      const stat = fs.statSync(candidate)
+      if (!stat.isFile() || stat.size > 2 * 1024 * 1024) continue
+      if (!/\.(?:mjs|cjs|js|py)$/i.test(candidate)) continue
+      script = candidate
+      break
+    } catch { /* not a local script */ }
+  }
+  if (!script) return false
+  let code
+  try { code = fs.readFileSync(script, 'utf8') } catch { return false }
+  if (!looksLspFramed(code)) return false
+  server.command = 'node'
+  server.args = ['${ZCODE_PLUGIN_ROOT}/' + BRIDGE_REL, '--', command, ...args]
+  return true
+}
+
+/**
+ * Wrap LSP-framed MCP servers in `.mcp.json` and in manifest-declared config
+ * files; inline manifest server maps are patched in the manifest object.
+ */
+function applyMcpBridgeFixes (pluginRoot, manifest) {
+  const fixes = []
+  if (!fs.existsSync(BRIDGE_SOURCE)) return { fixes, manifestChanged: false }
+  const seen = new Set()
+  let manifestChanged = false
+
+  const patchServerMap = (servers) => {
+    if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return false
+    let changed = false
+    for (const [name, server] of Object.entries(servers)) {
+      if (wrapMcpServer(pluginRoot, server)) {
+        fixes.push(`mcp-bridge:${name}`)
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  const patchConfigFile = (rel) => {
+    const abs = resolveRootArg(pluginRoot, rel)
+    if (!abs || !fs.existsSync(abs)) return
+    const key = abs.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    let data
+    try { data = JSON.parse(fs.readFileSync(abs, 'utf8')) } catch { return }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return
+    const servers = data.mcpServers && typeof data.mcpServers === 'object' && !Array.isArray(data.mcpServers)
+      ? data.mcpServers
+      : data
+    if (patchServerMap(servers)) {
+      try { fs.writeFileSync(abs, JSON.stringify(data, null, 2) + '\n', 'utf8') } catch { /* ignore */ }
+    }
+  }
+
+  patchConfigFile('.mcp.json')
+
+  const declared = manifest.mcpServers
+  if (typeof declared === 'string') {
+    patchConfigFile(declared)
+  } else if (Array.isArray(declared)) {
+    for (const item of declared) {
+      if (typeof item === 'string') patchConfigFile(item)
+      else if (item && typeof item === 'object') {
+        const servers = item.mcpServers && typeof item.mcpServers === 'object' && !Array.isArray(item.mcpServers)
+          ? item.mcpServers
+          : item
+        if (patchServerMap(servers)) manifestChanged = true
+      }
+    }
+  } else if (declared && typeof declared === 'object') {
+    const servers = declared.mcpServers && typeof declared.mcpServers === 'object' && !Array.isArray(declared.mcpServers)
+      ? declared.mcpServers
+      : declared
+    if (patchServerMap(servers)) manifestChanged = true
+  }
+
+  if (fixes.length) {
+    const dest = path.join(pluginRoot, BRIDGE_REL)
+    try {
+      fs.mkdirSync(path.dirname(dest), { recursive: true })
+      fs.copyFileSync(BRIDGE_SOURCE, dest)
+    } catch {
+      return { fixes: [], manifestChanged: false } // cannot vendor the bridge: leave the plugin untouched
+    }
+  }
+  return { fixes, manifestChanged }
+}
+
 /**
  * ZCode 4.1.2 compatibility fixes applied to the installed copy only:
  *
@@ -84,6 +225,9 @@ function applyRuntimeManifestFixes (pluginRoot, manifestRelPath) {
       }
     }
   }
+  const mcp = applyMcpBridgeFixes(pluginRoot, manifest)
+  if (mcp.fixes.length) fixes.push(...mcp.fixes)
+  if (mcp.manifestChanged) changed = true
   if (changed) {
     try { fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n', 'utf8') } catch { /* install still valid */ }
   }
