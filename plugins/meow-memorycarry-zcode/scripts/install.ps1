@@ -18,7 +18,7 @@ $Dest = Join-Path $Target ".zcode"
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 
 # 技能目录自包含(SKILL.md + docs/format-spec.md + templates/),整目录复制
-foreach ($name in @("meow-handoff", "meow-recall")) {
+foreach ($name in @("meow-handoff", "meow-recall", "meow-memory")) {
     $dst = Join-Path $Dest "skills\$name"
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     Copy-Item "$Src\skills\$name\*" $dst -Recurse -Force
@@ -26,7 +26,8 @@ foreach ($name in @("meow-handoff", "meow-recall")) {
 }
 
 New-Item -ItemType Directory -Force -Path "$Dest\commands" | Out-Null
-Copy-Item "$Src\commands\handoff.md", "$Src\commands\recall.md" "$Dest\commands\" -Force
+Copy-Item "$Src\commands\handoff.md", "$Src\commands\recall.md", "$Src\commands\meow-memory.md" "$Dest\commands\" -Force
 Write-Host "installed commands: $(Join-Path $Dest 'commands')"
 
-Write-Host "`n完成。在 ZCode 会话中使用 /handoff 与 /recall;记忆库 .zcode/memory/ 将在首次 /handoff 时自动初始化。"
+Write-Host "`n完成。在 ZCode 会话中使用 /handoff、/recall 与 /meow-memory;记忆库 .zcode/memory/ 将在首次 /handoff 时自动初始化。"
+Write-Host "注意:本脚本是仓库级安装,只装技能与命令。0.2 的自动层(开窗注入/空闲归档/记忆胶囊)依赖插件钩子,需要通过插件市场安装本插件(它会读取 ZCODE_PLUGIN_ROOT)。"

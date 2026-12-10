@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+// 自测：全部在临时目录里跑，绝不接触真实的 ~/.zcode 与工作区记忆库。
+// 用法：node scripts/self-test.mjs [--keep]
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import * as L from './memory-lib.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const SELF = fileURLToPath(import.meta.url)
+const HOOK = path.join(HERE, 'hook.mjs')
+
+let pass = 0
+const failures = []
+function check (name, fn) {
+  try {
+    const out = fn()
+    if (out === false) throw new Error('返回 false')
+    pass++
+  } catch (e) {
+    failures.push(`${name}: ${(e && e.message) || e}`)
+  }
+}
+function eq (name, actual, expected) {
+  check(name, () => {
+    const a = JSON.stringify(actual)
+    const b = JSON.stringify(expected)
+    if (a !== b) throw new Error(`期望 ${b}，实际 ${a}`)
+    return true
+  })
+}
+
+if (process.argv.includes('--main')) {
+  // 子进程模式：在隔离环境里跑 hook，把 stdout 直接透传。
+  process.exit(0)
+}
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'meow-memory-test-'))
+const project = path.join(root, 'ws')
+fs.mkdirSync(project, { recursive: true })
+// 隔离 ZCODE_PLUGIN_DATA，避免写到真实插件数据目录。
+const dataDir = path.join(root, 'data')
+process.env.ZCODE_PLUGIN_DATA = dataDir
+process.env.ZCODE_PROJECT_DIR = project
+process.env.HOME = path.join(root, 'home')
+process.env.USERPROFILE = process.env.HOME
+fs.mkdirSync(process.env.HOME, { recursive: true })
+
+/* ---------------- frontmatter ---------------- */
+const fm = L.parseFrontmatter('---\nsummary: 测试\ncreated: 2026-01-02 03:04\nstatus: active\n---\n\n# 标题\n正文\n')
+eq('frontmatter.summary', fm.data.summary, '测试')
+eq('frontmatter.present', fm.hasFrontmatter, true)
+check('frontmatter.body', () => fm.body.includes('# 标题'))
+
+const patched = L.updateFrontmatter('---\nsummary: 旧\nstatus: active\n---\n\n正文\n', { status: 'archived', updated: '2026-02-03 04:05' })
+check('updateFrontmatter.status', () => L.parseFrontmatter(patched).data.status === 'archived')
+check('updateFrontmatter.keepsSummary', () => L.parseFrontmatter(patched).data.summary === '旧')
+check('updateFrontmatter.keepsBody', () => patched.includes('正文'))
+
+/* ---------------- 文件名清洗 ---------------- */
+eq('filename.keepsSpaces', L.snapshotFileName('记忆库 初始化'), '记忆库 初始化.memo.md')
+check('filename.illegal', () => !/[\\/:*?"<>|]/.test(L.snapshotFileName('a/b:c*d?e"f<g>h|i')))
+eq('filename.dedupe', L.snapshotFileName('重复', new Set(['重复.memo.md'])), '重复-2.memo.md')
+check('filename.empty', () => L.snapshotFileName('').endsWith('.memo.md'))
+
+/* ---------------- 记忆库初始化 ---------------- */
+check('library.exists.before', () => L.libraryExists(project) === false)
+const created = L.ensureLibrary(project)
+eq('ensureLibrary.fresh', created, true)
+check('library.exists.after', () => L.libraryExists(project) === true)
+for (const name of ['INDEX.md', 'project.md', 'facts.md', 'decisions.md', 'lessons.md']) {
+  check(`layer.${name}`, () => fs.existsSync(path.join(L.memoryDir(project), name)))
+}
+check('ensureLibrary.idempotent', () => L.ensureLibrary(project) === false)
+// 已有内容不能被初始化覆盖
+const indexFile = path.join(L.memoryDir(project), 'INDEX.md')
+fs.writeFileSync(indexFile, fs.readFileSync(indexFile, 'utf8').replace('(暂无)', '自定义任务'), 'utf8')
+L.ensureLibrary(project)
+check('ensureLibrary.noOverwrite', () => fs.readFileSync(indexFile, 'utf8').includes('自定义任务'))
+
+/* ---------------- 快照写入 + INDEX 同步 ---------------- */
+const s1 = L.writeSnapshot(project, '第一份快照', '# 第一份快照\n\n## Summary\n内容\n')
+eq('snapshot.name', s1.name, '第一份快照.memo.md')
+check('snapshot.file.exists', () => fs.existsSync(s1.file))
+check('snapshot.frontmatter', () => {
+  const d = L.parseFrontmatter(fs.readFileSync(s1.file, 'utf8')).data
+  return d.summary === '第一份快照' && d.status === 'active' && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(d.created)
+})
+const s2 = L.writeSnapshot(project, '第二份快照', '# 第二份快照\n', { source: 'auto' })
+check('snapshot.autoSource', () => fs.readFileSync(s2.file, 'utf8').includes('source: auto'))
+
+const listed = L.listSnapshots(project)
+eq('list.count', listed.length, 2)
+check('list.order', () => listed[0].created >= listed[1].created)
+check('index.synced', () => {
+  const idx = fs.readFileSync(indexFile, 'utf8')
+  return idx.includes('第一份快照.memo.md') && idx.includes('第二份快照.memo.md') && idx.includes('## 最近快照')
+})
+check('index.maxFive', () => {
+  for (let i = 0; i < 7; i++) L.writeSnapshot(project, `批量-${i}`, `# 批量-${i}\n`)
+  L.syncIndex(project)
+  const lines = fs.readFileSync(indexFile, 'utf8').split('\n').filter((l) => l.includes('handoffs/'))
+  return lines.length === 5
+})
+
+/* ---------------- 摘要抽取 ---------------- */
+const draft = L.buildSnapshotDraft([
+  { role: 'user', text: '请帮我实现记忆胶囊，需要浏览快照' },
+  { role: 'assistant', text: '先看 scripts/badge.mjs，决定改用 Shadow DOM 隔离样式。\n- 完成 memory-lib.mjs 的解析\n- 完成 badge-renderer.js 注入\n注意：Windows 上 rename 会失败' },
+  { role: 'user', text: '继续' },
+  { role: 'assistant', text: '- 下一步：跑 self-test.mjs 验证\n- 建议补 docs' },
+])
+check('draft.summary', () => draft.summary.length > 0 && draft.summary.length <= 30)
+check('draft.hasSections', () => ['## Summary', '## Done', '## Decisions', '## Pitfalls', '## Next', '## Refs'].every((s) => draft.body.includes(s)))
+check('draft.done', () => draft.body.includes('完成 memory-lib.mjs 的解析'))
+check('draft.decisions', () => /Shadow DOM/.test(draft.body))
+check('draft.pitfalls', () => /Windows 上 rename/.test(draft.body))
+check('draft.next', () => draft.body.includes('跑 self-test.mjs'))
+check('draft.refs', () => draft.body.includes('scripts/badge.mjs'))
+eq('draft.turns', draft.turns, 2)
+
+/* ---------------- 会话日志 + 空闲归档 ---------------- */
+// 归档测试用独立工作区：主工作区里已有快照，会命中「已有交接快照」的拦截（见下一段用例）。
+const sweepWs = path.join(root, 'sweep-ws')
+fs.mkdirSync(sweepWs, { recursive: true })
+const sessionId = 'sess_test_0001'
+L.appendJournal(sessionId, { role: 'user', text: '帮我做一个记忆胶囊' })
+L.appendJournal(sessionId, { role: 'assistant', text: '- 已实现 scripts/badge.mjs\n- 下一步：验证注入' })
+L.appendJournal(sessionId, { role: 'user', text: '继续，顺便加自测' })
+L.appendJournal(sessionId, { role: 'assistant', text: '- 完成 self-test.mjs' })
+eq('journal.entries', L.readJournal(sessionId).length, 4)
+
+// 未到空闲阈值：不归档
+L.writeJson(L.sessionStateFile(sessionId), { startedAt: Date.now() - 60000, lastActivityAt: Date.now(), projectDir: sweepWs })
+eq('sweep.notIdle', L.sweepIdleSessions({ idleMs: 20 * 60 * 1000 }).length, 0)
+// 空闲阈值已过：归档
+L.writeJson(L.sessionStateFile(sessionId), { startedAt: Date.now() - 3600000, lastActivityAt: Date.now() - 3600000, projectDir: sweepWs })
+const swept = L.sweepIdleSessions({ idleMs: 60 * 1000 })
+eq('sweep.archived', swept.length, 1)
+check('sweep.ok', () => swept[0].ok === true)
+eq('sweep.snapshotCount', L.listSnapshots(sweepWs).length, 1)
+check('sweep.snapshotIsAuto', () => L.listSnapshots(sweepWs)[0].source === 'auto')
+// 幂等：再扫一次不该重复写
+eq('sweep.idempotent', L.sweepIdleSessions({ idleMs: 60 * 1000 }).length, 0)
+
+// 太短的会话不归档
+const shortId = 'sess_test_short'
+L.appendJournal(shortId, { role: 'user', text: '在吗' })
+L.appendJournal(shortId, { role: 'assistant', text: '在' })
+L.writeJson(L.sessionStateFile(shortId), { startedAt: Date.now() - 3600000, lastActivityAt: Date.now() - 3600000, projectDir: project })
+const shortSweep = L.sweepIdleSessions({ idleMs: 60 * 1000 })
+eq('sweep.shortSkipped', shortSweep.filter((r) => r.sessionId === shortId && !r.ok).length, 1)
+
+/* ---------------- 已有精炼快照时不重复归档 ---------------- */
+const curatedId = 'sess_test_curated'
+L.appendJournal(curatedId, { role: 'user', text: '第一轮' })
+L.appendJournal(curatedId, { role: 'user', text: '第二轮' })
+const started = Date.now() - 7200000
+L.writeJson(L.sessionStateFile(curatedId), { startedAt: started, lastActivityAt: Date.now() - 3600000, projectDir: project })
+L.writeSnapshot(project, '人工交接过', '# 人工交接过\n', { source: 'handoff' })
+const curatedResult = L.sweepIdleSessions({ idleMs: 60 * 1000 }).find((r) => r.sessionId === curatedId)
+check('curated.skipped', () => curatedResult && curatedResult.ok === false && /已有交接快照/.test(curatedResult.reason))
+
+/* ---------------- digest / digestText ---------------- */
+const d = L.digest(project)
+check('digest.exists', () => d.exists === true)
+check('digest.counts', () => d.counts.snapshots === L.listSnapshots(project).length)
+check('digest.workspace', () => d.workspace === path.basename(project))
+const text = L.digestText(project)
+check('digestText.hasSnapshots', () => /份快照/.test(text))
+check('digestText.short', () => text.split('\n').length <= 12)
+check('digestText.hints', () => text.includes('/recall') && text.includes('/handoff'))
+check('digestText.empty', () => {
+  const empty = path.join(root, 'empty-ws')
+  fs.mkdirSync(empty, { recursive: true })
+  return /尚未初始化/.test(L.digestText(empty))
+})
+
+/* ---------------- hook：端到端（隔离环境子进程） ---------------- */
+function runHook (cmd, payload) {
+  const env = { ...process.env }
+  const out = execFileSync(process.execPath, [HOOK, cmd], {
+    input: JSON.stringify(payload) + '\n', encoding: 'utf8', timeout: 20000,
+    env: { ...env, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  return out.trim()
+}
+
+const hookSession = 'sess_hook_0001'
+const startOut = JSON.parse(runHook('session-start', { session_id: hookSession, cwd: project }) || '{}')
+check('hook.sessionStart.context', () => typeof startOut.additionalContext === 'string' && startOut.additionalContext.includes('跨会话记忆'))
+
+runHook('user-prompt', { session_id: hookSession, prompt: '实现记忆胶囊', cwd: project })
+runHook('user-prompt', { session_id: hookSession, prompt: '<system-reminder>注入内容</system-reminder>', cwd: project })
+runHook('stop', { session_id: hookSession, last_assistant_message: '已实现内存胶囊的核心逻辑', cwd: project })
+const journal = L.readJournal(hookSession)
+eq('hook.journalUserCount', journal.filter((e) => e.role === 'user').length, 1) // system-reminder 被过滤
+eq('hook.journalAssistantCount', journal.filter((e) => e.role === 'assistant').length, 1)
+check('hook.state.projectDir', () => L.readJson(L.sessionStateFile(hookSession), {}).projectDir === project)
+
+// 开关关闭时 SessionStart 不注入
+const offEnv = { ...process.env, MEOW_MEMORY_INJECT_ON_START: '0' }
+const offOut = execFileSync(process.execPath, [HOOK, 'session-start'], {
+  input: JSON.stringify({ session_id: hookSession, cwd: project }) + '\n',
+  encoding: 'utf8', timeout: 20000,
+  env: { ...offEnv, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+  stdio: ['pipe', 'pipe', 'pipe'],
+}).trim()
+eq('hook.injectToggleOff', offOut, '')
+
+// 坏输入不抛出、不写入垃圾
+check('hook.badInput', () => {
+  const out = execFileSync(process.execPath, [HOOK, 'session-start'], {
+    input: 'not json at all\n', encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  return out.includes('additionalContext')
+})
+
+/* ---------------- git 提交（只在临时仓库里） ---------------- */
+check('git.commit', () => {
+  const repo = path.join(root, 'repo')
+  fs.mkdirSync(repo, { recursive: true })
+  const git = (args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+    cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  git(['init', '-q'])
+  L.ensureLibrary(repo)
+  L.writeSnapshot(repo, '在仓库里', '# 在仓库里\n')
+  const out = L.gitCommitMemory(repo, 'chore(memory): 测试')
+  if (!out.ok) throw new Error(out.reason)
+  const log = git(['log', '--oneline'])
+  if (!log.includes('测试')) throw new Error('提交未落库')
+  const files = git(['show', '--name-only', '--pretty=format:', 'HEAD'])
+  return files.includes('.zcode/memory/') && !/scripts\//.test(files)
+})
+check('git.notRepo', () => L.gitCommitMemory(path.join(root, 'no-repo-here'), 'x').ok === false)
+
+/* ---------------- 结果 ---------------- */
+if (!process.argv.includes('--keep')) fs.rmSync(root, { recursive: true, force: true })
+else console.log(`保留临时目录：${root}`)
+
+console.log(`\n通过 ${pass} 项`)
+if (failures.length) {
+  console.log(`失败 ${failures.length} 项：`)
+  for (const f of failures) console.log('  ✗ ' + f)
+  process.exitCode = 1
+} else {
+  console.log('全部通过')
+}
+void SELF

@@ -1,0 +1,53 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/hook.mjs", "session-start"],
+            "timeoutMs": 6000,
+            "statusMessage": "(meow-memory) 载入跨会话记忆"
+          },
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/badge.mjs", "ensure"],
+            "timeoutMs": 5000,
+            "statusMessage": "(meow-memory) 启动记忆胶囊"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/hook.mjs", "user-prompt"],
+            "timeoutMs": 4000,
+            "statusMessage": "(meow-memory) 记录对话"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/hook.mjs", "stop"],
+            "timeoutMs": 4000,
+            "statusMessage": "(meow-memory) 记录对话"
+          }
+        ]
+      }
+    ]
+  }
+}

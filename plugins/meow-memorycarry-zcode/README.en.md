@@ -8,6 +8,27 @@ Let an AI coding agent **summarize and carry away** what a session learned, and 
 - 📺 Video tutorial: [ZCode local memory store and recall plugin](https://www.bilibili.com/video/BV182eF66EB9/) — install, usage and long-context benchmarks *(Chinese)*
 - License: MIT
 
+## New in 0.2: the automatic layer
+
+In 0.1 memory only moved when you remembered to run `/handoff` and `/recall`. Since 0.2, most of the time you don't have to:
+
+| Capability | Trigger | What it does |
+|---|---|---|
+| **Inject on open** | Every session start (`SessionStart` hook) | Injects a compact digest of the memory store (in-progress tasks, next steps, recent snapshots) — ≤10 lines. A new window knows where the last one stopped. |
+| **Record the conversation** | Every prompt and reply (`UserPromptSubmit` / `Stop` hooks) | Appended to a plugin-private session journal; the memory store is untouched. |
+| **Auto-archive when idle** | 20 min idle (a resident daemon scans) | Extracts the conversation deterministically (no model call) into a `source: auto` draft snapshot under `handoffs/` and syncs `INDEX`. |
+| **Chat-bar "Memory" capsule** | Resident | Browse snapshots and layer files, edit and save in place, archive a snapshot, or archive the current conversation in one click. |
+
+Three boundaries so the automatic layer never pretends to be a curated handoff:
+
+- **Draft snapshots are a safety net**: extracted by pattern, with no judgement about importance. To carry *what mattered*, still run `/handoff`.
+- **No duplicate entries**: one session is archived once; if a curated `/handoff` snapshot already landed in that session, the auto layer skips it.
+- **The capsule is optional**: without the debug port the inject / record / archive paths still work; you just don't see the capsule.
+
+Toggles live in the plugin settings: `inject_on_start`, `auto_handoff`, `auto_commit` (off by default), `show_badge`.
+
+Clean the drafts up with `/meow-memory refine`, which absorbs `auto` snapshots into the layer files per the handoff spec and marks them `absorbed`.
+
 ## First, the honest part: when to use the built-in `/compact` instead of this plugin
 
 **If all you want is to keep the current window going — everyday long-text work, context filling up but the task must finish in this window — and you do not need cross-window memory, version control, a local memory store or multi-machine sharing, then use ZCode's built-in `/compact`. It is clearly a better fit than `/handoff`.**

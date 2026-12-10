@@ -8,6 +8,27 @@
 - 📺 视频教程:[ZCode 本地记忆存储与提取插件](https://www.bilibili.com/video/BV182eF66EB9/)(安装、使用与长上下文实测)
 - License: MIT
 
+## 0.2 新增:自动层
+
+0.1 的记忆要靠人主动 `/handoff` 与 `/recall`。0.2 起**大部分时候不需要记着调用**:
+
+| 能力 | 触发 | 说明 |
+|---|---|---|
+| **开窗自动注入** | 每次会话开始(`SessionStart` 钩子) | 把记忆库摘要(进行中任务、下一步、最近快照)注入上下文,≤10 行。新窗口开窗就知道上次做到哪。 |
+| **对话自动记录** | 每轮提问与回复(`UserPromptSubmit` / `Stop` 钩子) | 只写到插件私有的会话日志,不污染记忆库。 |
+| **空闲自动归档** | 会话空闲 20 分钟后(常驻守护进程扫描) | 把这段对话**确定性抽取**成一份 `source: auto` 的草稿快照写进 `handoffs/`,并同步 INDEX。不调模型、不花钱。 |
+| **聊天栏「记忆」胶囊** | 常驻 | 浏览快照与分层文件、就地编辑保存、归档快照、一键归档当前对话。 |
+
+三条边界,避免把自动层当成精炼交接:
+
+- **自动快照只是兜底**:按句式抽取,不判断重要性。要"带走这次对话的重点"仍用 `/handoff`。
+- **不重复占位**:同一会话只归档一次;本次会话若已有 `/handoff` 的精炼快照,自动层直接跳过。
+- **胶囊不是必需的**:连不上调试端口时,注入、记录、归档照常工作,只是看不到胶囊。
+
+开关都在插件设置里:`inject_on_start`(开窗注入)、`auto_handoff`(空闲归档)、`auto_commit`(自动提交记忆库,默认关)、`show_badge`(胶囊)。
+
+自动归档产生的草稿用 `/meow-memory refine` 整理进分层文件,之后按规范标 `absorbed` 归档。
+
 ## 先说清楚:什么情况下请用内置的 `/compact`,不要用本插件
 
 **如果你只是想让当前这个窗口继续跑下去——日常长文本、上下文快满了但任务还要在本窗口做完——并且不需要跨窗口记忆、不需要版本控制、不需要本地记忆库、不需要多机共享,那么请直接用 ZCode 内置的 `/compact`。它明显比 `/handoff` 更合适。**
@@ -31,8 +52,9 @@
 |---|---|---|
 | `/handoff` | 会话收尾 | 总结本窗口信息并生成交接快照;双轴档位:速度轴 `s1` 速度 / `s2` 平衡 / `s3` 质量(默认 `s2`),深度轴 `d1` 节约 / `d2` 平衡 / `d3` 深度(默认 AI 按上下文量推荐) |
 | `/recall` | 新窗口开始 | 按时间列出历史快照清单 → 你选择载入哪份 → 输出进度摘要与下一步建议 |
+| `/meow-memory` | 随时 | 查看记忆库状态、立即归档当前对话、把 `auto` 草稿快照整理进分层文件(`status` / `archive` / `refine` / `commit`) |
 
-触发方式为**指令触发**(非 hook 自动注入):记忆摘要必须总结精炼后保存,新窗口由用户显式调用来载入,可控且省 token。
+触发方式为**指令触发**(非 hook 自动注入):记忆摘要必须总结精炼后保存,新窗口由用户显式调用来载入,可控且省 token。0.2 的开窗注入只给**摘要**(≤10 行),全文仍要 `/recall` 显式载入。
 
 ## 效果实测
 
@@ -150,9 +172,17 @@ AI 代理安装请读 [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md)。
 ```
 .zcode-plugin/plugin.json   # 插件清单
 marketplace.json            # 市场索引(本仓库即单插件市场)
+hooks/hooks.json            # SessionStart 注入 / UserPromptSubmit 与 Stop 记录
+scripts/memory-lib.mjs      # 记忆库读写内核(解析、快照、INDEX 同步、空闲归档、git)
+scripts/hook.mjs            # 钩子入口
+scripts/badge.mjs           # 记忆胶囊守护进程(CDP 注入 + 本地 HTTP API + 空闲扫描)
+scripts/badge-renderer.js   # 注入渲染层的胶囊 UI(浏览/编辑/归档)
+scripts/self-test.mjs       # 内核与钩子自测(隔离临时目录)
+scripts/renderer-test.mjs   # 胶囊 UI 冒烟测试(最小 DOM 桩)
 skills/meow-handoff/        # 交接技能(自包含:SKILL.md + docs/format-spec.md + templates/)
 skills/meow-recall/         # 载入技能
-commands/                   # /handoff 与 /recall 命令入口
+skills/meow-memory/         # 自动层管理技能(状态/立即归档/整理 auto 快照)
+commands/                   # /handoff、/recall 与 /meow-memory 命令入口
 scripts/install.ps1         # 安装脚本
 scripts/package.mjs         # 打包脚本(生成发布 zip)
 scripts/check-packages.mjs  # 发布包核验脚本

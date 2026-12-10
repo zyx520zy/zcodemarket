@@ -84,11 +84,20 @@ const required = [
   "docs/handoff-vs-compact.en.md",
   "docs/token-report.md",
   "scripts/install.ps1",
+  "scripts/memory-lib.mjs",
+  "scripts/hook.mjs",
+  "scripts/badge.mjs",
+  "scripts/badge-renderer.js",
+  "scripts/self-test.mjs",
+  "scripts/renderer-test.mjs",
+  "hooks/hooks.json",
   "commands/handoff.md",
   "commands/recall.md",
+  "commands/meow-memory.md",
   "skills/meow-handoff/SKILL.md",
   "skills/meow-handoff/docs/format-spec.md",
   "skills/meow-handoff/docs/tier-system.md",
+  "skills/meow-memory/SKILL.md",
   "skills/meow-recall/SKILL.md",
   "skills/meow-recall/scripts/set-session-title.mjs",
   "skills/meow-handoff/templates/INDEX.md",
@@ -117,7 +126,7 @@ if (inMarket.plugins?.[0]?.name === inPlugin.name) pass(`插件名一致:${inPlu
 else fail(`插件名不一致:${inPlugin.name} vs ${inMarket.plugins?.[0]?.name}`);
 
 // 4. 技能 frontmatter 与命名
-for (const skill of ["meow-handoff", "meow-recall"]) {
+for (const skill of ["meow-handoff", "meow-recall", "meow-memory"]) {
   const md = get(`skills/${skill}/SKILL.md`);
   const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!m) { fail(`${skill}: 缺少 frontmatter`); continue; }
@@ -131,7 +140,7 @@ for (const skill of ["meow-handoff", "meow-recall"]) {
 }
 
 // 5. 命令文件名规则
-for (const cmd of ["handoff.md", "recall.md"]) {
+for (const cmd of ["handoff.md", "recall.md", "meow-memory.md"]) {
   const base = cmd.replace(/\.md$/, "");
   if (/^[a-z0-9][a-z0-9_:-]{0,63}$/.test(base)) pass(`命令名合法:${base}`);
   else fail(`命令名非法:${base}`);

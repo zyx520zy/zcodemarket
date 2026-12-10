@@ -32,6 +32,7 @@ status: active
 - `created`:创建时间 `YYYY-MM-DD HH:MM`。**快照列表排序一律按此字段**,与文件名无关。
 - `updated`:最后写入时间,写一次更新一次。
 - `status`:分层文件恒为 `active`;快照可为 `active` / `absorbed`(内容已合并进分层文件)/ `archived`(已移入 archive/)。
+- `source`(仅快照,可选):`handoff`(默认,缺省即此值)表示 `/handoff` 或人工写的精炼交接;`auto` 表示插件自动归档的草稿快照(确定性抽取,不调模型)。`/recall` 与胶囊据此标注「自动」,`meow-memory refine` 只吸收 `auto` 快照。
 
 分层文件正文按小节组织,每个记忆条目遵守:
 

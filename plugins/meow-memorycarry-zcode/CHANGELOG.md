@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.2.0
+
+自动层：记忆不再依赖用户记得调用 `/handoff`。钩子自动注入与记录，常驻守护进程负责空闲归档，聊天栏胶囊负责浏览与修改。
+
+### Added
+
+- **开窗自动注入**：`SessionStart` 钩子把记忆库摘要（进行中任务、下一步、最近快照）作为 `additionalContext` 注入，≤12 行；`inject_on_start` 可关。
+- **对话自动记录**：`UserPromptSubmit` / `Stop` 钩子把用户消息与助手回复追加到插件私有会话日志（`<ZCODE_PLUGIN_DATA>/journal/`），过滤 `system-reminder` 等合成输入。
+- **空闲自动归档**：`scripts/memory-lib.mjs` 的 `sweepIdleSessions` 把空闲超 20 分钟的会话确定性抽取成 `source: auto` 的草稿快照（不调模型）。同一会话只归档一次；轮次 < 2 跳过；会话期间已有 `source: handoff` 的精炼快照则跳过。INDEX 的「最近快照」自动同步。
+- **聊天栏「记忆」胶囊**（`scripts/badge.mjs` + `scripts/badge-renderer.js`，端口 57324）：守护进程经 WMI 在 ZCode 会话作业之外常驻，CDP 断开时 3s 快节奏重连；胶囊可浏览快照与分层文件、就地编辑保存、归档快照、一键归档当前对话。路径参数经白名单校验，只允许 `handoffs/*.memo.md` 与五个分层文件。
+- **`/meow-memory` 命令与 `meow-memory` 技能**：`status` / `archive` / `refine` / `commit`。`refine` 把 auto 草稿按 `meow-handoff` 规范吸收进分层文件并标 `absorbed`。
+- **格式规范新增 `source` 字段**（仅快照，可选）：`handoff`（默认）/ `auto`。`/recall` 标注「自动」，胶囊显示「自动」徽标。
+- **自测**：`scripts/self-test.mjs`（60 项，隔离临时目录，含端到端 hook 调用与临时 git 仓库提交）与 `scripts/renderer-test.mjs`（19 项，最小 DOM 桩跑胶囊 UI）。
+
+### Changed
+
+- `skills/meow-handoff/SKILL.md` 与 `skills/meow-recall/SKILL.md` 增加与自动层的互指说明：自动快照是兜底，精炼交接仍是 `/handoff`。
+- `README`：新增「0.2 新增：自动层」一节与三条边界，命令表补 `/meow-memory`，项目结构补齐钩子与脚本。
+- 插件清单新增 `userConfig`：`inject_on_start`、`auto_handoff`（默认开）、`auto_commit`（默认关）、`show_badge`（默认开）。
+
+### Notes
+
+- 自动快照**不判断重要性**，只按句式抽取；需要高密度交接时仍用 `/handoff`。
+- `Stop` 钩子每轮触发，无法表达"会话已结束"，因此空闲判定放在常驻守护进程里；ZCode 关闭时守护进程也停止，最后一段对话会在下次开窗后补归档。
+
 ## v0.1.5
 
 把"什么时候该用内置 `/compact` 而不是本插件"放到首屏说清楚,并附上依据报告。

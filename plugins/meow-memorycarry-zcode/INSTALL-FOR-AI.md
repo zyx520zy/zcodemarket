@@ -22,8 +22,8 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -Target $env:USERPR
 
 脚本幂等(重复执行覆盖更新)。安装内容:
 
-- `<仓库根>/.zcode/skills/meow-handoff/`、`meow-recall/`(技能自包含:含格式规范与初始化模板)
-- `<仓库根>/.zcode/commands/handoff.md`、`recall.md`(短名命令入口)
+- `<仓库根>/.zcode/skills/meow-handoff/`、`meow-recall/`、`meow-memory/`(技能自包含:含格式规范与初始化模板)
+- `<仓库根>/.zcode/commands/handoff.md`、`recall.md`、`meow-memory.md`(短名命令入口)
 
 装完让用户新开一个窗口(新会话)即可使用,不必重启 ZCode。
 
@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -Target $env:USERPR
 1. 打开 ZCode → **Settings(设置)→ Plugin Management(插件管理)→ Discover**
 2. 点 **+** 添加市场:
    - 在线:粘贴仓库地址 `https://github.com/Logocceai/meow-memorycarry-zcode`
-   - 离线:先解压 `meow-memorycarry-zcode-plugin-v0.1.5.zip`,再添加解压出的文件夹(其根目录含 `marketplace.json`)
+   - 离线:先解压 `meow-memorycarry-zcode-plugin-v0.2.0.zip`,再添加解压出的文件夹(其根目录含 `marketplace.json`)
 3. 在列表中找到 **meow-memorycarry-zcode**,点 **Get** 安装
 4. 重启 ZCode
 
@@ -59,4 +59,4 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -Target $env:USERPR
 
 ## 卸载
 
-删除 `<仓库根>/.zcode/skills/meow-handoff`、`meow-recall` 与 `.zcode/commands/handoff.md`、`recall.md` 即可(用户级安装则删 `~/.zcode/` 下对应目录)。记忆库 `.zcode/memory/` 是用户数据,由你自行决定保留或删除。
+删除 `<仓库根>/.zcode/skills/meow-handoff`、`meow-recall`、`meow-memory` 与 `.zcode/commands/handoff.md`、`recall.md`、`meow-memory.md` 即可(用户级安装则删 `~/.zcode/` 下对应目录)。记忆库 `.zcode/memory/` 是用户数据,由你自行决定保留或删除。

@@ -1,7 +1,11 @@
 {
   "name": "meow-memorycarry-zcode",
-  "version": "0.1.5",
-  "description": "Carry valuable session memory across AI coding windows: summarize a window into a layered Markdown memory store, browse and reload it in a new window. 跨会话记忆交接:收尾总结入库,新窗口按时间浏览并载入继续。",
+  "version": "0.2.0",
+  "description": "Cross-session memory that runs itself: SessionStart injects a compact memory digest into every new window, idle sessions are archived into a draft snapshot automatically, and a chat-bar memory capsule lets you browse, edit and archive snapshots and layer files in place. Layered Markdown store at <repo>/.zcode/memory/. 跨会话记忆自动驾驶：开窗自动注入记忆摘要，会话空闲自动归档草稿快照，聊天栏「记忆」胶囊可浏览/编辑/归档。",
+  "description_i18n": {
+    "en": "Cross-session memory that runs itself: SessionStart injects a compact memory digest into every new window, idle sessions are archived into a draft snapshot automatically, and a chat-bar memory capsule lets you browse, edit and archive snapshots and layer files in place. Layered Markdown store at <repo>/.zcode/memory/.",
+    "zh-CN": "跨会话记忆自动驾驶：会话开始时自动把记忆库摘要注入上下文，会话空闲后自动落一份草稿快照，聊天栏「记忆」胶囊可浏览、编辑、归档快照与分层文件。记忆库位于仓库内 .zcode/memory/，随 git 版本化。"
+  },
   "author": {
     "name": "Logocceai"
   },
@@ -9,5 +13,31 @@
   "repository": "https://github.com/Logocceai/meow-memorycarry-zcode",
   "commands": "commands",
   "skills": "skills",
-  "category": "productivity"
+  "category": "productivity",
+  "userConfig": {
+    "inject_on_start": {
+      "type": "boolean",
+      "title": "开窗自动注入记忆摘要",
+      "description": "每次会话开始时把记忆库摘要（进行中任务、下一步、最近快照）注入上下文，≤10 行。默认开启。",
+      "default": true
+    },
+    "auto_handoff": {
+      "type": "boolean",
+      "title": "空闲会话自动归档",
+      "description": "会话空闲超过 20 分钟后，把对话确定性抽取成一份草稿快照（不调用模型）。同一会话只归档一次；已执行过 /handoff 的会话会跳过。默认开启。",
+      "default": true
+    },
+    "auto_commit": {
+      "type": "boolean",
+      "title": "自动提交记忆库",
+      "description": "自动归档后把 .zcode/memory/ 的改动提交到 git（只提交该目录）。默认关闭。",
+      "default": false
+    },
+    "show_badge": {
+      "type": "boolean",
+      "title": "聊天栏显示记忆胶囊",
+      "description": "在聊天输入框上方显示「记忆」胶囊，可浏览/编辑/归档记忆库。需要 ZCode 以 --remote-debugging-port=9222 启动；连不上时不影响会话。默认开启。",
+      "default": true
+    }
+  }
 }
