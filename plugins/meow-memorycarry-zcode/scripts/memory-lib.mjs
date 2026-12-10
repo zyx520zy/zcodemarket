@@ -373,6 +373,74 @@ export function readJournal (sessionId) {
 }
 
 /* ------------------------------------------------------------------ *
+ * ZCode 会话库回退：钩子没记录到（例如会话在插件激活前就已开始）时，
+ * 从 ~/.zcode/cli/db/db.sqlite 的 message/part 表读真实对话。
+ * ------------------------------------------------------------------ */
+
+function zcodeDbPath () {
+  const home = process.env.ZCODE_HOME || process.env.HOME || process.env.USERPROFILE || ''
+  return process.env.ZCODE_DB_PATH || path.join(home, '.zcode', 'cli', 'db', 'db.sqlite')
+}
+
+/** 从会话库读对话；失败（库不在、node:sqlite 不可用）返回 null，由调用方决定退化方式。 */
+export async function readSessionFromDb (sessionId, { maxMessages = 2000 } = {}) {
+  if (!sessionId) return null
+  let DatabaseSync
+  try {
+    ({ DatabaseSync } = await import('node:sqlite'))
+  } catch { return null }
+  const dbPath = zcodeDbPath()
+  if (!fs.existsSync(dbPath)) return null
+
+  let db
+  try {
+    db = new DatabaseSync(dbPath)
+    db.exec('PRAGMA busy_timeout = 3000')
+    // 取最近一段会话（不按条数砍，避免把用户提问砍掉）；过滤在 JS 里按可见性做。
+    const rows = db.prepare(
+      'SELECT id, data FROM message WHERE session_id = ? ORDER BY sequence DESC LIMIT ?'
+    ).all(sessionId, maxMessages).reverse()
+    if (!rows.length) return []
+
+    const entries = []
+    for (const row of rows) {
+      let data = {}
+      try { data = JSON.parse(row.data) } catch { continue }
+      const role = data.role === 'user' ? 'user' : data.role === 'assistant' ? 'assistant' : null
+      if (!role) continue
+      // 只留界面上真实可见的对话。判据：
+      //   用户消息 → semantics.origin=real_user / kind=user_prompt, uiVisibility=visible
+      //   助手回复 → kind=assistant_response, uiVisibility=visible（origin 同样是 agent_runtime，不能用来排除）
+      // 排除 synthetic 与 uiVisibility=hidden（提醒、hook 上下文、插件引用等）。
+      const sem = data.semantics || {}
+      const meta = data.metadata || {}
+      if (data.synthetic === true || sem.uiVisibility === 'hidden') continue
+      if (sem.kind === 'system_reminder' || sem.kind === 'todo_reminder') continue
+      if (meta.source === 'hook_context' || meta.visibility === 'model-only') continue
+
+      const parts = db.prepare(
+        'SELECT data FROM part WHERE message_id = ? ORDER BY sequence'
+      ).all(row.id)
+      let text = ''
+      for (const p of parts) {
+        let pd = {}
+        try { pd = JSON.parse(p.data) } catch { continue }
+        // 工具调用/步骤标记不是对话内容，只要真正的文本块。
+        if (pd.type !== 'text' || typeof pd.text !== 'string' || pd.synthetic === true) continue
+        text += (text ? '\n' : '') + pd.text
+      }
+      if (!text.trim()) continue
+      entries.push({ role, text: text.slice(0, 8000), at: Number(data.time && data.time.created) || 0 })
+    }
+    return entries
+  } catch {
+    return null
+  } finally {
+    try { db && db.close() } catch { /* noop */ }
+  }
+}
+
+/* ------------------------------------------------------------------ *
  * 草稿快照（确定性抽取，不调模型）
  * ------------------------------------------------------------------ */
 
@@ -381,9 +449,12 @@ const oneLine = (s, n) => clean(s).replace(/\s+/g, ' ').slice(0, n)
 
 function shortenSummary (text) {
   let s = clean(text)
+  // 插件引用形如 [@名称](plugin://id)：只留可读名称，别把 URL 抄进文件名。
+  s = s.replace(/\[([^\]]*)\]\((?:plugin|file|https?):[^)]*\)/g, '$1')
+  s = s.replace(/\((?:plugin|file|https?):\/\/[^\s)]*\)?/g, '')
   // 去掉用户开场常带的指令前缀，留下更像"任务名"的部分。
   s = s.replace(/^(请|帮我|麻烦|能不能|可以|继续|接着|now|please)\s*/i, '')
-  s = s.replace(/[`*_#>]/g, '')
+  s = s.replace(/[@`*_#>]/g, '')
   const cut = s.split(/[\n。!?;]/)[0].trim()
   return oneLine(cut || s, 24) || ''
 }
@@ -477,18 +548,34 @@ ${list(refs)}
 
 const MIN_USER_TURNS = 2
 
-export function finalizeSession ({ projectDir, sessionId, reason = 'idle', minTurns = MIN_USER_TURNS } = {}) {
+export async function finalizeSession ({ projectDir, sessionId, reason = 'idle', minTurns = MIN_USER_TURNS, useDbFallback = true } = {}) {
   if (!projectDir || !sessionId) return { ok: false, reason: '缺少工作区或会话 id', skipped: true }
   const stateFile = sessionStateFile(sessionId)
   const state = readJson(stateFile, {})
   if (state.finalizedAt) return { ok: false, reason: '已归档过本会话', skipped: true }
 
-  const entries = readJournal(sessionId)
+  let entries = readJournal(sessionId)
+  let source = 'journal'
+  // 钩子没记录到（会话在插件激活前就已开始、或钩子未被调度）：回退读 ZCode 会话库。
+  if (!entries.some((e) => e.role === 'user') && useDbFallback) {
+    const fromDb = await readSessionFromDb(sessionId).catch(() => null)
+    if (fromDb && fromDb.length) {
+      entries = fromDb
+      source = 'zcode-db'
+    }
+  }
+
   const turns = entries.filter((e) => e.role === 'user').length
   if (turns < minTurns) {
     // 太短的对话不该占一份快照；标上 finalizedAt 免得空转重试。
     writeJson(stateFile, { ...state, finalizedAt: Date.now(), skippedShort: true, turns, reason })
-    return { ok: false, reason: `只有 ${turns} 轮对话，太短不落快照`, skipped: true }
+    return {
+      ok: false,
+      reason: source === 'journal'
+        ? `只有 ${turns} 轮对话，太短不落快照（本次会话的对话未被钩子记录；新会话开始后即可正常归档）`
+        : `只有 ${turns} 轮对话，太短不落快照`,
+      skipped: true,
+    }
   }
 
   ensureLibrary(projectDir)
@@ -507,9 +594,9 @@ export function finalizeSession ({ projectDir, sessionId, reason = 'idle', minTu
   // writeSnapshot 已经同步过 INDEX；这里只做一次幂等确认，避免看起来"没写"。
   const index = syncIndex(projectDir)
   writeJson(stateFile, {
-    ...state, finalizedAt: Date.now(), handoff: written.name, turns, reason,
+    ...state, finalizedAt: Date.now(), handoff: written.name, turns, reason, source,
   })
-  return { ok: true, ...written, turns, indexOk: !!index.ok, projectDir }
+  return { ok: true, ...written, turns, source, indexOk: !!index.ok, projectDir }
 }
 
 /* ------------------------------------------------------------------ *
@@ -533,9 +620,9 @@ export function listSessionStates () {
 
 /**
  * 把空闲超过 idleMs 的会话落成快照。
- * @param {{idleMs?:number, projectDir?:string, maxTurnsAgeMs?:number, now?:number}} opts
+ * @param {{idleMs?:number, projectDir?:string, now?:number}} opts
  */
-export function sweepIdleSessions ({ idleMs = 20 * 60 * 1000, projectDir = '', now = Date.now() } = {}) {
+export async function sweepIdleSessions ({ idleMs = 20 * 60 * 1000, projectDir = '', now = Date.now() } = {}) {
   const results = []
   for (const st of listSessionStates()) {
     if (!st.projectDir) continue
@@ -545,7 +632,7 @@ export function sweepIdleSessions ({ idleMs = 20 * 60 * 1000, projectDir = '', n
     if (!last || now - last < idleMs) continue
     let out
     try {
-      out = finalizeSession({ projectDir: st.projectDir, sessionId: st.sessionId, reason: 'idle' })
+      out = await finalizeSession({ projectDir: st.projectDir, sessionId: st.sessionId, reason: 'idle' })
     } catch (e) {
       out = { ok: false, reason: String((e && e.message) || e) }
     }

@@ -82,7 +82,7 @@ function noteActivity (sessionId) {
   writeJson(file, { ...state, lastActivityAt: Date.now() })
 }
 
-function main () {
+async function main () {
   if (cmd === 'session-start') {
     const payload = readStdin()
     const projectDir = projectDirOf(payload.cwd)
@@ -123,7 +123,7 @@ function main () {
   if (cmd === 'finalize') {
     const projectDir = projectDirOf(process.env.ZCODE_PROJECT_DIR)
     const sessionId = process.env.ZCODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || ''
-    const result = finalizeSession({ projectDir, sessionId, reason: 'manual' })
+    const result = await finalizeSession({ projectDir, sessionId, reason: 'manual' })
     if (result.ok && toggle('AUTO_COMMIT', false)) {
       result.committed = gitCommitMemory(result.projectDir, `chore(memory): 自动快照 ${result.summary}`)
     }
@@ -136,7 +136,7 @@ function main () {
 }
 
 try {
-  main()
+  await main()
 } catch {
   // 任何失败都静默：hook 绝不能打断会话。
   try { process.stdout.write('{}\n') } catch { /* noop */ }

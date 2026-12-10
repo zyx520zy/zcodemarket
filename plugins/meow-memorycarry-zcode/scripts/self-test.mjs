@@ -134,23 +134,23 @@ eq('journal.entries', L.readJournal(sessionId).length, 4)
 
 // 未到空闲阈值：不归档
 L.writeJson(L.sessionStateFile(sessionId), { startedAt: Date.now() - 60000, lastActivityAt: Date.now(), projectDir: sweepWs })
-eq('sweep.notIdle', L.sweepIdleSessions({ idleMs: 20 * 60 * 1000 }).length, 0)
+eq('sweep.notIdle', (await L.sweepIdleSessions({ idleMs: 20 * 60 * 1000 })).length, 0)
 // 空闲阈值已过：归档
 L.writeJson(L.sessionStateFile(sessionId), { startedAt: Date.now() - 3600000, lastActivityAt: Date.now() - 3600000, projectDir: sweepWs })
-const swept = L.sweepIdleSessions({ idleMs: 60 * 1000 })
+const swept = await L.sweepIdleSessions({ idleMs: 60 * 1000 })
 eq('sweep.archived', swept.length, 1)
 check('sweep.ok', () => swept[0].ok === true)
 eq('sweep.snapshotCount', L.listSnapshots(sweepWs).length, 1)
 check('sweep.snapshotIsAuto', () => L.listSnapshots(sweepWs)[0].source === 'auto')
 // 幂等：再扫一次不该重复写
-eq('sweep.idempotent', L.sweepIdleSessions({ idleMs: 60 * 1000 }).length, 0)
+eq('sweep.idempotent', (await L.sweepIdleSessions({ idleMs: 60 * 1000 })).length, 0)
 
 // 太短的会话不归档
 const shortId = 'sess_test_short'
 L.appendJournal(shortId, { role: 'user', text: '在吗' })
 L.appendJournal(shortId, { role: 'assistant', text: '在' })
 L.writeJson(L.sessionStateFile(shortId), { startedAt: Date.now() - 3600000, lastActivityAt: Date.now() - 3600000, projectDir: project })
-const shortSweep = L.sweepIdleSessions({ idleMs: 60 * 1000 })
+const shortSweep = await L.sweepIdleSessions({ idleMs: 60 * 1000 })
 eq('sweep.shortSkipped', shortSweep.filter((r) => r.sessionId === shortId && !r.ok).length, 1)
 
 /* ---------------- 已有精炼快照时不重复归档 ---------------- */
@@ -160,7 +160,7 @@ L.appendJournal(curatedId, { role: 'user', text: '第二轮' })
 const started = Date.now() - 7200000
 L.writeJson(L.sessionStateFile(curatedId), { startedAt: started, lastActivityAt: Date.now() - 3600000, projectDir: project })
 L.writeSnapshot(project, '人工交接过', '# 人工交接过\n', { source: 'handoff' })
-const curatedResult = L.sweepIdleSessions({ idleMs: 60 * 1000 }).find((r) => r.sessionId === curatedId)
+const curatedResult = (await L.sweepIdleSessions({ idleMs: 60 * 1000 })).find((r) => r.sessionId === curatedId)
 check('curated.skipped', () => curatedResult && curatedResult.ok === false && /已有交接快照/.test(curatedResult.reason))
 
 /* ---------------- digest / digestText ---------------- */
@@ -232,6 +232,53 @@ check('hook.reportWorkspaceSilent', () => {
   })
   return out.includes('additionalContext') && Date.now() - t0 < 15000
 })
+
+/* ---------------- 会话库回退（钩子没记录到时的兜底） ---------------- */
+await (async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const dbFile = path.join(root, 'fake-db.sqlite')
+  const db = new DatabaseSync(dbFile)
+  db.exec(`CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, sequence INTEGER, data TEXT);
+           CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, sequence INTEGER, data TEXT);`)
+  const put = (sid, seq, role, text, extra = {}) => {
+    const mid = `m${seq}`
+    db.prepare('INSERT INTO message VALUES (?,?,?,?)').run(mid, sid, seq, JSON.stringify({ role, time: { created: 1e12 + seq }, ...extra }))
+    db.prepare('INSERT INTO part VALUES (?,?,?,?,?)').run(`p${seq}`, mid, sid, 0, JSON.stringify({ type: 'text', text }))
+  }
+  const sid = 'sess_db_fallback'
+  put(sid, 1, 'user', '从会话库读到的第一问')
+  put(sid, 2, 'assistant', '- 已实现 dbFallback\n- 下一步：补测试')
+  put(sid, 3, 'user', '第二问')
+  put(sid, 4, 'assistant', '完成')
+  put(sid, 5, 'user', '系统注入内容', { synthetic: true })
+  put(sid, 6, 'user', 'hook 上下文', { metadata: { source: 'hook_context' } })
+  db.close()
+
+  const prev = process.env.ZCODE_DB_PATH
+  process.env.ZCODE_DB_PATH = dbFile
+  try {
+    const entries = await L.readSessionFromDb(sid)
+    check('dbFallback.parses', () => Array.isArray(entries) && entries.length === 4)
+    check('dbFallback.filtersSynthetic', () => !entries.map((e) => e.text).join('\n').includes('系统注入内容'))
+    check('dbFallback.userCount', () => entries.filter((e) => e.role === 'user').length === 2)
+
+    // journal 为空时靠会话库也能归档
+    const ws = path.join(root, 'dbfb-ws')
+    fs.mkdirSync(ws, { recursive: true })
+    L.writeJson(L.sessionStateFile(sid), { startedAt: Date.now() - 7200000, projectDir: ws })
+    const out = await L.finalizeSession({ projectDir: ws, sessionId: sid, reason: 'manual' })
+    check('dbFallback.finalize', () => out.ok === true && out.source === 'zcode-db')
+    check('dbFallback.snapshotWritten', () => L.listSnapshots(ws).length === 1)
+    check('dbFallback.snapshotHasContent', () => {
+      const s = L.listSnapshots(ws)[0]
+      const text = fs.readFileSync(s.file, 'utf8')
+      return text.includes('从会话库读到的第一问') || text.includes('dbFallback')
+    })
+  } finally {
+    if (prev === undefined) delete process.env.ZCODE_DB_PATH
+    else process.env.ZCODE_DB_PATH = prev
+  }
+})()
 
 /* ---------------- git 提交（只在临时仓库里） ---------------- */
 check('git.commit', () => {

@@ -2,7 +2,7 @@
 // 能力：浏览记忆库快照 / 分层文件、就地编辑保存、归档快照、一键把当前对话归档成草稿快照。
 // 约束：不碰 ZCode 的 React 树；节点挂在自己的 Shadow DOM 里，与另外两个插件的气泡互不干扰。
 (() => {
-  const VERSION = 1
+  const VERSION = 2
   const HOST_ID = 'zcb-meow-memory'
   const POS_KEY = 'zcb-meow-memory-pos-v1'
   const API_BASE = 'http://127.0.0.1:__MEOW_BADGE_PORT__'
@@ -224,7 +224,12 @@
   async function api (pathName, opts) {
     const res = await fetch(API_BASE + pathName, opts)
     const out = await res.json().catch(() => ({}))
-    if (!res.ok || out.ok === false) throw new Error(out.error || ('HTTP ' + res.status))
+    if (!res.ok || out.ok === false) {
+      // /finalize 的失败原因在 result.reason 里（轮次太少、已归档过…），必须原样带出，
+      // 否则界面上只剩 "HTTP 200" 这种看不出所以然的消息。
+      const reason = out.error || (out.result && out.result.reason) || ('HTTP ' + res.status)
+      throw new Error(reason)
+    }
     return out
   }
 
@@ -317,8 +322,8 @@
       const out = await api('/finalize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       const r = out.result || {}
       state.msg = r.ok
-        ? { kind: 'ok', text: `已生成快照 ${r.name}` }
-        : { kind: 'err', text: r.reason || '没有可归档的内容' }
+        ? { kind: 'ok', text: `已生成快照 ${r.name}${r.source === 'zcode-db' ? '（从会话库回退读取）' : ''}` }
+        : { kind: 'err', text: r.reason || out.reason || '没有可归档的内容' }
       await loadAll()
     } catch (e) {
       state.msg = { kind: 'err', text: String((e && e.message) || e) }

@@ -190,7 +190,8 @@ try {
 check('renderer.executes', () => { if (threw) throw threw; return true })
 const host = document.getElementById('zcb-meow-memory')
 check('renderer.hostMounted', () => !!host)
-check('renderer.apiExposed', () => sandbox.window.__zcbMeowMemory && sandbox.window.__zcbMeowMemory.version === 1)
+const SRC_VERSION = Number((/const VERSION = (\d+)/.exec(SRC) || [])[1] || 0)
+check('renderer.apiExposed', () => sandbox.window.__zcbMeowMemory && sandbox.window.__zcbMeowMemory.version === SRC_VERSION)
 check('renderer.isMounted', () => sandbox.window.__zcbMeowMemory.isMounted() === true)
 
 const shadow = host && host.shadowRoot

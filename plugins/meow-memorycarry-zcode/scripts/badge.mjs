@@ -20,9 +20,9 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
-const RENDERER_VERSION = 1
+const RENDERER_VERSION = 2
 /** 守护进程协议版本：ensure 发现健康检查版本不一致时替换旧进程。 */
-const DAEMON_VERSION = '0.2.1'
+const DAEMON_VERSION = '0.2.2'
 const DEFAULT_HTTP_PORT = 57324
 const DEFAULT_CDP_PORT = 9222
 const FAST_RETRY_MS = 3000
@@ -364,7 +364,7 @@ async function finalizeCmd (args) {
     const health = await daemonHealth(args.httpPort)
     sessionId = (health && health.lastSessionId) || ''
   }
-  const result = finalizeSession({ projectDir, sessionId, reason: 'manual' })
+  const result = await finalizeSession({ projectDir, sessionId, reason: 'manual' })
   process.stdout.write(JSON.stringify(result, null, 2) + '\n')
 }
 
@@ -458,11 +458,13 @@ async function serve (args) {
       if (url.pathname === '/finalize' && req.method === 'POST') {
         const body = await readBody(req)
         const sessionId = String(body.sessionId || lastSessionId || process.env.ZCODE_SESSION_ID || '')
-        const out = finalizeSession({ projectDir, sessionId, reason: 'manual' })
+        const out = await finalizeSession({ projectDir, sessionId, reason: 'manual' })
         if (out.ok && body.commit === true) {
           out.committed = gitCommitMemory(projectDir, `chore(memory): 自动快照 ${out.summary}`)
         }
-        return reply(200, { ok: out.ok, result: out })
+        // 成功 200；跳过（太短/已归档/已有精炼快照）用 200 + ok:false 表达“没做事但没错”，
+        // 只有真正的失败才是 5xx。渲染层直接读 result.reason 展示原因。
+        return reply(200, { ok: out.ok, result: out, reason: out.reason || '' })
       }
       if (url.pathname === '/session' && req.method === 'POST') {
         const body = await readBody(req)
@@ -562,7 +564,7 @@ async function serve (args) {
         sweepBusy = true
         lastSweep = Date.now()
         try {
-          const results = sweepIdleSessions({ idleMs: args.idleMs })
+          const results = await sweepIdleSessions({ idleMs: args.idleMs })
           for (const r of results) if (r.ok) badgeLog({ event: 'auto-handoff', sessionId: r.sessionId, name: r.name, turns: r.turns })
         } catch (e) {
           badgeLog({ event: 'sweep-failed', error: String((e && e.message) || e) })

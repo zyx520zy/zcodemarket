@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.2
+
+### Fixed
+
+- **点「归档当前对话」永远失败**：失败原因写在 `result.reason` 里，渲染层只读 `out.error`，于是界面上只剩 `HTTP 200`——真实原因（「已归档过本会话」/「只有 0 轮对话」）被吞掉。现在原样带出原因，并区分「跳过」与「失败」。
+- **会话在插件激活前就已开始时不落快照**：`UserPromptSubmit` / `Stop` 钩子对那个会话从未触发，journal 是空的，`turns=0` 直接判太短。`finalizeSession` 现在会在 journal 无用户消息时**回退读 ZCode 自己的会话库**（`<ZCODE_HOME>/.zcode/cli/db/db.sqlite` 的 `message` / `part` 表），只取界面上真实可见的对话（`uiVisibility=visible`、排除 synthetic 与各类 reminder），并在结果里标注 `source: zcode-db`。
+- **会话库过滤把正常回复全丢了**：真实消息的 `semantics.origin` 同样是 `agent_runtime`，不能用来判合成。改为按 `synthetic` 与 `uiVisibility` 判断，并只取 `part.type === text` 的文本块。
+- **快照概括混入 markdown 链接**：`[@插件](plugin://id)` 这类引用会把 URL 抄进文件名，先抽出可读名称再截断。
+- `finalizeSession` / `sweepIdleSessions` 改为 async（会话库读取是异步的），所有调用点补 `await`；hook 入口改为顶层 await。
+
+### Notes
+
+- 当前这一轮对话是在插件 0.1.5 下开始的，钩子没记录过它——这正是回退存在的理由。新会话开始后 journal 会正常写入，两条路径都可用。
+
 ## v0.2.1
 
 胶囊真正能自动注入了，并修掉三个「装上去却不工作」的问题。
