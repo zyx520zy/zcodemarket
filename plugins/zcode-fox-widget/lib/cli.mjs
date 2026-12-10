@@ -47,12 +47,21 @@ async function cmdStatus() {
   if (payload.ok) {
     console.log('   🐳  ZCode狐娘小挂件')
     console.log('   ──────────────────────────────')
-    console.log('   余额       ' + money(payload.totalBalance, payload.currency))
+    // 没配 DeepSeek key 时后端回退读阿里云账户余额（与真实账单同账号口径）：
+    // 如实标注来源；峰谷时段只对 DeepSeek 官网计价有意义，阿里云口径不显示。
+    const isAliyun = payload.balanceSource === 'aliyun-bss'
+    console.log(
+      '   余额       ' +
+        money(payload.totalBalance, payload.currency) +
+        (isAliyun ? '  (阿里云账户' + (payload.balanceAccount ? ' · ' + payload.balanceAccount : '') + ')' : '')
+    )
     // 今日已用主口径固定本机库；账号口径（大肥鱼记账/实时·令牌）做对账与兜底，
     // 两个数字不一致时把另一个也列出来（含其它设备的花费只有账号口径看得到）
     const srcLabel =
       payload.todayUsageSource === 'db'
-        ? '本机库'
+        ? payload.billSource
+          ? '真实账单'
+          : '本机库'
         : payload.todayUsageSource === 'token'
           ? '实时·令牌'
           : '大肥鱼记账'
@@ -63,7 +72,7 @@ async function cmdStatus() {
         ? '  ' + crossName + ' ' + money(cross, payload.currency)
         : ''
     console.log('   今日已用   ' + money(payload.todayUsage, payload.currency) + '  (' + srcLabel + ')' + crossText)
-    console.log('   当前时段   ' + (payload.isPeak ? '高峰时段' : '空闲时段') + '（' + todayLabel() + '）')
+    if (!isAliyun) console.log('   当前时段   ' + (payload.isPeak ? '高峰时段' : '空闲时段') + '（' + todayLabel() + '）')
     if (payload.stale) console.log('   提示       本次为缓存值，接口暂时不可用：' + payload.error)
   } else {
     console.log('   🐳  ZCode狐娘小挂件')

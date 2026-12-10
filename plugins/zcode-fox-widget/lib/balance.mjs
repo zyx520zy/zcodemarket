@@ -17,7 +17,7 @@ import {
 import { BUILTIN_ROLE_RENAMES, LEDGER_FILE, WIDGET_STATE_FILE } from './paths.mjs'
 import { costOfUsage, isPeakTime, nextPeakChange, priceFor } from './pricing.mjs'
 import { todayVendorUsage, invalidateUsageRecords } from './usage-records.mjs'
-import { readAliyunBill } from './aliyun-bill.mjs'
+import { readAliyunBill, readAliyunBalance } from './aliyun-bill.mjs'
 
 const BALANCE_TTL_MS = 25000
 const LEDGER_HISTORY_KEEP = 30
@@ -644,10 +644,38 @@ async function getBalancePayload() {
       if (bill && bill.ok && bill.hasBill) invalidateUsageRecords()
       const db = todayVendorUsage('DeepSeek')
       const todayFields = resolveTodayUsage(db, null)
-      return Object.assign({}, payload, todayFields, {
+      const base = Object.assign({}, payload, todayFields, {
         billSource: db.billSource || null,
         usageMode: readWidgetState().usageMode === 'token' ? 'token' : 'ledger',
       })
+      // 没有 DeepSeek key（NO_KEY）而计费实际发生在阿里云百炼网关时，回退读
+      // 阿里云账户余额（QueryAccountBalance，复用余额插件共享的只读 AK/SK，
+      // 与账单同账号口径），气泡显示真实账户余额而不是永远「余额读取失败」。
+      // 只在 NO_KEY 时回退：DeepSeek 接口瞬时失败仍走 stale 缓存路径，两种
+      // 余额不混显。
+      if (payload.code === 'NO_KEY') {
+        const ali = await readAliyunBalance()
+        if (ali && ali.ok && Number.isFinite(ali.available)) {
+          const nowSec = Math.floor(Date.now() / 1000)
+          return Object.assign({}, todayFields, {
+            ok: true,
+            totalBalance: ali.available,
+            currency: ali.currency || 'CNY',
+            grantedBalance: null,
+            toppedBalance: null,
+            // 来源标记：前端/CLI/MCP 据此把标题从「DeepSeek 余额」换成阿里云口径
+            balanceSource: 'aliyun-bss',
+            balanceAccount: ali.account || null,
+            keySource: 'aliyun-bss',
+            isPeak: isPeakTime(nowSec),
+            peakNextChangeAt: nextPeakChange(nowSec),
+            updatedAt: ali.updatedAt || new Date().toISOString(),
+            billSource: db.billSource || null,
+            usageMode: readWidgetState().usageMode === 'token' ? 'token' : 'ledger',
+          })
+        }
+      }
+      return base
     } catch {
       return payload
     }

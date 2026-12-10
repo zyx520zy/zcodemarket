@@ -3232,6 +3232,31 @@ try {
         widgetSrc.indexOf('state.billSource = (data && data.billSource) || null') !== -1 &&
         widgetSrc.indexOf("billSource: null, // 今日已用的账单来源") !== -1
     )
+    // 阿里云账户余额回退：没配 DeepSeek key（NO_KEY）而计费实际发生在百炼网关时，
+    // 后端回退读阿里云账户余额，前端标题/小字/预览同步换口径，不冒充 DeepSeek 余额
+    const balanceSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'balance.mjs'), 'utf8')
+    check(
+      '后端：NO_KEY 时回退阿里云账户余额（ok=true + balanceSource 标记 + 只读 AK/SK）',
+      balanceSrc.indexOf("if (payload.code === 'NO_KEY')") !== -1 &&
+        /const ali = await readAliyunBalance\(\)/.test(balanceSrc) &&
+        /balanceSource: 'aliyun-bss'/.test(balanceSrc) &&
+        /import \{ readAliyunBill, readAliyunBalance \}/.test(balanceSrc)
+    )
+    check(
+      '前端：阿里云余额回退标注来源（标题 / 小字 / 预览同口径，失败时清标记）',
+      widgetSrc.indexOf("labelText = '阿里云余额'") !== -1 &&
+        widgetSrc.indexOf("state.balanceSource === 'aliyun-bss'") !== -1 &&
+        /state\.balanceSource = null[\s\S]{0,120}?state\.status = 'error'/.test(widgetSrc) &&
+        widgetSrc.indexOf('balanceSource: null,') !== -1
+    )
+    const mcpSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'mcp-server.mjs'), 'utf8')
+    const cliSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'cli.mjs'), 'utf8')
+    check(
+      '命令行/MCP：阿里云余额来源如实标注（不冒充 DeepSeek 官网余额）',
+      mcpSrc.indexOf("'🐳 阿里云账户余额'") !== -1 &&
+        cliSrc.indexOf('阿里云账户') !== -1
+    )
+
     // 中键自由放置链路（2026-11-18 右下吸附遮挡课题）：中键拖放行与 free 分支、
     // snapCheck 自由锚点豁免、POS_KEY free 标记与 restoreSavedPos/applyAnchorPos
     // 双恢复点保持自由语义（左键四分吸附与「回到默认位置」不得受影响）
@@ -6675,6 +6700,67 @@ try {
         } catch (e) {}
       }
     }
+  }
+
+  {
+    // 阿里云账户余额回退（NO_KEY 时的纯函数）：响应塑形 + 账号选择。
+    // 只读路径，不用真实凭据、不出网；凭据隔离在 WHALE_BILL_CONFIG 已设好。
+    const { parseAccountBalance, pickBalanceAccount, sumAvailableCoupons } = await import(pathToFileURL(path.join(PLUGIN_ROOT, 'lib', 'aliyun-bill.mjs')).href)
+    const shaped = parseAccountBalance({
+      Success: true,
+      Data: { AvailableAmount: '123.45', AvailableCashAmount: '23.45', CreditAmount: '100.00', Currency: 'CNY' },
+    })
+    check(
+      '账户余额塑形：可用/现金/信用/币种齐全',
+      !!(shaped && shaped.available === 123.45 && shaped.cash === 23.45 && shaped.credit === 100 && shaped.currency === 'CNY'),
+      JSON.stringify(shaped)
+    )
+    check(
+      '账户余额塑形：Data 缺失返回 null（与真 0 区分）',
+      parseAccountBalance({ Success: true }) === null && parseAccountBalance(null) === null
+    )
+    check(
+      '账户余额塑形：字段非法按 0 处理、币种缺省 CNY',
+      (() => {
+        const x = parseAccountBalance({ Data: { AvailableAmount: '坏', Currency: '' } })
+        return !!x && x.available === 0 && x.currency === 'CNY'
+      })()
+    )
+    const accts = { 甲: { ak: 'A', sk: 'S' }, 乙: { ak: 'A', sk: 'S' }, 丙: { ak: '', sk: '' } }
+    check('余额账号：显式指定优先', pickBalanceAccount(accts, '乙', '甲') === '乙')
+    check('余额账号：无显式时跟随账单账号', pickBalanceAccount(accts, '', '甲') === '甲')
+    check('余额账号：账单账号无效且只有一个可用账号时选它', pickBalanceAccount({ 甲: { ak: 'A', sk: 'S' } }, '', '不存在') === '甲')
+    check('余额账号：多账号又无指定返回 null（不瞎显示）', pickBalanceAccount(accts, '', '') === null)
+    check('余额账号：无凭据账号不参与选择', pickBalanceAccount({ 丙: { ak: '', sk: '' } }, '', '') === null)
+    // 可用代金券求和（余额插件口径：只累加 available/availabletouse，分整数累加）
+    check(
+      '账户余额：可用券求和（分整数、跳过不可用状态）',
+      Math.abs(
+        sumAvailableCoupons({
+          Data: {
+            CashCoupon: [
+              { Status: 'Available', Balance: '12.34' },
+              { Status: 'AvailableToUse', Balance: '0.15' },
+              { Status: 'UsedUp', Balance: '999.00' },
+            ],
+          },
+        }) - 12.49
+      ) < 1e-9
+    )
+    check(
+      '账户余额：券数组在 Data 顶层也能取到（无券返回 0）',
+      Math.abs(sumAvailableCoupons({ Data: [{ Status: 'available', Balance: '10.5' }] }) - 10.5) < 1e-9 &&
+        sumAvailableCoupons({ Data: {} }) === 0
+    )
+    // 现金余额为 0、余额全在券里时不能显示 0：回退逻辑必须把券算进 available。
+    // fetchSpendableBalance 是内部函数，这里用源码钉确认现金+券合成的口径在。
+    const billSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'aliyun-bill.mjs'), 'utf8')
+    check(
+      '账户余额：现金+可用券合成可支配余额（不全为 0 误报）',
+      /fetchSpendableBalance/.test(billSrc) &&
+        /const cents = Math\.round\(\(b\.available \+ coupons\) \* 100\)/.test(billSrc) &&
+        /fetchBssAction\(ak, sk, 'QueryCashCoupons'/.test(billSrc)
+    )
   }
 
   {

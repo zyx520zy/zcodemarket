@@ -284,6 +284,137 @@ export async function readAliyunBill(force = false) {
   }
 }
 
+// ---------- 账户余额（QueryAccountBalance） ----------
+//
+// DeepSeek 官网余额与阿里云百炼计费是两个口径：本机没配 DeepSeek key（NO_KEY）
+// 时，气泡的「余额」视图应回退到真正在计费的阿里云账户余额，而不是永远报错。
+// 凭据仍复用 zcode-aliyun-balance 的共享只读 AK/SK：只读、不落日志、不回显。
+
+// 从 QueryAccountBalance 响应取可用余额。Data 缺失或 AvailableAmount 缺失
+// 返回 null（与「余额真的为 0」区分）。
+export function parseAccountBalance(json) {
+  const d = json && (json.Data || json.data)
+  if (!d || d.AvailableAmount === undefined || d.AvailableAmount === null) return null
+  const num = (v) => {
+    const n = Number(v)
+    return Number.isFinite(n) ? n : null
+  }
+  return {
+    available: num(d.AvailableAmount) ?? 0,
+    cash: num(d.AvailableCashAmount) ?? 0,
+    credit: num(d.CreditAmount) ?? 0,
+    currency: String(d.Currency || 'CNY'),
+  }
+}
+
+// 读哪个账号的余额：显式指定 > 今天有账单的那个（与报账口径同账号）> 唯一可用
+// 账号 > null（多个账号又没账单时不知道读谁，绝不瞎显示）。
+export function pickBalanceAccount(accounts, explicit, billAccount) {
+  if (explicit && accounts[explicit] && accounts[explicit].ak && accounts[explicit].sk) return explicit
+  if (billAccount && accounts[billAccount] && accounts[billAccount].ak && accounts[billAccount].sk) return billAccount
+  const usable = Object.keys(accounts).filter((n) => accounts[n] && accounts[n].ak && accounts[n].sk)
+  return usable.length === 1 ? usable[0] : null
+}
+
+async function fetchBssAction(ak, sk, action, params, fetchImpl = fetch) {
+  const req = buildSignedRequest(ak, sk, action, params, Date.now())
+  const headers = { ...req.headers }
+  delete headers.host
+  let res
+  try {
+    res = await fetchImpl(req.url, { method: 'POST', headers })
+  } catch (e) {
+    return { ok: false, reason: 'network: ' + String((e && e.message) || e).slice(0, 120) }
+  }
+  let json = null
+  try {
+    json = await res.json()
+  } catch {
+    /* 非 JSON */
+  }
+  if (!res.ok || (json && json.Success === false)) {
+    return { ok: false, reason: (json && json.Code) || `HTTP ${res.status}` }
+  }
+  return { ok: true, data: json }
+}
+
+// 可用代金券合计（分整数累加，避免浮点误差）。与余额插件 normalizeCoupons
+// 同口径：只累加 Status 为 available/availabletouse 的券。结构与插件一致：
+// 券数组可能在 Data / Data.CashCoupon / Data.CashCoupon.CashCoupon / CashCouponList。
+const AVAILABLE_COUPON_STATUS = new Set(['available', 'availabletouse'])
+export function sumAvailableCoupons(json) {
+  const d = (json && (json.Data || json.data)) || {}
+  const candidates = [d, d.CashCoupon, d.CashCoupon && d.CashCoupon.CashCoupon, d.CashCouponList]
+  let items = []
+  for (const c of candidates) if (Array.isArray(c)) { items = c; break }
+  let cents = 0
+  for (const it of items) {
+    const st = String((it && it.Status) || '').trim().toLowerCase()
+    if (!AVAILABLE_COUPON_STATUS.has(st)) continue
+    const n = Number(it.Balance)
+    if (Number.isFinite(n)) cents += Math.round(n * 100)
+  }
+  return cents / 100
+}
+
+// 取账号的「可支配余额」：现金余额（QueryAccountBalance）+ 可用代金券
+// （QueryCashCoupons）。本机四账号现金都为 0、余额全在券里，只取现金会显示 0。
+// 券查询失败不致命——仍返回现金余额，只是 available 不含券。
+async function fetchSpendableBalance(ak, sk, fetchImpl = fetch) {
+  const [balRes, couponRes] = await Promise.all([
+    fetchBssAction(ak, sk, 'QueryAccountBalance', {}, fetchImpl),
+    fetchBssAction(ak, sk, 'QueryCashCoupons', {}, fetchImpl),
+  ])
+  if (!balRes.ok) return { ok: false, reason: balRes.reason }
+  const b = parseAccountBalance(balRes.data)
+  if (!b) return { ok: false, reason: 'balance-shape' }
+  const coupons = couponRes.ok ? sumAvailableCoupons(couponRes.data) : 0
+  const cents = Math.round((b.available + coupons) * 100)
+  return {
+    ok: true,
+    available: cents / 100,
+    cash: b.cash,
+    credit: b.credit,
+    coupons,
+    currency: b.currency,
+  }
+}
+
+let balCache = null
+// 主入口：读阿里云账户余额。与账单同一套缓存/TTL/凭据变更感知。读不到
+// （无凭据/无账单/网络失败）一律 ok:false，由调用方回退，绝不影响挂件。
+export async function readAliyunBalance(force = false) {
+  const now = Date.now()
+  const cfg = readBillAccounts()
+  const cfgKey = cfg ? `${cfg.file}:${cfg.mtimeMs}` : 'none'
+  const cfgChanged = balCache && balCache.cfgKey !== undefined && balCache.cfgKey !== cfgKey
+  if (!force && !cfgChanged && balCache && now - balCache.at < TTL_MS && balCache.payload) return balCache.payload
+  if (!force && !cfgChanged && balCache && now - balCache.at < TTL_MS && balCache.inFlight) return balCache.inFlight
+
+  const inFlight = (async () => {
+    if (!cfg) return { ok: false, reason: 'no-bill-config' }
+    const accounts = cfg.accounts
+    // 账单快照决定「报账账号」；读余额跟着它走，避免账号张冠李戴。
+    const bill = getBillSnapshot() || (await readAliyunBill())
+    const name = pickBalanceAccount(accounts, BILL_ACCOUNT, bill && bill.ok && bill.hasBill ? bill.account : null)
+    if (!name) return { ok: false, reason: 'no-balance-account' }
+    const acct = accounts[name]
+    const r = await fetchSpendableBalance(acct.ak, acct.sk)
+    if (!r.ok) return { ok: false, reason: r.reason }
+    return { ok: true, account: name, ...r, source: 'aliyun-bss', updatedAt: new Date().toISOString() }
+  })()
+
+  balCache = { at: now, inFlight, cfgKey }
+  try {
+    const payload = await inFlight
+    balCache = { at: Date.now(), payload, cfgKey }
+    return payload
+  } catch (e) {
+    balCache = { at: now, payload: { ok: false, reason: 'exception: ' + String((e && e.message) || e).slice(0, 120) }, cfgKey }
+    return balCache.payload
+  }
+}
+
 // 给诊断/面板用的只读摘要（只回账号名与金额，无密钥外泄）。
 export async function aliyunBillStatus() {
   const cfg = readBillAccounts()

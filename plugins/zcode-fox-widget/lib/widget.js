@@ -3122,6 +3122,10 @@
     accountUsage: null, // 账号口径金额
     accountUsageSource: null, // 'ledger' | 'token' | null
     billSource: null, // 今日已用的账单来源（如 'aliyun-bss(xxx)'，真实账单覆盖时非空）
+    // 余额来源标记：'aliyun-bss' = 没配 DeepSeek key 时回退读的阿里云账户余额
+    // （与真实账单同账号口径），标题/小字据此换成阿里云口径，不冒充 DeepSeek 余额
+    balanceSource: null,
+    balanceAccount: null,
     isPeak: false,
     status: 'loading',
     message: '',
@@ -4747,7 +4751,14 @@
         hintText = '加载中…'
       } else {
         amountText = shown !== null ? fmt(shown, state.currency) : fmt(state.balance, state.currency)
-        hintText = todayUsageHintText()
+        if (state.balanceSource === 'aliyun-bss') {
+          // 回退口径：没配 DeepSeek key 时显示的是阿里云账户可用余额（与真实
+          // 账单同账号）。标题与小字都标注来源，不冒充 DeepSeek 官网余额。
+          labelText = '阿里云余额'
+          hintText = todayUsageHintText() + (state.billSource ? ' · ' + state.billSource : '')
+        } else {
+          hintText = todayUsageHintText()
+        }
       }
     } else if (view.kind === 'percent') {
       // GLM Plan（套餐）配额口径：主数字 = 剩余百分比。
@@ -4962,6 +4973,10 @@
           state.todayUsageDb = typeof data.todayUsageDb === 'number' ? data.todayUsageDb : null
           state.accountUsage = typeof data.accountUsage === 'number' ? data.accountUsage : null
           state.accountUsageSource = data.accountUsageSource || null
+          state.billSource = data.billSource || null
+          // 阿里云账户余额回退（没配 DeepSeek key 时后端返回）：标题换阿里云口径
+          state.balanceSource = typeof data.balanceSource === 'string' ? data.balanceSource : null
+          state.balanceAccount = typeof data.balanceAccount === 'string' ? data.balanceAccount : null
           state.isPeak = !!data.isPeak
           state.peakNextChangeAt = typeof data.peakNextChangeAt === 'number' ? data.peakNextChangeAt : null
           checkAlerts('money')
@@ -5005,6 +5020,9 @@
           state.accountUsage = data && typeof data.accountUsage === 'number' ? data.accountUsage : null
           state.accountUsageSource = (data && data.accountUsageSource) || null
           state.billSource = (data && data.billSource) || null
+          // 请求整体失败：清掉上一轮的余额来源标记，防止预览/模板拿旧值冒充
+          state.balanceSource = null
+          state.balanceAccount = null
           state.status = 'error'
           state.message = data && data.error ? String(data.error) : '获取失败'
           render()
@@ -7572,6 +7590,10 @@
         // 真实账单）就以它为主数字，标题换成今日已用，别让预览与实际气泡不一致
         if (state.status === 'error' && state.todayUsage !== null && state.todayUsage !== undefined) {
           return { head: 'DeepSeek 今日已用', main: fmt(state.todayUsage, state.currency) }
+        }
+        // 阿里云账户余额回退（没配 DeepSeek key）：标题同步换阿里云口径
+        if (state.balanceSource === 'aliyun-bss' && state.balance !== null && state.balance !== undefined) {
+          return { head: '阿里云余额', main: fmt(state.balance, state.currency) }
         }
         return {
           head: head,

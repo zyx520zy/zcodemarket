@@ -115,13 +115,18 @@ async function toolBalance() {
       isError: true,
     }
   }
+  // 没配 DeepSeek key 时后端回退读阿里云账户余额（与真实账单同账号口径）：
+  // 标题如实标注来源，不冒充 DeepSeek 官网余额；峰谷时段对百炼账单无意义，不显示。
+  const isAliyun = p.balanceSource === 'aliyun-bss'
   const lines = [
-    '🐳 DeepSeek 余额',
+    isAliyun ? '🐳 阿里云账户余额' + (p.balanceAccount ? '（' + p.balanceAccount + '）' : '') : '🐳 DeepSeek 余额',
     '余额：' + money(p.totalBalance, p.currency),
-    '今日已用：' + money(p.todayUsage, p.currency) + '（' + usageModeLabel(p.usageMode) + '）',
-    '当前时段：' + (p.isPeak ? '高峰时段' : '空闲时段'),
-    '更新时间：' + p.updatedAt,
+    '今日已用：' +
+      money(p.todayUsage, p.currency) +
+      '（' + usageModeLabel(p.usageMode) + (p.billSource ? ' · 账单来源 ' + p.billSource : '') + '）',
   ]
+  if (!isAliyun) lines.push('当前时段：' + (p.isPeak ? '高峰时段' : '空闲时段'))
+  lines.push('更新时间：' + p.updatedAt)
   if (p.usageFallback) lines.push('提示：平台令牌不可用（' + p.usageFallback + '），已回落记账模式。')
   if (p.stale) lines.push('提示：接口暂时不可用，以上为最近一次成功的缓存值。')
   return { text: lines.join('\n') }
