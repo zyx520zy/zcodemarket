@@ -6,6 +6,7 @@
 
 ### 新增插件
 
+- **ZCode Plugin Finder** `0.1.1` — 安装时自动做两项清单兼容修正（只改缓存里的清单）：`hooks` 指向目录时删掉错误键（ZCode 把字符串当文件路径，报 `plugin_hook_read_failed`，而 `hooks/hooks.json` 本来就会被自动发现），可选项 `userConfig` 缺默认值时补 `""`（否则 `${user_config.x}` 报 `plugin_variable_missing`，依赖它的 MCP 服务器不启动）；修正项写入安装记录的 `runtimeFixes`。已用 `zcode-tps-monitor` 与 `zcode-auto-compact` 实测：修正后两者的诊断清零，tps 的 MCP 服务器成功注册并通过 stdio 握手，auto-compact 的 `/ac` 钩子返回状态。
 - **ZCode Plugin Finder** `0.1.0` — 原来的「AI 开源仓库检索」（Awesome ChatGPT Search，离线索引）改为 ZCode 原生的**插件检索 + 一键安装**：聊天输入框上方注入「插件检索」胶囊（与阿里云余额、WorkBuddy 胶囊并排），按 GitHub `topic:zcode-plugin` 搜索，支持粘贴 `owner/repo` 或仓库链接直达，自动识别单插件/多插件仓库并让用户选择；安装时下载 zipball、读取插件清单、写入 ZCode 插件缓存、`installed_plugins.json` 与 `enabledPlugins`（记录名用清单自身的 `name`，否则 ZCode 不会启用），支持两步确认卸载。附带 `/find-plugin` 命令与 CLI（search/install/uninstall/status），隔离存储自检覆盖输入解析、zip 解压与安装/卸载。胶囊守护进程经 WMI 在 ZCode 会话作业之外常驻，开窗数秒内自动注入；GitHub 请求在系统证书链不可信时自动回退 `node --use-system-ca`，并绕过不可达的 `raw.githubusercontent.com`（清单从 zipball 读取）。
 
 ### 插件变更

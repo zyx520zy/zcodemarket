@@ -40,6 +40,15 @@ node "${ZCODE_PLUGIN_ROOT}/scripts/finder-badge.cjs" status
 
 新装的插件需要**新开对话或重启 ZCode** 才加载技能/命令/钩子；本插件自己的胶囊由 SessionStart 钩子拉起，装好后本次会话即可用。
 
+### 清单兼容修正
+
+安装时只改落到缓存里的插件清单，修掉两类在 ZCode 4.1.2 上会让组件不加载的问题：
+
+- `hooks` 写成目录（如 `"hooks": "hooks"`）时去掉该键 —— ZCode 把字符串当文件路径，会报 `plugin_hook_read_failed`；`hooks/hooks.json` 本来就会被自动发现，删键不丢钩子。
+- 可选项 `userConfig` 没有默认值时补 `""` —— 否则 `${user_config.x}` 展开会报 `plugin_variable_missing`，依赖它的 MCP 服务器直接不启动。
+
+修正项记录在安装记录的 `runtimeFixes` 字段，安装成功提示会显示修正数量。清单名、版本和其他字段一律不改，仓库源码也不会被执行。
+
 ## 安全边界
 
 - 只访问 `github.com`、`api.github.com`、`codeload.github.com`。

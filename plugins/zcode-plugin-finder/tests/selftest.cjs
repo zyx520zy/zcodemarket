@@ -188,6 +188,57 @@ async function main () {
     fs.rmSync(work, { recursive: true, force: true })
   })
 
+  await test('installer fixes a hooks-directory manifest and optional userConfig defaults', async () => {
+    const work = mkTemp('zcf-fix-')
+    const storage = path.join(work, 'storage')
+    const zip = path.join(work, 'repo.zip')
+    fs.writeFileSync(zip, buildZip([
+      {
+        name: 'repo-main/.zcode-plugin/plugin.json',
+        data: JSON.stringify({
+          name: 'demo-fix-test',
+          version: '0.3.0',
+          hooks: 'hooks',
+          userConfig: {
+            optional: { required: false, title: 'optional' },
+            withDefault: { default: 'keep' },
+            requiredNoDefault: { required: true },
+          },
+        }),
+      },
+      { name: 'repo-main/hooks/hooks.json', data: JSON.stringify({ hooks: { Stop: [] } }) },
+    ]))
+    const result = await I.installFromZipAsync({ zipFile: zip, repo: 'owner/fix', branch: 'main', pluginPath: '', storageRoot: storage })
+    assert.deepStrictEqual(result.installed.runtimeFixes.sort(), ['default:optional', 'hooks-dir'])
+    const manifest = JSON.parse(fs.readFileSync(path.join(storage, 'cache', 'github', 'demo-fix-test', '0.3.0', '.zcode-plugin', 'plugin.json'), 'utf8'))
+    assert.strictEqual(manifest.hooks, undefined)
+    assert.strictEqual(manifest.userConfig.optional.default, '')
+    assert.strictEqual(manifest.userConfig.withDefault.default, 'keep')
+    assert.strictEqual(manifest.userConfig.requiredNoDefault.default, undefined)
+    const state = JSON.parse(fs.readFileSync(path.join(storage, 'installed_plugins.json'), 'utf8'))
+    assert.deepStrictEqual(state.plugins[0].runtimeFixes.sort(), ['default:optional', 'hooks-dir'])
+    I.uninstallPlugin({ name: 'demo-fix-test', storageRoot: storage })
+    fs.rmSync(work, { recursive: true, force: true })
+  })
+
+  await test('installer preserves a valid hooks file path', async () => {
+    const work = mkTemp('zcf-fix2-')
+    const storage = path.join(work, 'storage')
+    const zip = path.join(work, 'repo.zip')
+    fs.writeFileSync(zip, buildZip([
+      {
+        name: 'repo-main/.zcode-plugin/plugin.json',
+        data: JSON.stringify({ name: 'demo-hooks-file', version: '0.1.0', hooks: 'hooks/hooks.json' }),
+      },
+      { name: 'repo-main/hooks/hooks.json', data: JSON.stringify({ hooks: { Stop: [] } }) },
+    ]))
+    await I.installFromZipAsync({ zipFile: zip, repo: 'owner/hooks', branch: 'main', pluginPath: '', storageRoot: storage })
+    const manifest = JSON.parse(fs.readFileSync(path.join(storage, 'cache', 'github', 'demo-hooks-file', '0.1.0', '.zcode-plugin', 'plugin.json'), 'utf8'))
+    assert.strictEqual(manifest.hooks, 'hooks/hooks.json')
+    I.uninstallPlugin({ name: 'demo-hooks-file', storageRoot: storage })
+    fs.rmSync(work, { recursive: true, force: true })
+  })
+
   await test('daemon helpers rank chat pages (restore page first)', () => {
     const daemon = require(path.join(ROOT, 'scripts', 'finder-badge.cjs'))
     const targets = daemon.pickChatTargets([

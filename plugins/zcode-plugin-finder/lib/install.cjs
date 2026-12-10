@@ -39,6 +39,57 @@ function installedPath (storageRoot) {
   return path.join(storageRoot || pluginStorageRoot(), 'installed_plugins.json')
 }
 
+/**
+ * ZCode 4.1.2 compatibility fixes applied to the installed copy only:
+ *
+ *  - `hooks` in a manifest is a FILE path. Plugins that write `"hooks": "hooks"`
+ *    (a directory) make ZCode log `plugin_hook_read_failed`, even though
+ *    `hooks/hooks.json` is still auto-discovered. Dropping the bad key keeps
+ *    the hooks and removes the error.
+ *  - `${user_config.x}` throws `plugin_variable_missing` when the option has
+ *    neither a value nor a default. Optional options should therefore carry a
+ *    default; an empty string is the least surprising one.
+ *
+ * Both changes are conservative and only touch the plugin's own manifest.
+ */
+function applyRuntimeManifestFixes (pluginRoot, manifestRelPath) {
+  const fixes = []
+  const file = path.join(pluginRoot, manifestRelPath)
+  let manifest
+  try {
+    manifest = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch { return fixes }
+
+  let changed = false
+  if (typeof manifest.hooks === 'string' && manifest.hooks.trim()) {
+    const abs = path.resolve(pluginRoot, manifest.hooks.trim())
+    const inside = abs === path.resolve(pluginRoot) || abs.startsWith(path.resolve(pluginRoot) + path.sep)
+    if (inside) {
+      try {
+        const stat = fs.statSync(abs)
+        if (stat.isDirectory() && fs.existsSync(path.join(abs, 'hooks.json'))) {
+          delete manifest.hooks
+          fixes.push('hooks-dir')
+          changed = true
+        }
+      } catch { /* nonexistent path: leave as-is */ }
+    }
+  }
+  if (manifest.userConfig && typeof manifest.userConfig === 'object' && !Array.isArray(manifest.userConfig)) {
+    for (const [key, cfg] of Object.entries(manifest.userConfig)) {
+      if (cfg && typeof cfg === 'object' && !Array.isArray(cfg) && cfg.required !== true && cfg.default === undefined) {
+        cfg.default = ''
+        fixes.push(`default:${key}`)
+        changed = true
+      }
+    }
+  }
+  if (changed) {
+    try { fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n', 'utf8') } catch { /* install still valid */ }
+  }
+  return fixes
+}
+
 
 const sleepSync = (ms) => {
   try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* noop */ }
@@ -374,6 +425,7 @@ async function installFromZipAsync ({ zipFile, repo, branch, pluginPath, storage
 
     const target = path.join(root, 'cache', 'github', name, version)
     copyPluginTree(chosen.dir, target)
+    const runtimeFixes = applyRuntimeManifestFixes(target, chosen.manifestPath)
 
     const now = new Date().toISOString()
     const record = {
@@ -386,6 +438,7 @@ async function installFromZipAsync ({ zipFile, repo, branch, pluginPath, storage
       updatedAt: now,
       scope: 'user',
       source: { source: 'github', repo, ref: branch || '', path: chosen.rel },
+      ...runtimeFixes.length ? { runtimeFixes } : {},
     }
     const idx = state.plugins.findIndex((p) => p.id === record.id)
     if (idx >= 0) state.plugins[idx] = { ...state.plugins[idx], ...record }
@@ -397,7 +450,7 @@ async function installFromZipAsync ({ zipFile, repo, branch, pluginPath, storage
     if (existing && existing.installPath && path.resolve(existing.installPath) !== path.resolve(target)) {
       rmDir(existing.installPath)
     }
-    return { installed: { name, version, repo, path: target, manifestPath: chosen.manifestPath } }
+    return { installed: { name, version, repo, path: target, manifestPath: chosen.manifestPath, runtimeFixes } }
   } finally {
     rmDir(tempRoot)
   }
