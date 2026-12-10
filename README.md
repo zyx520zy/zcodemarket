@@ -7,7 +7,7 @@
 English | [中文](README.zh.md)
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-27-4657e6)](site/index.en.html)
+[![plugins](https://img.shields.io/badge/plugins-28-4657e6)](site/index.en.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 A handy ZCode plugin marketplace: **browse / search / one-click install**. The `marketplace.json` at the repository root is the marketplace manifest — any ZCode client can add this repo directly, no server needed.
@@ -23,7 +23,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 - **Automatic validation** — CI checks the manifest structure, plugin naming, local component paths, SKILL.md frontmatter, and category fields
 - **Curated third-party sources** — 7 community marketplace repos you can add as extra marketplace sources
 
-## Published plugins (27)
+## Published plugins (28)
 
 ### Developer tools
 
@@ -45,6 +45,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | Prove It | Verification-first skills: spec to tests to shipped code, each test proven to catch its bug | 2.1.2 | [xtieume/proveit](https://github.com/xtieume/proveit) |
 | TUI Design | Polished terminal UIs with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
 | ZCode Rewind | Rewind a conversation to any earlier user message via the native revert mask (messages never deleted), optionally restoring tracked workspace files | 0.1.0 | built-in |
+| ZCode Plugin Finder | Search GitHub (topic:zcode-plugin) for ZCode plugins and install them with one click from a chat-bar capsule; multi-plugin repos, CLI fallback | 0.1.0 | built-in |
 
 ### Productivity
 
@@ -63,7 +64,6 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | --- | --- | --- | --- |
 | TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify | Wallpaper backgrounds (static / video / Wallpaper Engine scenes rendered live without WE) + Material Design 3 dynamic color | 0.3.4 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
-| Awesome ChatGPT Search | Offline search over 2500+ curated ChatGPT and LLM repositories | 1.0.0 | [taishi-i/awesome-ChatGPT-repositories](https://github.com/taishi-i/awesome-ChatGPT-repositories) |
 
 ### Finance
 

@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/finder-badge.cjs", "ensure"],
+            "timeoutMs": 4000,
+            "statusMessage": "插件检索：启动聊天栏胶囊…"
+          }
+        ]
+      }
+    ]
+  }
+}

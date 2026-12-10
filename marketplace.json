@@ -561,30 +561,31 @@
       ]
     },
     {
-      "name": "awesome-chatgpt",
-      "source": "./plugins/awesome-chatgpt",
-      "version": "1.0.0",
-      "displayName": "Awesome ChatGPT Search",
+      "name": "zcode-plugin-finder",
+      "source": "./plugins/zcode-plugin-finder",
+      "version": "0.1.0",
+      "displayName": "ZCode Plugin Finder",
       "displayName_i18n": {
-        "en": "Awesome ChatGPT Search",
-        "zh-CN": "AI 开源仓库检索"
+        "en": "ZCode Plugin Finder",
+        "zh-CN": "ZCode 插件检索"
       },
-      "description": "Search 2500+ curated ChatGPT and LLM open-source repositories from a bundled index, offline, with category and language filters.",
+      "description": "Search ZCode plugins on GitHub (topic:zcode-plugin) and install them with one click from an injected chat-bar capsule. Detects single- and multi-plugin repositories, downloads the zipball, and writes the plugin cache, install records and enabledPlugins. Also available as /find-plugin and a CLI. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening.",
       "description_i18n": {
-        "en": "Search 2500+ curated ChatGPT and LLM open-source repositories from a bundled index, offline, with category and language filters.",
-        "zh-CN": "从内置索引中离线检索 2500+ 精选的 ChatGPT / 大模型开源仓库，支持按分类与编程语言筛选。"
+        "en": "Search ZCode plugins on GitHub (topic:zcode-plugin) and install them with one click from an injected chat-bar capsule. Detects single- and multi-plugin repositories, downloads the zipball, and writes the plugin cache, install records and enabledPlugins. Also available as /find-plugin and a CLI. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening.",
+        "zh-CN": "在聊天输入框上方的注入式胶囊里搜索 GitHub 上的 ZCode 插件并一键安装：按 topic:zcode-plugin 检索、支持 owner/repo 或仓库链接直达、自动识别单插件/多插件仓库、下载 zipball 后写入插件缓存、安装记录与 enabledPlugins。同时提供 /find-plugin 与 CLI。胶囊守护进程运行在 ZCode 会话作业之外并常驻，打开窗口数秒内自动注入。"
       },
       "author": {
-        "name": "taishi-i",
-        "url": "https://github.com/taishi-i"
+        "name": "zcodemarket"
       },
-      "category": "utilities",
+      "category": "developer-tools",
       "keywords": [
-        "chatgpt",
-        "llm",
+        "zcode",
+        "plugin",
+        "marketplace",
+        "github",
         "search",
-        "awesome-list",
-        "offline"
+        "install",
+        "chat-bar"
       ]
     },
     {

@@ -1,6 +1,16 @@
 # 更新日志（Changelog）
 
-本文件记录 zcodemarket 市场的插件上架与版本变更，按日期倒序排列。市场上架插件当前共 **27** 款，源码收编于仓库 `plugins/` 目录，安装与更新均来自本仓库，不依赖上游 GitHub。
+本文件记录 zcodemarket 市场的插件上架与版本变更，按日期倒序排列。市场上架插件当前共 **28** 款，源码收编于仓库 `plugins/` 目录，安装与更新均来自本仓库，不依赖上游 GitHub。
+
+## 2026-12-10
+
+### 新增插件
+
+- **ZCode Plugin Finder** `0.1.0` — 原来的「AI 开源仓库检索」（Awesome ChatGPT Search，离线索引）改为 ZCode 原生的**插件检索 + 一键安装**：聊天输入框上方注入「插件检索」胶囊（与阿里云余额、WorkBuddy 胶囊并排），按 GitHub `topic:zcode-plugin` 搜索，支持粘贴 `owner/repo` 或仓库链接直达，自动识别单插件/多插件仓库并让用户选择；安装时下载 zipball、读取插件清单、写入 ZCode 插件缓存、`installed_plugins.json` 与 `enabledPlugins`（记录名用清单自身的 `name`，否则 ZCode 不会启用），支持两步确认卸载。附带 `/find-plugin` 命令与 CLI（search/install/uninstall/status），隔离存储自检覆盖输入解析、zip 解压与安装/卸载。胶囊守护进程经 WMI 在 ZCode 会话作业之外常驻，开窗数秒内自动注入；GitHub 请求在系统证书链不可信时自动回退 `node --use-system-ca`，并绕过不可达的 `raw.githubusercontent.com`（清单从 zipball 读取）。
+
+### 插件变更
+
+- **Awesome ChatGPT Search（AI 开源仓库检索）** 已从市场移除，由 ZCode Plugin Finder 取代；离线索引数据与上游 skill 不再随市场分发。
 
 ## 2026-12-09
 

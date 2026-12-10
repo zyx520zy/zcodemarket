@@ -90,7 +90,7 @@ footer a{color:var(--ink2)}
   <p>基于 GitHub 的 ZCode 插件市场，把本仓库添加为插件市场即可直接安装以下插件；本页提供浏览与实时筛选，数据全部来自仓库内的 marketplace.json。</p>
   <div class="stats"><span>28 插件</span><span>4 分类</span><span>7 第三方市场源</span></div>
   <div class="addbox">添加市场：插件市场 → 添加 → 添加插件市场，粘贴 <code>zyx520zy/zcodemarket</code></div>
-  <nav class="jump"><button data-target="#cat-developer-tools">开发工具<small>16</small></button> <button data-target="#cat-productivity">效率<small>6</small></button> <button data-target="#cat-utilities">实用工具<small>3</small></button> <button data-target="#cat-finance">金融<small>3</small></button></nav>
+  <nav class="jump"><button data-target="#cat-developer-tools">开发工具<small>17</small></button> <button data-target="#cat-productivity">效率<small>6</small></button> <button data-target="#cat-utilities">实用工具<small>2</small></button> <button data-target="#cat-finance">金融<small>3</small></button></nav>
   <div class="filterrow">
     <input id="filter" class="filter" type="search" placeholder="筛选插件（名称 / 描述 / 关键词）…" aria-label="筛选插件（名称 / 描述 / 关键词）…" autocomplete="off">
     <span class="count" id="count" aria-live="polite">28 个插件</span>
@@ -99,7 +99,7 @@ footer a{color:var(--ink2)}
 
 <main>
   <section class="cat" id="cat-developer-tools">
-    <h2>开发工具<small>16 插件</small></h2>
+    <h2>开发工具<small>17 插件</small></h2>
     <ul class="grid">
         <li>
           <div class="card-top">
@@ -313,6 +313,20 @@ footer a{color:var(--ink2)}
         </li>
         <li>
           <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-plugin-finder" rel="noopener">ZCode 插件检索</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">开发工具</span>
+            <span class="chip">内置</span>
+          </div>
+          <p>在聊天输入框上方的注入式胶囊里搜索 GitHub 上的 ZCode 插件并一键安装：按 topic:zcode-plugin 检索、支持 owner/repo 或仓库链接直达、自动识别单插件/多插件仓库、下载 zipball 后写入插件缓存、安装记录与 enabledPlugins。同时提供 /find-plugin 与 CLI。胶囊守护进程运行在 ZCode 会话作业之外并常驻，打开窗口数秒内自动注入。</p>
+          <div class="kw"><code>zcode</code> <code>plugin</code> <code>marketplace</code> <code>github</code> <code>search</code> <code>install</code> <code>chat-bar</code></div>
+          <div class="meta">
+            <span>zcode-plugin-finder · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-plugin-finder" rel="noopener">仓库</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-rewind" rel="noopener">对话撤回与工作区还原</a>
             <span class="badge">v0.1.0</span>
             <span class="chip">开发工具</span>
@@ -417,22 +431,8 @@ footer a{color:var(--ink2)}
     </ul>
   </section>
   <section class="cat" id="cat-utilities">
-    <h2>实用工具<small>3 插件</small></h2>
+    <h2>实用工具<small>2 插件</small></h2>
     <ul class="grid">
-        <li>
-          <div class="card-top">
-            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/awesome-chatgpt" rel="noopener">AI 开源仓库检索</a>
-            <span class="badge">v1.0.0</span>
-            <span class="chip">实用工具</span>
-            <span class="chip">社区</span>
-          </div>
-          <p>从内置索引中离线检索 2500+ 精选的 ChatGPT / 大模型开源仓库，支持按分类与编程语言筛选。</p>
-          <div class="kw"><code>chatgpt</code> <code>llm</code> <code>search</code> <code>awesome-list</code> <code>offline</code></div>
-          <div class="meta">
-            <span>awesome-chatgpt · taishi-i</span>
-            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/awesome-chatgpt" rel="noopener">仓库</a>
-          </div>
-        </li>
         <li>
           <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/zcode-beautify" rel="noopener">壁纸美化</a>

@@ -7,7 +7,7 @@
 [中文](README.zh.md) | [English](README.md)
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-27-4657e6)](site/index.zh.html)
+[![plugins](https://img.shields.io/badge/plugins-28-4657e6)](site/index.zh.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 好用的 ZCode 插件市场：**浏览 / 搜索 / 一键安装**，仓库根目录的 `marketplace.json` 就是市场清单，任何 ZCode 客户端都可以直接添加，无需搭建任何服务。
@@ -23,7 +23,7 @@
 - **自动校验** — CI 对清单结构、插件命名、本地组件路径、SKILL.md frontmatter、分类字段逐项检查
 - **第三方市场源推荐** — 精选 7 个社区市场仓库，可作为额外市场源添加
 
-## 已收录插件（27）
+## 已收录插件（28）
 
 ### 开发工具
 
@@ -45,6 +45,7 @@
 | Prove It（证据驱动交付） | 「拿出证据才算完成」：从规格到测试再到交付，逐条证明测试能抓住缺陷 | 2.1.2 | [xtieume/proveit](https://github.com/xtieume/proveit) |
 | TUI Design（TUI 界面设计） | Bubble Tea、Textual、Ratatui、Ink 的生产级终端界面设计模式 | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
 | ZCode Rewind（对话回退） | 用原生 revert 掩码把对话回退到任意历史用户消息（消息永不删除），可同时把被跟踪文件还原到那一刻 | 0.1.0 | 内置 |
+| ZCode Plugin Finder（插件检索） | 聊天栏胶囊里搜索 GitHub 上的 ZCode 插件（topic:zcode-plugin）并一键安装，支持多插件仓库与 CLI | 0.1.0 | 内置 |
 
 ### 效率
 
@@ -63,7 +64,6 @@
 | --- | --- | --- | --- |
 | TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify（壁纸美化） | 静态 / 视频 / Wallpaper Engine 场景壁纸（无需 WE 即可实时渲染），Material Design 3 动态取色 | 0.3.4 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
-| Awesome ChatGPT Search（AI 开源仓库检索） | 离线检索 2500+ 精选的 ChatGPT / 大模型开源仓库 | 1.0.0 | [taishi-i/awesome-ChatGPT-repositories](https://github.com/taishi-i/awesome-ChatGPT-repositories) |
 
 ### 财务
 

@@ -1,0 +1,24 @@
+{
+  "name": "zcode-plugin-finder",
+  "version": "0.1.0",
+  "description": "在聊天栏胶囊里搜索 GitHub 上的 ZCode 插件并一键安装：按 topic:zcode-plugin 检索、识别单插件/多插件仓库、下载 zipball、写入插件缓存、安装记录与 enabledPlugins。也可在对话或终端里用 CLI 搜索/安装/卸载。",
+  "description_i18n": {
+    "en": "Search ZCode plugins on GitHub and install them with one click from an injected chat-bar capsule: topic:zcode-plugin search, single- and multi-plugin repository detection, zipball download, and writes to the plugin cache, install records and enabledPlugins. A CLI is included for search/install/uninstall from a conversation or terminal.",
+    "zh-CN": "在聊天栏胶囊里搜索 GitHub 上的 ZCode 插件并一键安装：按 topic:zcode-plugin 检索、识别单插件/多插件仓库、下载 zipball、写入插件缓存、安装记录与 enabledPlugins。也可在对话或终端里用 CLI 搜索/安装/卸载。"
+  },
+  "author": { "name": "zcodemarket" },
+  "license": "MIT",
+  "repository": "https://github.com/zyx520zy/zcodemarket",
+  "category": "developer-tools",
+  "commands": "./commands",
+  "skills": "./skills",
+  "keywords": [
+    "zcode",
+    "plugin",
+    "marketplace",
+    "github",
+    "search",
+    "install",
+    "chat-bar"
+  ]
+}
