@@ -22,13 +22,13 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
 const RENDERER_VERSION = 1
 /** 守护进程协议版本：ensure 发现健康检查版本不一致时替换旧进程。 */
-const DAEMON_VERSION = '0.2.0'
+const DAEMON_VERSION = '0.2.1'
 const DEFAULT_HTTP_PORT = 57324
 const DEFAULT_CDP_PORT = 9222
 const FAST_RETRY_MS = 3000
 const SWEEP_INTERVAL_MS = 60000
 const DEFAULT_IDLE_MS = 20 * 60 * 1000
-const ENV_SNAPSHOT_KEYS = ['ZCODE_HOME', 'ZCODE_PLUGIN_DATA', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'PATH', 'SystemRoot']
+const ENV_SNAPSHOT_KEYS = ['ZCODE_HOME', 'ZCODE_PLUGIN_DATA', 'ZCODE_PROJECT_DIR', 'ZCODE_SESSION_ID', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'PATH', 'SystemRoot']
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const num = (v, f) => (Number.isFinite(Number(v)) ? Number(v) : f)
@@ -370,7 +370,9 @@ async function finalizeCmd (args) {
 
 async function serve (args) {
   applyEnvSnapshot(args.envFile)
-  const projectDir = projectDirOf(process.env.ZCODE_PROJECT_DIR)
+  // 守护进程常驻、跨会话跨工作区；当前工作区由 SessionStart 钩子通过 /workspace 上报，
+  // 这里只用一个可变的基准值兜底（不写死成脚本目录）。
+  let projectDir = process.env.ZCODE_PROJECT_DIR ? projectDirOf(process.env.ZCODE_PROJECT_DIR) : ''
   let cdp = null
   let shuttingDown = false
   let forceNext = false
@@ -401,9 +403,18 @@ async function serve (args) {
         return
       }
       if (url.pathname === '/state') {
+        if (!projectDir) {
+          // 还没收到 SessionStart 上报（例如用户先打开了胶囊）：给空状态，别去读脚本目录。
+          return reply(200, {
+            ok: true, projectDir: '', pending: true,
+            digest: { projectDir: '', workspace: '', exists: false, tasks: [], next: [], snapshots: [], counts: { snapshots: 0, active: 0, auto: 0, archived: 0 }, layers: [] },
+            layers: [],
+          })
+        }
         return reply(200, { ok: true, projectDir, digest: digest(projectDir), layers: listLayers(projectDir) })
       }
       if (url.pathname === '/snapshots') {
+        if (!projectDir) return reply(200, { ok: true, snapshots: [], archived: 0 })
         const snaps = listSnapshots(projectDir)
         const archived = (() => {
           try { return fs.readdirSync(archiveDir(projectDir)).filter((n) => SNIFF.test(n)).length } catch { return 0 }
@@ -457,6 +468,21 @@ async function serve (args) {
         const body = await readBody(req)
         if (body.sessionId) lastSessionId = String(body.sessionId)
         return reply(200, { ok: true })
+      }
+      if (url.pathname === '/workspace' && req.method === 'POST') {
+        // SessionStart 钩子每次开窗/切换工作区都会上报：胶囊据此读对应仓库的记忆库。
+        const body = await readBody(req)
+        if (body.projectDir) {
+          const next = path.resolve(String(body.projectDir))
+          if (next !== projectDir) {
+            projectDir = next
+            badgeLog({ event: 'workspace-switched', projectDir })
+          }
+        }
+        if (body.sessionId) lastSessionId = String(body.sessionId)
+        forceNext = true
+        void loop(true)
+        return reply(200, { ok: true, projectDir })
       }
       if (url.pathname === '/refresh' && req.method === 'POST') {
         forceNext = true

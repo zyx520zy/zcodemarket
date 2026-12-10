@@ -207,8 +207,17 @@
       return
     }
     const r = composer.getBoundingClientRect()
+    // 和同一行的其它胶囊链式排布：阿里云在最右，WorkBuddy 接在它左侧，记忆再接左侧。
+    // 挨个找已挂载的宿主，取最左那个再往左让一格；都没有就贴输入框右缘。
+    let rightEdge = r.right
+    for (const id of ['zcb-aliyun-badge', 'zcb-workbuddy-switch']) {
+      const el = document.getElementById(id)
+      if (!el || !el.isConnected) continue
+      const er = el.getBoundingClientRect()
+      if (er.width && er.left > r.left && er.left < rightEdge) rightEdge = er.left - 8
+    }
     host.style.left = 'auto'; host.style.top = 'auto'
-    host.style.right = Math.max(8, Math.round(innerWidth - r.right)) + 'px'
+    host.style.right = Math.max(8, Math.round(innerWidth - rightEdge)) + 'px'
     host.style.bottom = Math.max(8, Math.round(innerHeight - r.top + 8)) + 'px'
   }
 

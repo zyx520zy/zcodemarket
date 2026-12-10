@@ -60,6 +60,20 @@ function touchSession (sessionId, projectDir) {
   return state
 }
 
+/**
+ * 把当前工作区告诉常驻守护进程：它跨会话常驻，需要知道胶囊该读哪个仓库的记忆库。
+ * 失败静默——守护进程不在时胶囊会退化成空状态，不影响会话。
+ */
+function reportWorkspace (projectDir, sessionId, port = 57324) {
+  const body = JSON.stringify({ projectDir, sessionId })
+  fetch(`http://127.0.0.1:${port}/workspace`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    signal: AbortSignal.timeout(1500),
+  }).catch(() => {})
+}
+
 /** 最近一次「真正的用户输入」的时间：用于空闲判定，排除本插件自己注入的合成消息。 */
 function noteActivity (sessionId) {
   if (!sessionId) return
@@ -74,6 +88,7 @@ function main () {
     const projectDir = projectDirOf(payload.cwd)
     const sessionId = sessionIdOf(payload)
     touchSession(sessionId, projectDir)
+    reportWorkspace(projectDir, sessionId)
     if (!toggle('INJECT_ON_START', true)) return
     emit({ additionalContext: digestText(projectDir) })
     return

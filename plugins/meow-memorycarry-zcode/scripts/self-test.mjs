@@ -221,6 +221,18 @@ check('hook.badInput', () => {
   return out.includes('additionalContext')
 })
 
+// SessionStart 会上报工作区给守护进程；端口不通时必须静默成功（不阻塞会话）
+check('hook.reportWorkspaceSilent', () => {
+  const t0 = Date.now()
+  const out = execFileSync(process.execPath, [HOOK, 'session-start'], {
+    input: JSON.stringify({ session_id: 'sess_ws', cwd: project }) + '\n',
+    encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  return out.includes('additionalContext') && Date.now() - t0 < 15000
+})
+
 /* ---------------- git 提交（只在临时仓库里） ---------------- */
 check('git.commit', () => {
   const repo = path.join(root, 'repo')
