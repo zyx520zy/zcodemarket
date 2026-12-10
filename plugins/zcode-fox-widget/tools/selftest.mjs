@@ -2582,6 +2582,10 @@ const serverEnv = {
   ZCODE_DATA_BASE_DIR: tmpHome,
   // CommandCode 额度读取隔离：指向空目录，绝不读真实反代凭据、绝不真出网
   CMDGO_DIR: path.join(tmpHome, 'cmdgo-empty'),
+  // 账单凭据隔离：WHALE_BILL_CONFIG 显式指向不存在路径时候选只有它一个（见
+  // aliyun-bill.mjs 的 billConfigCandidates），否则 os.homedir() 兜底会把真实
+  // ~/.zcode 的四账号配置带进隔离测试、用真实凭据真出网查 BSS
+  WHALE_BILL_CONFIG: path.join(tmpHome, 'no-bill-config.json'),
   // 版本自检会向镜像发真实请求：测试环境整个关掉（见 lib/update.mjs 的 startAutoCheck）
   WHALE_DISABLE_UPDATE_CHECK: '1',
   // 厂商模板的远程取数（余额 / 配额）一律关掉：fixture 里放了占位 key，
@@ -6606,6 +6610,54 @@ try {
       platformUsageUrl(1790000000.9, 1790086400.2, -18000.5).endsWith('?start=1790000000&end=1790086400&tz=-18001'),
       platformUsageUrl(1790000000.9, 1790086400.2, -18000.5)
     )
+  }
+
+  {
+    // 账单凭据共享（与 zcode-aliyun-balance 插件同步）：多候选路径按 mtime 取新、
+    // 账号并集——插件以后新增账号，挂件读取时自动可见（不写死账号名单）
+    const { readBillAccountsFrom } = await import(pathToFileURL(path.join(PLUGIN_ROOT, 'lib', 'aliyun-bill.mjs')).href)
+    const billDirs = [fs.mkdtempSync(path.join(tmpHome, 'billcfg-')), fs.mkdtempSync(path.join(tmpHome, 'billcfg-'))]
+    try {
+      const older = path.join(billDirs[0], 'aliyun-balance.config.json')
+      const newer = path.join(billDirs[1], 'aliyun-balance.config.json')
+      // 形状对齐插件的真实文件：顶层有 endpoint/refreshMs 等杂项，账号在 accounts 里
+      fs.writeFileSync(
+        older,
+        JSON.stringify({ endpoint: 'business.aliyuncs.com', refreshMs: 60000, accounts: { 甲: { ak: 'AK-OLD', sk: 'SK-OLD' } } })
+      )
+      fs.writeFileSync(
+        newer,
+        JSON.stringify({ endpoint: 'business.aliyuncs.com', refreshMs: 60000, accounts: { 甲: { ak: 'AK-NEW', sk: 'SK-NEW' }, 乙: { ak: 'AK-B', sk: 'SK-B' } } })
+      )
+      const t0 = Date.now() - 120_000
+      const t1 = Date.now() - 60_000
+      fs.utimesSync(older, new Date(t0), new Date(t0))
+      fs.utimesSync(newer, new Date(t1), new Date(t1))
+      const got = readBillAccountsFrom([older, newer])
+      check(
+        '账单配置：多文件 mtime 取新、账号并集（新账号自动可见）',
+        !!(got && got.file === newer && got.accounts['乙'] && got.accounts['甲']),
+        JSON.stringify(got && Object.keys(got.accounts))
+      )
+      check(
+        '账单配置：同名账号以更新文件里的凭据为准',
+        !!(got && got.accounts['甲'].ak === 'AK-NEW'),
+        got && JSON.stringify(got.accounts['甲'])
+      )
+      check('账单配置：mtime 回传供缓存失效比对', !!(got && Math.abs(got.mtimeMs - t1) < 1000), 'mtimeMs=' + (got && got.mtimeMs))
+      const bad = path.join(billDirs[0], 'bad.json')
+      fs.writeFileSync(bad, '{坏')
+      const sk = readBillAccountsFrom([bad, newer])
+      check('账单配置：坏 JSON 候选跳过、只用可读的', !!(sk && sk.file === newer), JSON.stringify(sk))
+      const none = readBillAccountsFrom([bad])
+      check('账单配置：没有可用候选返回 null', none === null, JSON.stringify(none))
+    } finally {
+      for (const d of billDirs) {
+        try {
+          fs.rmSync(d, { recursive: true, force: true })
+        } catch (e) {}
+      }
+    }
   }
 
   {

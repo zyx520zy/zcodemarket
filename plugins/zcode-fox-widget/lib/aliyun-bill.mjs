@@ -6,20 +6,37 @@
 // 百炼账单，用真实原价消耗覆盖本机估算。
 //
 // 设计约束：
-//   - 凭据只读、现读：从 ~/.zcode/aliyun-balance.config.json 读 AK/SK，绝不复制进
-//     挂件配置、不落日志、不回显（对外只给掩码）。
+//   - 凭据只读、现读：账号 AK/SK 全部来自 zcode-aliyun-balance 插件的共享配置
+//     aliyun-balance.config.json（插件是唯一写入方），挂件只读、绝不复制进挂件
+//     配置、不落日志、不回显（对外只给掩码）。
+//   - 多候选路径 + mtime 取新：插件进程与挂件进程的 ZCODE_HOME 可能解析不同
+//    （挂件由 ZCode 会话拉起、badge 守护由 WMI 拉起），所以按「显式覆盖 >
+//     本进程 ZCODE_HOME > 用户主目录 ~/.zcode」探一遍，mtime 最新的那份即当作
+//     插件当前写入的文件——插件以后新增账号，挂件下次读取自动可见，无需改动本文件。
 //   - 出站白名单：只发往 business.aliyuncs.com（BSS OpenAPI），HTTPS。
 //   - 失败静默：任何异常都返回 ok:false，调用方据此回退本机估算，绝不影响挂件。
-//   - 缓存：5 分钟 TTL（账单日粒度数据，日内有折扣更新也够快）。
+//   - 缓存：5 分钟 TTL（账单日粒度数据，日内有折扣更新也够快）；凭据文件 mtime
+//     变化（插件加了账号）会绕过 TTL 立即重查。
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { ZCODE_HOME } from './paths.mjs'
 
 const BSS_ENDPOINT = 'business.aliyuncs.com'
 const BSS_VERSION = '2017-12-14'
-const BILL_CONFIG = path.join(ZCODE_HOME, 'aliyun-balance.config.json')
+const BILL_CONFIG_NAME = 'aliyun-balance.config.json'
 const TTL_MS = 5 * 60_000
+
+// 候选路径（去重）。插件的 stateDir() 是 ZCODE_HOME || ~/.zcode，这里覆盖
+// 同一套可能性：本进程 ZCODE_HOME、以及用户主目录下的 .zcode。
+// WHALE_BILL_CONFIG 显式指向具体文件时**只用它**（调试、隔离测试多 profile 用）。
+export function billConfigCandidates(env = process.env) {
+  const explicit = String(env.WHALE_BILL_CONFIG || '').trim()
+  if (explicit) return [explicit]
+  const files = [path.join(ZCODE_HOME, BILL_CONFIG_NAME), path.join(os.homedir(), '.zcode', BILL_CONFIG_NAME)]
+  return [...new Set(files)]
+}
 
 // 参与报账的账号名可用环境变量 WHALE_BILL_ACCOUNT 指定。未指定时不写死任何账号
 // 名：遍历配置里的所有账号，查哪一个当天有百炼消费就用哪一个（见 pickBillAccount）。
@@ -71,13 +88,43 @@ function buildSignedRequest(ak, sk, action, params, atMs) {
   }
 }
 
-function readBillAccounts() {
-  try {
-    const cfg = JSON.parse(fs.readFileSync(BILL_CONFIG, 'utf8'))
-    return cfg && cfg.accounts && typeof cfg.accounts === 'object' ? cfg.accounts : null
-  } catch {
-    return null
+// 从给定路径列表读账号配置。多份都存在时按 mtime 取最新那份（插件是唯一
+// 写入方，最新的就是它当前在用的）；同名账号以更新文件里的凭据为准，新账号
+// 由并集进入。返回 { accounts: {...}, mtimeMs, file } 或 null。
+export function readBillAccountsFrom(files) {
+  const found = []
+  for (const file of files) {
+    let cfg = null
+    try {
+      cfg = JSON.parse(fs.readFileSync(file, 'utf8'))
+    } catch {
+      continue
+    }
+    const accts = cfg && cfg.accounts && typeof cfg.accounts === 'object' ? cfg.accounts : null
+    if (!accts || !Object.keys(accts).length) continue
+    let mtimeMs = 0
+    try {
+      mtimeMs = fs.statSync(file).mtimeMs
+    } catch {
+      /* 拿不到 mtime 也接着用 */
+    }
+    found.push({ file, mtimeMs, accounts: accts })
   }
+  if (!found.length) return null
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs)
+  const accounts = {}
+  for (const f of found) {
+    // 新文件先占位（sort 后索引小 = 新）：旧文件同名账号不再覆盖
+    for (const [name, a] of Object.entries(f.accounts)) {
+      if (!(name in accounts)) accounts[name] = a
+    }
+  }
+  return { accounts, mtimeMs: found[0].mtimeMs, file: found[0].file }
+}
+
+// 插件共享配置候选路径（去重）；显式 WHALE_BILL_CONFIG 优先。
+export function readBillAccounts() {
+  return readBillAccountsFrom(billConfigCandidates())
 }
 
 function todayStrings(atMs) {
@@ -175,12 +222,16 @@ export function getBillSnapshot() {
 // 主入口：返回当日百炼真实账单。任何失败都 ok:false，由调用方回退估算。
 export async function readAliyunBill(force = false) {
   const now = Date.now()
-  if (!force && cache && now - cache.at < TTL_MS && cache.payload) return cache.payload
-  if (!force && cache && now - cache.at < TTL_MS && cache.inFlight) return cache.inFlight
+  const cfg = readBillAccounts()
+  // 凭据文件 mtime 变了（余额插件新增/删改账号）→ 忽略 TTL 立即重查，保证跟插件同步。
+  const cfgKey = cfg ? `${cfg.file}:${cfg.mtimeMs}` : 'none'
+  const cfgChanged = cache && cache.cfgKey !== undefined && cache.cfgKey !== cfgKey
+  if (!force && !cfgChanged && cache && now - cache.at < TTL_MS && cache.payload) return cache.payload
+  if (!force && !cfgChanged && cache && now - cache.at < TTL_MS && cache.inFlight) return cache.inFlight
 
   const inFlight = (async () => {
-    const accounts = readBillAccounts()
-    if (!accounts) return { ok: false, reason: 'no-bill-config' }
+    if (!cfg) return { ok: false, reason: 'no-bill-config' }
+    const accounts = cfg.accounts
     const { month, date } = todayStrings(now)
 
     // 未指定账号：遍历所有账号，取当天有百炼账单且金额最大的那个（消费账号会变，
@@ -221,22 +272,23 @@ export async function readAliyunBill(force = false) {
     }
   })()
 
-  cache = { at: now, inFlight }
+  cache = { at: now, inFlight, cfgKey }
   try {
     const payload = await inFlight
-    cache = { at: Date.now(), payload }
+    cache = { at: Date.now(), payload, cfgKey }
     if (payload.ok && payload.hasBill) snapshot = payload
     return payload
   } catch (e) {
-    cache = { at: now, payload: { ok: false, reason: 'exception: ' + String((e && e.message) || e).slice(0, 120) } }
+    cache = { at: now, payload: { ok: false, reason: 'exception: ' + String((e && e.message) || e).slice(0, 120) }, cfgKey }
     return cache.payload
   }
 }
 
 // 给诊断/面板用的只读摘要（只回账号名与金额，无密钥外泄）。
 export async function aliyunBillStatus() {
-  const accounts = readBillAccounts()
-  const hasCfg = !!accounts && Object.keys(accounts).some((n) => accounts[n] && accounts[n].ak && accounts[n].sk)
+  const cfg = readBillAccounts()
+  const accounts = cfg ? cfg.accounts : {}
+  const hasCfg = Object.keys(accounts).some((n) => accounts[n] && accounts[n].ak && accounts[n].sk)
   const bill = await readAliyunBill()
   return {
     ok: true,

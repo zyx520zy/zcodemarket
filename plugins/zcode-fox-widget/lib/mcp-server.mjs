@@ -99,8 +99,19 @@ async function toolBalance() {
       p.code === 'NO_KEY'
         ? '\n\n尚未配置凭据。可用 whale_config 的 set 动作写入 apiKey，或在 ZCode 里添加 baseURL 指向 api.deepseek.com 的 DeepSeek provider。'
         : ''
+    // 余额拿不到不等于今日消耗拿不到：NO_KEY 时 balance.json 仍带本机库/真实账单
+    // 推出的今日已用（balance.mjs 失败分支已填），一并展示，别只给用户一行错误。
+    const parts = ['🐳 余额获取失败：' + p.error]
+    if (typeof p.todayUsage === 'number' && p.todayUsage > 0) {
+      parts.push(
+        '今日已用：' +
+          money(p.todayUsage, p.currency || 'CNY') +
+          '（' + usageModeLabel(p.usageMode) + (p.billSource ? ' · 账单来源 ' + p.billSource : '') + '）'
+      )
+    }
+    if (hint) parts.push(hint.trim())
     return {
-      text: '🐳 余额获取失败：' + p.error + hint,
+      text: parts.join('\n'),
       isError: true,
     }
   }
