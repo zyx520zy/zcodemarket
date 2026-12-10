@@ -3121,6 +3121,7 @@
     todayUsageDb: null, // 本机库金额（无记录为 null）
     accountUsage: null, // 账号口径金额
     accountUsageSource: null, // 'ledger' | 'token' | null
+    billSource: null, // 今日已用的账单来源（如 'aliyun-bss(xxx)'，真实账单覆盖时非空）
     isPeak: false,
     status: 'loading',
     message: '',
@@ -4727,7 +4728,16 @@
       }
     }
     if (view.kind === 'balance') {
-      if (state.status === 'error') {
+      if (state.status === 'error' && state.todayUsage !== null && state.todayUsage !== undefined) {
+        // 余额拿不到但今日已用有值（本机库/真实账单）：主数字显示今日已用，
+        // 标题换相应口径，余额错误只在 hint 里带一笔，不再整颗气泡全是错误
+        labelText = 'DeepSeek 今日已用'
+        amountText = fmt(state.todayUsage, state.currency)
+        hintText =
+          (state.billSource ? '真实账单 · ' + state.billSource : state.todayUsageSource === 'token' ? '实时·令牌' : '本机库折算计费') +
+          ' · 余额读取失败'
+        hintWrap = true
+      } else if (state.status === 'error') {
         amountText = shown !== null ? fmt(shown, state.currency) : '--'
         // 错误文案完整换行展示（此前被 slice(0,14) 硬截成「未找到DeepSeek A」）
         hintText = state.message || COPY_FETCH_FAIL
@@ -4994,6 +5004,7 @@
           state.todayUsageDb = data && typeof data.todayUsageDb === 'number' ? data.todayUsageDb : null
           state.accountUsage = data && typeof data.accountUsage === 'number' ? data.accountUsage : null
           state.accountUsageSource = (data && data.accountUsageSource) || null
+          state.billSource = (data && data.billSource) || null
           state.status = 'error'
           state.message = data && data.error ? String(data.error) : '获取失败'
           render()
@@ -7557,6 +7568,11 @@
         }
       }
       if (view.kind === 'balance') {
+        // 与 render() 的 balance 分支同口径：余额拿不到时如有今日已用（本机库/
+        // 真实账单）就以它为主数字，标题换成今日已用，别让预览与实际气泡不一致
+        if (state.status === 'error' && state.todayUsage !== null && state.todayUsage !== undefined) {
+          return { head: 'DeepSeek 今日已用', main: fmt(state.todayUsage, state.currency) }
+        }
         return {
           head: head,
           main: state.balance !== null && state.balance !== undefined ? fmt(state.balance, state.currency) : '--',

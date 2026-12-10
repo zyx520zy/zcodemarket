@@ -2089,6 +2089,13 @@ function check(name, ok, detail) {
       resolveBillingSource('google', 'gemini-4-argon').timeMode === 'none'
   )
   check(
+    '计费源：阿里云百炼网关按模型名归厂商（deepseek→ds / qwen→qwen / 未知→qwen，provider 名里的 qwen 不冒充）',
+    r('qwen-alibaba-model-studio-cn-2', 'deepseek-v4-pro-0813', undefined) === 'ds' &&
+      r('qwen-alibaba-model-studio-cn-2', 'deepseek-v4.1-flash', 'https://ws-8piees9zwdgqfmaf.cn-beijing.maas.aliyuncs.com/v1') === 'ds' &&
+      r('qwen-alibaba-model-studio-cn-2', 'qwen3-max', undefined) === 'qwen' &&
+      r('qwen-alibaba-model-studio-cn-2', 'unknown-xyz', 'https://ws-a.cn-beijing.maas.aliyuncs.com/v1') === 'qwen'
+  )
+  check(
     '计费源：cmdgo 反代 → CommandCode 额度口径（限额走其套餐池，不看模型名）',
     r('cmdgo-bridge', 'deepseek/deepseek-v4-flash', 'http://127.0.0.1:11435/v1') === 'cmdgo' &&
       r('cmdgo-bridge', 'xiaomi/mimo-v2.6-pro', 'http://127.0.0.1:11435/v1') === 'cmdgo'
@@ -3214,6 +3221,16 @@ try {
         /function vendorBalanceOf\(source, view\)/.test(widgetSrc) &&
         /var vbal = vendorBalanceOf\(source, view\)[\s\S]{0,500}?labelText = view\.balanceLabel \|\| view\.label/.test(widgetSrc) &&
         /labelEl\.textContent = labelText/.test(widgetSrc)
+    )
+    // 余额不可用但今日已用有值（N〇_KEY 且真实账单/本机库在）时，主气泡必须
+    // 显示今日已用而不是整颗错误文案：标题切换 + billSource 小字，且 balance
+    // 轮询失败分支要读 billSource（真实账单覆盖时非空）进来
+    check(
+      '前端：余额错误时今日已用接管主气泡（标题切换 / billSource 小字 / 失败分支读入 billSource）',
+      widgetSrc.indexOf("labelText = 'DeepSeek 今日已用'") !== -1 &&
+        /state\.todayUsage !== null && state\.todayUsage !== undefined\)[\s\S]{0,120}?labelText = 'DeepSeek 今日已用'[\s\S]{0,600}?真实账单/.test(widgetSrc) &&
+        widgetSrc.indexOf('state.billSource = (data && data.billSource) || null') !== -1 &&
+        widgetSrc.indexOf("billSource: null, // 今日已用的账单来源") !== -1
     )
     // 中键自由放置链路（2026-11-18 右下吸附遮挡课题）：中键拖放行与 free 分支、
     // snapCheck 自由锚点豁免、POS_KEY free 标记与 restoreSavedPos/applyAnchorPos

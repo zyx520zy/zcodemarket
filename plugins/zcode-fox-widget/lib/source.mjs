@@ -153,6 +153,24 @@ export function resolveBillingSource(providerId, modelId, baseUrl, opts) {
     (pid.indexOf('cmdgo') !== -1 || pid.indexOf('commandcode') !== -1 || hostnameOf(baseUrl).indexOf('commandcode') !== -1)
   )
     source = 'cmdgo'
+  // 1.6) 阿里云百炼 Model Studio 网关（dashscope / *.maas.aliyuncs.com /
+  //      provider 名带 qwen-alibaba-model-studio / bailian）：同一网关既跑
+  //      qwen 自家模型，也托管 deepseek-v4-pro 等第三方模型，BSS 账单按模型
+  //      归原厂口径（sfm 条目按 InstanceID 的模型段归集）。所以这里先按模型名
+  //      归厂商，认不出再走 host / provider 名称规则——与 pricing.mjs 的
+  //      resolveVendor（模型名优先）同序，否则「今日已用」展示会与账单价归去。
+  if (!source) {
+    const gwHost = hostnameOf(baseUrl)
+    const isModelStudioGw =
+      pid.indexOf('qwen-alibaba-model-studio') !== -1 ||
+      pid.indexOf('bailian') !== -1 ||
+      pid.indexOf('dashscope') !== -1 ||
+      (gwHost &&
+        (gwHost === 'maas.aliyuncs.com' ||
+          gwHost.endsWith('.maas.aliyuncs.com') ||
+          gwHost.indexOf('dashscope') !== -1))
+    if (isModelStudioGw) source = sourceByModel(modelId)
+  }
   // 2) 有效 baseURL 域名（MiMo api/plan 双端点靠这里区分）
   if (!source) source = sourceByHost(hostnameOf(baseUrl))
   // 3) providerId 关键词
