@@ -1,6 +1,6 @@
 {
   "name": "meow-memorycarry-zcode",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Cross-session memory that runs itself: SessionStart injects a compact memory digest into every new window, idle sessions are archived into a draft snapshot automatically, and a chat-bar memory capsule lets you browse, edit and archive snapshots and layer files in place. Layered Markdown store at <repo>/.zcode/memory/. 跨会话记忆自动驾驶：开窗自动注入记忆摘要，会话空闲自动归档草稿快照，聊天栏「记忆」胶囊可浏览/编辑/归档。",
   "description_i18n": {
     "en": "Cross-session memory that runs itself: SessionStart injects a compact memory digest into every new window, idle sessions are archived into a draft snapshot automatically, and a chat-bar memory capsule lets you browse, edit and archive snapshots and layer files in place. Layered Markdown store at <repo>/.zcode/memory/.",

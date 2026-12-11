@@ -20,9 +20,9 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
-const RENDERER_VERSION = 2
+const RENDERER_VERSION = 3
 /** 守护进程协议版本：ensure 发现健康检查版本不一致时替换旧进程。 */
-const DAEMON_VERSION = '0.2.2'
+const DAEMON_VERSION = '0.2.3'
 const DEFAULT_HTTP_PORT = 57324
 const DEFAULT_CDP_PORT = 9222
 const FAST_RETRY_MS = 3000

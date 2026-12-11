@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.3
+
+### Fixed
+
+- **收起的详情面板仍会吞掉点击**：面板用 `opacity:0` + `.pop{pointer-events:none}` 收起，但面板内的行按钮/输入框各自带 `pointer-events:auto`，子元素会重新打开命中测试——于是看不见的整块面板继续拦截输入框附近的点击与滚轮，可能误触到下方内容。改为收起时 `visibility:hidden` 并延迟到过渡结束再恢复（打开时立即 `visibility:visible`），拖拽时同样强制 `visibility:hidden`。实测收起面板不再出现在 `elementFromPoint` 结果里。
+- `badge-renderer.js` 的 `VERSION` 从 2 升到 3、守护进程 `DAEMON_VERSION` 升到 `0.2.3`，已注入的旧页面会重新注入，`ensure` 自动替换旧守护进程。
+
+### Notes
+
+- 与 workbuddy 0.4.9 / aliyun 0.3.5 / finder 0.1.3 同批修复：三个聊天栏胶囊统一改用 `visibility` 隐藏收起的弹出层。
+
 ## v0.2.2
 
 ### Fixed
