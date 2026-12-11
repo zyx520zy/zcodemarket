@@ -756,6 +756,34 @@
         "desktop-pet",
         "billing"
       ]
+    },
+    {
+      "name": "zcode-edge-bridge-keepalive",
+      "source": "./plugins/zcode-edge-bridge-keepalive",
+      "version": "0.1.0",
+      "displayName": "Edge Bridge Keepalive",
+      "displayName_i18n": {
+        "en": "Edge Bridge Keepalive",
+        "zh-CN": "Edge 连接保活"
+      },
+      "description": "Keeps Microsoft Edge running so the ZCode Browser Bridge extension can stay connected. Registers a login autostart entry and re-checks Edge after every conversation turn. 保持 Edge 常驻，让浏览器扩展始终能连上 ZCode。",
+      "description_i18n": {
+        "en": "Keeps Microsoft Edge running so the ZCode Browser Bridge extension can stay connected. Registers a login autostart entry and re-checks Edge after every conversation turn.",
+        "zh-CN": "保持 Microsoft Edge 常驻，让 ZCode 的浏览器扩展始终能连上。注册登录自启动，并在每轮对话结束后复查一次。"
+      },
+      "author": {
+        "name": "zyx520zy",
+        "url": "https://github.com/zyx520zy"
+      },
+      "category": "utilities",
+      "keywords": [
+        "browser",
+        "edge",
+        "bridge",
+        "extension",
+        "keepalive",
+        "autostart"
+      ]
     }
   ]
 }

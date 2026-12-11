@@ -1,0 +1,15 @@
+{
+  "name": "zcode-edge-bridge-keepalive",
+  "owner": "zyx520zy",
+  "version": "0.1.0",
+  "plugins": [
+    {
+      "name": "zcode-edge-bridge-keepalive",
+      "description": "Keeps Microsoft Edge running so the ZCode browser extension can stay connected: a login autostart entry plus an idempotent re-check after every conversation turn. 保持 Edge 常驻，让浏览器扩展始终连得上 ZCode。",
+      "version": "0.1.0",
+      "author": "zyx520zy",
+      "license": "MIT",
+      "source": "./"
+    }
+  ]
+}

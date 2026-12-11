@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/scripts/keepalive.mjs", "ensure"],
+            "timeoutMs": 6000,
+            "statusMessage": "(edge-keepalive) 保持 Edge 连接"
+          }
+        ]
+      }
+    ]
+  }
+}
