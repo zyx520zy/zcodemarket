@@ -885,6 +885,11 @@ const oauthFetch = async (url, opts) => {
     s = C.fold(s, { sessionId: 'B', event: 'start', at: 3000, snapshot: null })
     s = C.fold(s, { sessionId: 'B', event: 'end', at: 3500, snapshot: snap(300, 100) })
     assert.ok(near(s.sessions.B.consumed, 4), 'credit gains must not count as consumption')
+    // 无 sessionId 时回退：优先最近更新的未闭合会话，否则最近更新的会话
+    assert.equal(C.currentSessionId(s), 'A', 'all closed -> most recently updated session (A@4000)')
+    const withOpen = C.fold(s, { sessionId: 'B', event: 'start', at: 5000, snapshot: null })
+    assert.equal(C.currentSessionId(withOpen), 'B', 'an open session wins even if another was updated earlier')
+    assert.equal(C.currentSessionId(C.empty()), '', 'no sessions means no current session')
   })
 
   console.log(failed ? `\nselftest: ${failed} failed` : '\nselftest: all passed')

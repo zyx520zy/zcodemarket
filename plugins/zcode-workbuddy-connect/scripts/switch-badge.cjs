@@ -27,7 +27,7 @@ const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
 const RENDERER_VERSION = 8
 /** 守护进程协议版本：与旧版不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.5.0'
+const DAEMON_VERSION = '0.5.1'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000

@@ -188,10 +188,24 @@ async function applyLocked({ event, sessionId, gapMs = 0, timeoutMs = 12000 } = 
   }
 }
 
+/**
+ * 当前会话 ID：MCP 服务进程里通常没有 ZCODE_SESSION_ID，所以不传 sessionId 时
+ * 退到最近更新的未闭合会话（与挂件的 currentSessionId 口径一致），再退到最近会话。
+ */
+function currentSessionId(state) {
+  const ids = Object.keys((state && state.sessions) || {})
+  if (!ids.length) return ''
+  const byRecent = (a, b) => ((state.sessions[b].updatedAt || 0) - (state.sessions[a].updatedAt || 0))
+  const open = ids.filter(id => state.sessions[id].openTurn !== null && state.sessions[id].openTurn !== undefined)
+  const pool = open.length ? open : ids
+  pool.sort(byRecent)
+  return pool[0] || ''
+}
+
 /** 单个会话的摘要（token-free，供 MCP / CLI / 面板读取）。 */
 function summary(sessionId) {
-  const sid = String(sessionId || '')
   const state = read()
+  const sid = String(sessionId || process.env.ZCODE_SESSION_ID || currentSessionId(state))
   if (!sid) return { ok: false, reason: 'no-session' }
   const s = state.sessions[sid]
   if (!s) return { ok: false, sessionId: sid, reason: 'not-tracked' }
@@ -214,7 +228,7 @@ function recent(limit = 20) {
     .map(id => summary(id))
 }
 
-module.exports = { read, write, fold, apply, summary, recent, file, empty }
+module.exports = { read, write, fold, apply, summary, recent, currentSessionId, file, empty }
 
 // CLI: node lib/session-credits.cjs <hook-start|hook-end|summary|recent> [sessionId]
 if (require.main === module) {
