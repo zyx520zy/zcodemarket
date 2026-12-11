@@ -1,7 +1,7 @@
 // 注入到 ZCode 渲染进程的 WorkBuddy 账号切换控件（由 switch-badge.cjs 通过 CDP 注入，本身不直接运行）。
 // 约束：只读展示 + 点击切换/开关，不碰 ZCode 的 React 树；节点挂在自己的 Shadow DOM 里，和阿里云余额悬浮窗互不干扰。
 (() => {
-  const VERSION = 7
+  const VERSION = 8
   const HOST_ID = 'zcb-workbuddy-switch'
   const POS_KEY = 'zcb-workbuddy-switch-pos-v1'
   const API_BASE = 'http://127.0.0.1:__SWITCH_PORT__'
@@ -49,16 +49,19 @@
     .cred.stale { opacity:.55; }
     .chev { opacity:.45; flex:none; transition:transform .16s ease; }
     .wrap.pinned .chev { transform:rotate(180deg); }
-    .pop { pointer-events:none; position:absolute; right:0; bottom:calc(100% + 8px); width:min(306px,calc(100vw - 32px));
+    /* 收起时用 visibility 而不是只靠 opacity/pointer-events：面板里的行按钮带
+       pointer-events:auto，会重新打开命中测试，导致看不见的详情页整块吞点击。 */
+    .pop { pointer-events:none; visibility:hidden; position:absolute; right:0; bottom:calc(100% + 8px); width:min(306px,calc(100vw - 32px));
       max-height:min(72vh,600px); overflow:auto; overscroll-behavior:contain;
       border-radius:14px; border:1px solid var(--color-popover-border,var(--color-border,#ffffff1a));
       background:var(--color-popover,rgba(18,18,22,.94)); color:var(--color-foreground,oklch(97% 0 0));
       box-shadow:0 16px 48px rgba(0,0,0,.45); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
       padding:11px 9px 9px; opacity:0; transform:translateY(5px) scale(.985); transform-origin:bottom right;
-      transition:opacity .14s ease, transform .14s ease; }
+      transition:opacity .14s ease, transform .14s ease, visibility 0s linear .14s; }
     .pop::after { content:""; position:absolute; left:0; right:0; bottom:-8px; height:8px; }
-    .wrap.pinned .pop { opacity:1; transform:none; pointer-events:auto; }
-    .wrap.dragging .pop { opacity:0 !important; pointer-events:none !important; }
+    .wrap.pinned .pop { opacity:1; transform:none; pointer-events:auto; visibility:visible;
+      transition:opacity .14s ease, transform .14s ease, visibility 0s; }
+    .wrap.dragging .pop { opacity:0 !important; pointer-events:none !important; visibility:hidden !important; }
     .head { display:flex; align-items:baseline; gap:8px; margin:0 4px 9px; }
     .title { font-size:12px; font-weight:600; letter-spacing:.2px; }
     .meta { margin-left:auto; color:var(--color-foreground-subtle,var(--color-foreground-subtlest,#a1a1aa)); font-size:10.5px; }

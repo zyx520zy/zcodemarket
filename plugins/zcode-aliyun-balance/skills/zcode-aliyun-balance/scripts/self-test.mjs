@@ -126,6 +126,27 @@ function unitTests(check) {
     translateError('SignatureDoesNotMatch').includes('密钥错误') &&
     translateError('NetworkError').includes('网络'))
   check('quickAdd: translateError keeps unknown codes readable', translateError('Weird', 'boom') === 'Weird：boom')
+
+  // 事故：详情面板用 opacity:0 + .pop{pointer-events:none} 收起，但面板里的刷新/展开
+  // 按钮带 pointer-events:auto，子元素会重新打开命中测试，看不见的面板整块仍在吞点击
+  // （表现为「没打开详情页却误触里面的内容」）。收起态必须用 visibility:hidden。
+  const rendererSrc = fs.readFileSync(path.join(import.meta.dirname, 'badge-renderer.js'), 'utf8').replace(/\s+/g, '')
+  const basePop = /\.pop\{([^}]*)\}/.exec(rendererSrc)
+  check('badge renderer: collapsed popup sets visibility:hidden',
+    Boolean(basePop) && /visibility:hidden/.test(basePop[1]))
+  const openPops = [...rendererSrc.matchAll(/\.wrap[^{]*\.pop\{([^}]*)\}/g)].map((m) => m[1])
+  check('badge renderer: open-state popup restores visibility:visible',
+    openPops.some((r) => /visibility:visible/.test(r)))
+  const dragPop = /\.wrap\.dragging\.pop\{([^}]*)\}/.exec(rendererSrc)
+  check('badge renderer: dragging popup stays hidden', Boolean(dragPop) && /visibility:hidden/.test(dragPop[1]))
+
+  // 渲染器内部的 const VERSION 必须和 badge.mjs 的 RENDERER_VERSION 一致，否则
+  // ensureBadgeUi 每轮都判定版本不符、反复注入，页面上永远是旧渲染器。
+  const rendererVersion = Number((/const\s*VERSION\s*=\s*(\d+)/.exec(rendererSrc) || [])[1])
+  const daemonSrc = fs.readFileSync(path.join(import.meta.dirname, 'badge.mjs'), 'utf8')
+  const daemonVersion = Number((/const\s*RENDERER_VERSION\s*=\s*(\d+)/.exec(daemonSrc) || [])[1])
+  check('badge renderer: renderer VERSION matches daemon RENDERER_VERSION',
+    Number.isFinite(rendererVersion) && rendererVersion === daemonVersion)
 }
 
 /** 在临时 ZCODE_HOME 里跑真实 CLI，fetch 换成假的：不读写 ~/.zcode，不联网。 */

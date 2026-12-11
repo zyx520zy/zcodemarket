@@ -19,9 +19,9 @@ import { centsToMoney, spendableCents } from './normalize.mjs'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SELF = fileURLToPath(import.meta.url)
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
-const RENDERER_VERSION = 4
+const RENDERER_VERSION = 5
 /** 守护进程协议版本：ensure 发现健康检查的版本不一致时替换旧进程。 */
-const BADGE_DAEMON_VERSION = '0.3.4'
+const BADGE_DAEMON_VERSION = '0.3.5'
 const DEFAULT_HTTP_PORT = 57321
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000

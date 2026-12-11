@@ -833,6 +833,35 @@ const oauthFetch = async (url, opts) => {
     }
   })
 
+  /**
+   * 聊天栏胶囊的详情面板收起时必须真正脱离命中测试。
+   *
+   * 事故：面板用 opacity:0 + .pop{pointer-events:none} 收起，但面板内部的
+   * .row/.drow/.runbtn 等写了 pointer-events:auto —— 子元素会把父级的
+   * pointer-events:none 重新打开，于是看不见的详情页整块矩形仍在吞点击/滚轮，
+   * 表现为「没打开详情页却误触里面的内容」（实测隐藏面板 321×590 仍在命中）。
+   * 修法：收起态用 visibility:hidden，展开态恢复 visible。
+   */
+  check('renderer: collapsed popup is not hit-testable', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'switch-badge-renderer.js'), 'utf8')
+    const norm = src.replace(/\s+/g, '')
+    const base = /\.pop\{([^}]*)\}/.exec(norm)
+    assert.ok(base, 'no base .pop rule')
+    assert.ok(/visibility:hidden/.test(base[1]), 'base .pop must set visibility:hidden so the collapsed panel cannot swallow clicks')
+    const open = [...norm.matchAll(/\.wrap[^{]*\.pop\{([^}]*)\}/g)].map((m) => m[1])
+    assert.ok(open.some((r) => /visibility:visible/.test(r)), 'open-state .pop must restore visibility:visible')
+    const drag = /\.wrap\.dragging\.pop\{([^}]*)\}/.exec(norm)
+    if (drag) assert.ok(/visibility:hidden/.test(drag[1]), 'dragging state must hide the panel with visibility:hidden')
+
+    // 渲染器内部的 const VERSION 必须和守护进程的 RENDERER_VERSION 一致，否则
+    // ensureUi 每轮都判定版本不符、反复注入，页面上永远是旧渲染器。
+    const rendererVersion = Number((/const\s*VERSION\s*=\s*(\d+)/.exec(norm) || [])[1])
+    const daemonSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'switch-badge.cjs'), 'utf8').replace(/\s+/g, '')
+    const daemonVersion = Number((/const\s*RENDERER_VERSION\s*=\s*(\d+)/.exec(daemonSrc) || [])[1])
+    assert.ok(Number.isFinite(rendererVersion) && rendererVersion === daemonVersion,
+      `renderer VERSION (${rendererVersion}) must equal daemon RENDERER_VERSION (${daemonVersion})`)
+  })
+
   console.log(failed ? `\nselftest: ${failed} failed` : '\nselftest: all passed')
   process.exitCode = failed ? 1 : 0
 })()

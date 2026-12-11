@@ -3,7 +3,7 @@
 // 与阿里云余额、WorkBuddy 胶囊互不干扰。安装请求全部发给本机守护进程，
 // 渲染层不直接访问 GitHub，也不接触安装目录。
 (() => {
-  const VERSION = 4
+  const VERSION = 5
   const HOST_ID = 'zcb-plugin-finder'
   const POS_KEY = 'zcb-plugin-finder-pos-v1'
   const API_BASE = 'http://127.0.0.1:__FINDER_PORT__'
@@ -38,16 +38,19 @@
       border-radius:999px; font-size:9.5px; font-variant-numeric:tabular-nums;
       color:oklch(80% .13 250); background:color-mix(in srgb,oklch(80% .13 250) 15%,transparent); }
     .count.on { display:inline-flex; }
-    .pop { pointer-events:none; position:absolute; right:0; bottom:calc(100% + 8px); width:min(360px,calc(100vw - 32px));
+    /* 收起时用 visibility 而不是只靠 opacity/pointer-events：面板里的搜索框/按钮带
+       pointer-events:auto，会重新打开命中测试，导致看不见的详情页整块吞点击。 */
+    .pop { pointer-events:none; visibility:hidden; position:absolute; right:0; bottom:calc(100% + 8px); width:min(360px,calc(100vw - 32px));
       max-height:min(76vh,640px); display:flex; flex-direction:column;
       border-radius:14px; border:1px solid var(--color-popover-border,var(--color-border,#ffffff1a));
       background:var(--color-popover,rgba(18,18,22,.96)); color:var(--color-foreground,oklch(97% 0 0));
       box-shadow:0 18px 52px rgba(0,0,0,.48); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
       opacity:0; transform:translateY(6px) scale(.985); transform-origin:bottom right;
-      transition:opacity .14s ease, transform .14s ease; overflow:hidden; }
+      transition:opacity .14s ease, transform .14s ease, visibility 0s linear .14s; overflow:hidden; }
     .pop::after { content:""; position:absolute; left:0; right:0; bottom:-8px; height:8px; }
-    .wrap.pinned .pop { opacity:1; transform:none; pointer-events:auto; }
-    .wrap.dragging .pop { opacity:0 !important; pointer-events:none !important; }
+    .wrap.pinned .pop { opacity:1; transform:none; pointer-events:auto; visibility:visible;
+      transition:opacity .14s ease, transform .14s ease, visibility 0s; }
+    .wrap.dragging .pop { opacity:0 !important; pointer-events:none !important; visibility:hidden !important; }
     .head { display:flex; align-items:center; gap:8px; padding:12px 12px 8px; flex:none; }
     .head .t { font-size:12.5px; font-weight:700; letter-spacing:.2px; }
     .head .sub { color:var(--color-foreground-subtle,#8b8f9a); font-size:10px; }

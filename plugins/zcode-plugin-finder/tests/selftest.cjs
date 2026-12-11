@@ -329,6 +329,29 @@ async function main () {
     assert.ok(src.includes('window.__zcbPluginFinder'))
   })
 
+  // 事故：详情面板用 opacity:0 + .pop{pointer-events:none} 收起，但面板里的
+  // 搜索框/按钮带 pointer-events:auto，子元素会重新打开命中测试，看不见的面板
+  // 整块仍在吞点击。收起态必须用 visibility:hidden，展开态恢复 visible。
+  await test('renderer: collapsed popup is not hit-testable', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'scripts', 'finder-badge-renderer.js'), 'utf8')
+    const norm = src.replace(/\s+/g, '')
+    const base = /\.pop\{([^}]*)\}/.exec(norm)
+    assert.ok(base, 'no base .pop rule')
+    assert.ok(/visibility:hidden/.test(base[1]), 'base .pop must set visibility:hidden so the collapsed panel cannot swallow clicks')
+    const open = [...norm.matchAll(/\.wrap[^{]*\.pop\{([^}]*)\}/g)].map((m) => m[1])
+    assert.ok(open.some((r) => /visibility:visible/.test(r)), 'open-state .pop must restore visibility:visible')
+    const drag = /\.wrap\.dragging\.pop\{([^}]*)\}/.exec(norm)
+    if (drag) assert.ok(/visibility:hidden/.test(drag[1]), 'dragging state must hide the panel with visibility:hidden')
+
+    // 渲染器内部的 const VERSION 必须和守护进程的 RENDERER_VERSION 一致，否则
+    // ensureUi 每轮都判定版本不符、反复注入，页面上永远是旧渲染器。
+    const rendererVersion = Number((/const\s*VERSION\s*=\s*(\d+)/.exec(norm) || [])[1])
+    const daemonSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'finder-badge.cjs'), 'utf8').replace(/\s+/g, '')
+    const daemonVersion = Number((/const\s*RENDERER_VERSION\s*=\s*(\d+)/.exec(daemonSrc) || [])[1])
+    assert.ok(Number.isFinite(rendererVersion) && rendererVersion === daemonVersion,
+      `renderer VERSION (${rendererVersion}) must equal daemon RENDERER_VERSION (${daemonVersion})`)
+  })
+
   if (process.env.ZCF_TEST_NETWORK === '1') {
     await test('live GitHub search returns topic-tagged plugins', async () => {
       const out = await G.searchRepositories({ query: '', perPage: 3 })
