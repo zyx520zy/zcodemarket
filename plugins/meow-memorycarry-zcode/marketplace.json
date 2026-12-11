@@ -1,12 +1,12 @@
 {
   "name": "meow-memorycarry-zcode",
   "owner": "Logocceai",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "plugins": [
     {
       "name": "meow-memorycarry-zcode",
       "description": "Carry session memory across AI coding windows and let it run itself: /handoff summarizes into a layered Markdown store, /recall reloads it, SessionStart injects a compact digest, idle sessions auto-archive, and a chat-bar capsule browses/edits/archives snapshots. 跨会话记忆交接插件。",
-      "version": "0.2.2",
+      "version": "0.2.4",
       "author": "Logocceai",
       "license": "MIT",
       "source": "./"

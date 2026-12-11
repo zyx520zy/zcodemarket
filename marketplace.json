@@ -381,7 +381,7 @@
     {
       "name": "meow-memorycarry-zcode",
       "source": "./plugins/meow-memorycarry-zcode",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "displayName": "Meow Memory Carry",
       "displayName_i18n": {
         "en": "Meow Memory Carry",

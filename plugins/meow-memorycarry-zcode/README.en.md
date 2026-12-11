@@ -17,7 +17,7 @@ In 0.1 memory only moved when you remembered to run `/handoff` and `/recall`. Si
 | **Inject on open** | Every session start (`SessionStart` hook) | Injects a compact digest of the memory store (in-progress tasks, next steps, recent snapshots) — ≤10 lines. A new window knows where the last one stopped. |
 | **Record the conversation** | Every prompt and reply (`UserPromptSubmit` / `Stop` hooks) | Appended to a plugin-private session journal; the memory store is untouched. |
 | **Auto-archive when idle** | 20 min idle (a resident daemon scans) | Extracts the conversation deterministically (no model call) into a `source: auto` draft snapshot under `handoffs/` and syncs `INDEX`. |
-| **Chat-bar "Memory" capsule** | Resident | Browse snapshots and layer files, edit and save in place, archive a snapshot, or archive the current conversation in one click. |
+| **Chat-bar "Memory" capsule** | Resident | Browse snapshots and layer files, **read them section by section** (no raw Markdown needed), edit and save in place, archive a snapshot, or archive the current conversation in one click. |
 
 Three boundaries so the automatic layer never pretends to be a curated handoff:
 

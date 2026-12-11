@@ -63,8 +63,9 @@ function touchSession (sessionId, projectDir) {
 /**
  * 把当前工作区告诉常驻守护进程：它跨会话常驻，需要知道胶囊该读哪个仓库的记忆库。
  * 失败静默——守护进程不在时胶囊会退化成空状态，不影响会话。
+ * 端口可用 MEOW_MEMORY_BADGE_PORT 覆盖：自检要打到一个空端口，不能动真实守护进程的工作区。
  */
-function reportWorkspace (projectDir, sessionId, port = 57324) {
+function reportWorkspace (projectDir, sessionId, port = Number(process.env.MEOW_MEMORY_BADGE_PORT) || 57324) {
   const body = JSON.stringify({ projectDir, sessionId })
   fetch(`http://127.0.0.1:${port}/workspace`, {
     method: 'POST',

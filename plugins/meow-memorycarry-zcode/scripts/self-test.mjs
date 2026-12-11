@@ -179,11 +179,17 @@ check('digestText.empty', () => {
 })
 
 /* ---------------- hook：端到端（隔离环境子进程） ---------------- */
+// 自检的 hook 子进程必须打到一个空端口：否则 reportWorkspace 会把真实守护进程
+// 的工作区改到这个临时目录，胶囊随后读到不存在的记忆库。
+const HOOK_ENV = {
+  ZCODE_PLUGIN_DATA: dataDir,
+  ZCODE_PROJECT_DIR: project,
+  MEOW_MEMORY_BADGE_PORT: '57401',
+}
 function runHook (cmd, payload) {
-  const env = { ...process.env }
   const out = execFileSync(process.execPath, [HOOK, cmd], {
     input: JSON.stringify(payload) + '\n', encoding: 'utf8', timeout: 20000,
-    env: { ...env, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+    env: { ...process.env, ...HOOK_ENV },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   return out.trim()
@@ -206,7 +212,7 @@ const offEnv = { ...process.env, MEOW_MEMORY_INJECT_ON_START: '0' }
 const offOut = execFileSync(process.execPath, [HOOK, 'session-start'], {
   input: JSON.stringify({ session_id: hookSession, cwd: project }) + '\n',
   encoding: 'utf8', timeout: 20000,
-  env: { ...offEnv, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+  env: { ...offEnv, ...HOOK_ENV },
   stdio: ['pipe', 'pipe', 'pipe'],
 }).trim()
 eq('hook.injectToggleOff', offOut, '')
@@ -215,7 +221,7 @@ eq('hook.injectToggleOff', offOut, '')
 check('hook.badInput', () => {
   const out = execFileSync(process.execPath, [HOOK, 'session-start'], {
     input: 'not json at all\n', encoding: 'utf8', timeout: 20000,
-    env: { ...process.env, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+    env: { ...process.env, ...HOOK_ENV },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   return out.includes('additionalContext')
@@ -227,7 +233,7 @@ check('hook.reportWorkspaceSilent', () => {
   const out = execFileSync(process.execPath, [HOOK, 'session-start'], {
     input: JSON.stringify({ session_id: 'sess_ws', cwd: project }) + '\n',
     encoding: 'utf8', timeout: 20000,
-    env: { ...process.env, ZCODE_PLUGIN_DATA: dataDir, ZCODE_PROJECT_DIR: project },
+    env: { ...process.env, ...HOOK_ENV },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   return out.includes('additionalContext') && Date.now() - t0 < 15000

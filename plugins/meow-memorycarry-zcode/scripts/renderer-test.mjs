@@ -139,6 +139,37 @@ const apiState = {
   saved: [],
   archived: [],
   finalized: false,
+  // 真实形状的六节快照：验证详情页把 Markdown 结构化成节，而不是整块原文。
+  snapshotContent: [
+    '---',
+    'summary: 测试快照',
+    'created: 2026-12-10 22:05',
+    'updated: 2026-12-10 22:06',
+    'status: active',
+    'source: handoff',
+    '---',
+    '# 测试快照',
+    '',
+    '> 本快照由自动交接生成，需要更高密度时执行 `/handoff`。',
+    '',
+    '## Summary',
+    '',
+    '本次会话重写了 `badge-renderer.js` 的详情页。',
+    '',
+    '## Done',
+    '',
+    '- 结构化渲染分节内容',
+    '- 补上**筛选框**与空状态',
+    '',
+    '## Next',
+    '',
+    '1. 跑 renderer-test',
+    '2. 注入真实窗口',
+    '',
+    '## Refs',
+    '',
+    '无',
+  ].join('\n'),
 }
 const calls = []
 function fakeFetch (url, opts = {}) {
@@ -154,7 +185,7 @@ function fakeFetch (url, opts = {}) {
   }
   if (u.pathname === '/snapshots') return reply({ ok: true, snapshots: apiState.snapshots, archived: 0 })
   if (u.pathname === '/snapshot' && (!opts.method || opts.method === 'GET')) {
-    return reply({ ok: true, snapshot: { ...apiState.snapshots[0], content: '---\nsummary: 测试快照\n---\n\n# 测试快照\n' } })
+    return reply({ ok: true, snapshot: { ...apiState.snapshots[0], content: apiState.snapshotContent } })
   }
   if (u.pathname === '/layer') return reply({ ok: true, name: u.searchParams.get('name'), content: '---\nsummary: 索引\n---\n' })
   if (u.pathname === '/snapshot' && opts.method === 'POST') { apiState.saved.push(JSON.parse(opts.body)); return reply({ ok: true }) }
@@ -212,6 +243,20 @@ shadow.querySelector('.pop').dispatch('click', { composedPath: () => [row] })
 await new Promise((r) => setTimeout(r, 30))
 check('renderer.editorOpened', () => /测试快照/.test(shadow.querySelector('.pop').innerHTML) && /编辑/.test(shadow.querySelector('.pop').innerHTML))
 
+// 详情页应当结构化成节卡片，而不是把 Markdown 原文塞进 textarea
+const detailHtml = shadow.querySelector('.pop').innerHTML
+// 三个有内容的节各一张卡；空节（Refs）不占卡，合并成一行提示
+check('renderer.detailSections', () => (detailHtml.match(/class="sec"/g) || []).length === 3)
+check('renderer.detailNoRawTextarea', () => !/readonly/.test(detailHtml))
+check('renderer.detailCodeInline', () => /<code>badge-renderer\.js<\/code>/.test(detailHtml))
+check('renderer.detailListRendered', () => /<ul><li>结构化渲染分节内容<\/li>/.test(detailHtml))
+check('renderer.detailOrderedRendered', () => /<ol><li>跑 renderer-test<\/li>/.test(detailHtml))
+check('renderer.detailEmptySectionsCollapsed', () => /class="sec-empty"/.test(detailHtml) && /无内容：Refs/.test(detailHtml))
+check('renderer.detailLead', () => /class="lead"/.test(detailHtml))
+check('renderer.detailH1NotDuplicated', () => (detailHtml.match(/<h3>测试快照<\/h3>/g) || []).length === 0)
+check('renderer.detailFrontmatterHidden', () => !/created: 2026-12-10 22:05/.test(detailHtml))
+check('renderer.detailTagsFromMeta', () => /tag active/.test(detailHtml) && /tag auto/.test(detailHtml) === false)
+
 // 点「编辑」→ 进入可编辑 → 输入 → 保存
 const editBtn = shadow.querySelector('.pop').querySelector('[data-act="edit"]')
 shadow.querySelector('.pop').dispatch('click', { composedPath: () => [editBtn] })
@@ -236,6 +281,8 @@ check('renderer.archived', () => apiState.archived.length === 1)
 const curTab = shadow.querySelector('.pop').querySelector('[data-tab="current"]')
 shadow.querySelector('.pop').dispatch('click', { composedPath: () => [curTab] })
 check('renderer.currentTab', () => /归档当前对话/.test(shadow.querySelector('.pop').innerHTML))
+check('renderer.currentTasksNumbered', () => /class="idx">01</.test(shadow.querySelector('.pop').innerHTML))
+check('renderer.currentNextSteps', () => /class="step"><span class="no">1<\/span>/.test(shadow.querySelector('.pop').innerHTML))
 const finBtn = shadow.querySelector('.pop').querySelector('[data-act="finalize"]')
 shadow.querySelector('.pop').dispatch('click', { composedPath: () => [finBtn] })
 await new Promise((r) => setTimeout(r, 30))
