@@ -6746,7 +6746,7 @@ try {
   {
     // 阿里云账户余额回退（NO_KEY 时的纯函数）：响应塑形 + 账号选择。
     // 只读路径，不用真实凭据、不出网；凭据隔离在 WHALE_BILL_CONFIG 已设好。
-    const { parseAccountBalance, pickBalanceAccount, sumAvailableCoupons } = await import(pathToFileURL(path.join(PLUGIN_ROOT, 'lib', 'aliyun-bill.mjs')).href)
+    const { parseAccountBalance, pickBalanceAccount, sumAvailableCoupons, usableBalanceAccounts, sumSpendableBalances } = await import(pathToFileURL(path.join(PLUGIN_ROOT, 'lib', 'aliyun-bill.mjs')).href)
     const shaped = parseAccountBalance({
       Success: true,
       Data: { AvailableAmount: '123.45', AvailableCashAmount: '23.45', CreditAmount: '100.00', Currency: 'CNY' },
@@ -6793,6 +6793,26 @@ try {
       Math.abs(sumAvailableCoupons({ Data: [{ Status: 'available', Balance: '10.5' }] }) - 10.5) < 1e-9 &&
         sumAvailableCoupons({ Data: {} }) === 0
     )
+    // 多账号且账单未产生（无报账账号）时：不能返回 no-balance-account，
+    // 否则气泡永远「余额读取失败」。改为所有可用账号求和（与余额插件合计同口径）。
+    check(
+      '账户余额：多账号无报账账号时全部参与（不再 no-balance-account）',
+      JSON.stringify(usableBalanceAccounts(accts, '', '')) === JSON.stringify(['甲', '乙'])
+    )
+    check(
+      '账户余额：显式账号存在时只取该账号',
+      JSON.stringify(usableBalanceAccounts(accts, '乙', '')) === JSON.stringify(['乙'])
+    )
+    const summed = sumSpendableBalances([
+      { ok: true, available: 282.02, cash: 0, credit: 0, coupons: 282.02, currency: 'CNY', account: '甲' },
+      { ok: true, available: 246.36, cash: 0, credit: 0, coupons: 246.36, currency: 'CNY', account: '乙' },
+      { ok: false, reason: 'NoPermission', account: '丙' },
+    ])
+    check(
+      '账户余额：多账号合计（分整数相加、跳过失败账号）',
+      !!summed && Math.abs(summed.available - 528.38) < 1e-9 && summed.accounts.length === 2 && summed.failed === 1
+    )
+    check('账户余额：一个都读不到时合计返回 null', sumSpendableBalances([{ ok: false, reason: 'x' }]) === null)
     // 现金余额为 0、余额全在券里时不能显示 0：回退逻辑必须把券算进 available。
     // fetchSpendableBalance 是内部函数，这里用源码钉确认现金+券合成的口径在。
     const billSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'aliyun-bill.mjs'), 'utf8')

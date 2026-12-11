@@ -316,6 +316,41 @@ export function pickBalanceAccount(accounts, explicit, billAccount) {
   return usable.length === 1 ? usable[0] : null
 }
 
+/** 所有能读出余额的账号名（显式/账单账号优先，否则全部可用账号）。 */
+export function usableBalanceAccounts(accounts, explicit, billAccount) {
+  const one = pickBalanceAccount(accounts, explicit, billAccount)
+  if (one) return [one]
+  return Object.keys(accounts || {}).filter((n) => accounts[n] && accounts[n].ak && accounts[n].sk)
+}
+
+// 多账号合计（纯函数，供自检）：可用余额按分相加，返回 null 表示一个都没读到。
+// 与 zcode-aliyun-balance 插件的「合计」同口径——本机四账号余额各自独立，
+// 但都可用于百炼调用；只报其中某一个会低估，干脆按总计显示。
+export function sumSpendableBalances(parts) {
+  const ok = (parts || []).filter((p) => p && p.ok && Number.isFinite(Number(p.available)))
+  if (!ok.length) return null
+  let cents = 0
+  let cash = 0
+  let credit = 0
+  let coupons = 0
+  for (const p of ok) {
+    cents += Math.round(Number(p.available) * 100)
+    cash += Number(p.cash) || 0
+    credit += Number(p.credit) || 0
+    coupons += Number(p.coupons) || 0
+  }
+  return {
+    ok: true,
+    available: cents / 100,
+    cash: Math.round(cash * 100) / 100,
+    credit: Math.round(credit * 100) / 100,
+    coupons: Math.round(coupons * 100) / 100,
+    currency: ok[0].currency || 'CNY',
+    accounts: ok.map((p) => p.account).filter(Boolean),
+    failed: (parts || []).length - ok.length,
+  }
+}
+
 async function fetchBssAction(ak, sk, action, params, fetchImpl = fetch) {
   const req = buildSignedRequest(ak, sk, action, params, Date.now())
   const headers = { ...req.headers }
@@ -396,12 +431,33 @@ export async function readAliyunBalance(force = false) {
     const accounts = cfg.accounts
     // 账单快照决定「报账账号」；读余额跟着它走，避免账号张冠李戴。
     const bill = getBillSnapshot() || (await readAliyunBill())
-    const name = pickBalanceAccount(accounts, BILL_ACCOUNT, bill && bill.ok && bill.hasBill ? bill.account : null)
-    if (!name) return { ok: false, reason: 'no-balance-account' }
-    const acct = accounts[name]
-    const r = await fetchSpendableBalance(acct.ak, acct.sk)
-    if (!r.ok) return { ok: false, reason: r.reason }
-    return { ok: true, account: name, ...r, source: 'aliyun-bss', updatedAt: new Date().toISOString() }
+    const billAccount = bill && bill.ok && bill.hasBill ? bill.account : null
+    const names = usableBalanceAccounts(accounts, BILL_ACCOUNT, billAccount)
+    if (!names.length) return { ok: false, reason: 'no-balance-account' }
+    const parts = await Promise.all(names.map(async (name) => {
+      const acct = accounts[name]
+      try {
+        const r = await fetchSpendableBalance(acct.ak, acct.sk)
+        return { ...r, account: name }
+      } catch (e) {
+        return { ok: false, reason: String((e && e.message) || e).slice(0, 120), account: name }
+      }
+    }))
+    // 多账号（账单未产生时无法判定报账账号）：按「合计」口径求和；单账号原样返回。
+    const summed = sumSpendableBalances(parts)
+    if (!summed) return { ok: false, reason: parts[0] ? parts[0].reason : 'no-balance-account' }
+    return {
+      ok: true,
+      account: names.length === 1 ? names[0] : `合计(${summed.accounts.length}账号)`,
+      available: summed.available,
+      cash: summed.cash,
+      credit: summed.credit,
+      coupons: summed.coupons,
+      currency: summed.currency,
+      accounts: summed.accounts,
+      source: 'aliyun-bss',
+      updatedAt: new Date().toISOString(),
+    }
   })()
 
   balCache = { at: now, inFlight, cfgKey }

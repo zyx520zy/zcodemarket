@@ -731,7 +731,7 @@
     {
       "name": "zcode-fox-widget",
       "source": "./plugins/zcode-fox-widget",
-      "version": "1.18.0",
+      "version": "1.18.1",
       "displayName": "Fox Widget",
       "displayName_i18n": {
         "en": "Fox Widget",
