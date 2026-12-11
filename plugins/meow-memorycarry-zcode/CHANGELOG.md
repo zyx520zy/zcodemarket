@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.2.5
+
+修一个「胶囊会无声消失」的问题：守护进程由 WMI 在 ZCode 作业外拉起，stderr 没有任何人接收；一旦有漏网异常（async HTTP handler 里向已断开的 socket 写入、运行期 server error 等），进程就静默退出——日志里既没有 `daemon-crash` 也没有 `daemon-exit`，只能看到胶囊突然不见了，而且要等下次开窗（SessionStart 的 ensure）才会回来。
+
+### Fixed
+
+- **HTTP 响应防二次写入**：`reply()` 先查 `writableEnded` / `destroyed`，写失败也不再抛（客户端中止是常态）；`res.on('error')` 兜住 EPIPE/ECONNRESET。
+- **运行期 server error 不再崩进程**：启动流程消费掉 `once('error')` 后补一个常驻 `server.on('error')`，只记日志。
+- **全局兜底**：`uncaughtException` / `unhandledRejection` 都写 `daemon-crash`（含栈）再决定退出；单次漏网拒绝不退出，继续服务。
+- **退出必有记录**：`/shutdown`、SIGTERM/SIGINT 都写 `daemon-exit`（带 reason 与 uptime），下次能区分「正常替换」与「异常死亡」。
+- **心跳**：每 10 分钟写一行 `daemon-alive`（uptime + CDP 状态），日志里能精确看出死亡时间窗。
+- **会话中途自愈**：UserPromptSubmit 钩子顺手探一次 `/health`（正常 ~2ms，不阻塞）；不通就 detached 拉起 `badge ensure`，守护进程崩溃后不必等下次开窗就能恢复胶囊。自检环境（`MEOW_MEMORY_BADGE_PORT`）下不触发，避免误启真实守护进程。
+
+### Notes
+
+- `DAEMON_VERSION` 升到 `0.2.5`，`ensure` 会自动替换旧守护进程；渲染层未改动，`RENDERER_VERSION` 保持 7。
+
 ## v0.2.4
 
 胶囊的详情页与本体重做了一遍：以前点开一份快照看到的是一大坨 Markdown 原文（塞在只读 textarea 里），列表又把概括、文件名、时间、标签全挤在一行，想知道「这次做了什么」得自己逐行读原始标记。

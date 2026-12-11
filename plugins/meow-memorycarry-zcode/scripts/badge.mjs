@@ -22,7 +22,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const RENDERER_FILE = path.join(HERE, 'badge-renderer.js')
 const RENDERER_VERSION = 7
 /** 守护进程协议版本：ensure 发现健康检查版本不一致时替换旧进程。 */
-const DAEMON_VERSION = '0.2.4'
+const DAEMON_VERSION = '0.2.5'
 const DEFAULT_HTTP_PORT = 57324
 const DEFAULT_CDP_PORT = 9222
 const FAST_RETRY_MS = 3000
@@ -327,6 +327,15 @@ async function ensure (args) {
     if (args.json) process.stdout.write(JSON.stringify({ ok: true, alreadyRunning: true }) + '\n')
     return
   }
+  // 旧版本还在跑：先让它退出再拉起新版本。否则新进程 bind 同一端口会
+  // EADDRINUSE，而 listen 分支只对「同版本」静默接管——升级就永远不生效。
+  if (health) {
+    try { await fetch(`http://127.0.0.1:${args.httpPort}/shutdown`, { method: 'POST', signal: AbortSignal.timeout(1500) }) } catch { /* 已经不在 */ }
+    for (let i = 0; i < 20; i++) {
+      await sleep(100)
+      if (!(await daemonHealth(args.httpPort))) break
+    }
+  }
   const envFile = path.join(stateDir(), 'badge-env.json')
   writeEnvSnapshot(envFile)
   const argv = [process.execPath, fileURLToPath(import.meta.url), 'serve',
@@ -382,9 +391,16 @@ async function serve (args) {
 
   const server = http.createServer(async (req, res) => {
     const reply = (code, body) => {
-      res.writeHead(code, { ...CORS, 'Content-Type': 'application/json; charset=utf-8' })
-      res.end(JSON.stringify(body))
+      // 胶囊/Hook 的请求随时可能中止（钩子只等 1.5s）：往已销毁的 socket 写会抛
+      // ERR_STREAM_*，async handler 里抛出就成了 unhandled rejection → 进程静默消失。
+      if (res.writableEnded || res.destroyed) return
+      try {
+        res.writeHead(code, { ...CORS, 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify(body))
+      } catch { /* 客户端已断开 */ }
     }
+    // 响应流自身的 error（EPIPE/ECONNRESET）没有监听也会崩进程。
+    res.on('error', () => { /* 忽略：客户端断开是常态 */ })
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
     const url = new URL(req.url, `http://127.0.0.1:${args.httpPort}`)
     try {
@@ -396,6 +412,7 @@ async function serve (args) {
       }
       if (url.pathname === '/shutdown' && req.method === 'POST') {
         reply(200, { ok: true, stopping: true })
+        badgeLog({ event: 'daemon-exit', reason: 'http-shutdown', uptime: Math.round(process.uptime()) })
         shuttingDown = true
         try { cdp && cdp.close() } catch { /* noop */ }
         server.close(() => process.exit(0))
@@ -508,16 +525,31 @@ async function serve (args) {
     process.exit(3)
   }
   if (listen === 'error') process.exit(4)
+  // once('error') 已被启动流程消费；运行期再出 server error 时没有监听会直接崩。
+  server.on('error', (err) => badgeLog({ event: 'server-error', error: String((err && err.message) || err) }))
 
-  const shutdown = () => {
+  const shutdown = (reason = 'signal') => {
     if (shuttingDown) return
     shuttingDown = true
+    badgeLog({ event: 'daemon-exit', reason, uptime: Math.round(process.uptime()) })
     try { cdp && cdp.close() } catch { /* noop */ }
     server.close(() => process.exit(0))
     setTimeout(() => process.exit(0), 800).unref()
   }
-  process.on('SIGTERM', shutdown)
-  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+  process.on('SIGINT', () => shutdown('SIGINT'))
+  // 兜底：任何漏网的异常都留下日志再退出。守护进程由 WMI 拉起、stderr 无人接收，
+  // 没有这两行时进程崩掉是「完全静默」的——这次 19:0x 的消失就是这么来的。
+  process.on('uncaughtException', (err) => {
+    badgeLog({ event: 'daemon-crash', kind: 'uncaughtException', error: String((err && err.stack) || err).slice(0, 1200) })
+    process.exitCode = 1
+    shutdown('crash')
+  })
+  process.on('unhandledRejection', (reason) => {
+    const err = reason && reason.stack ? reason : { stack: String(reason) }
+    badgeLog({ event: 'daemon-crash', kind: 'unhandledRejection', error: String(err.stack).slice(0, 1200) })
+    // 不立即退出：单次漏网拒绝不代表状态坏了，留日志继续服务；连续出现说明真有问题。
+  })
 
   const connect = async () => {
     if (cdp && !cdp.closed) return cdp
@@ -545,10 +577,16 @@ async function serve (args) {
   }
 
   let loopBusy = false
+  let lastBeat = Date.now()
   async function loop (fast = false) {
     if (shuttingDown || loopBusy) return
     loopBusy = true
     try {
+      // 心跳：每 10 分钟留一行，日志里出现「最后心跳」才能判断死亡时间窗。
+      if (Date.now() - lastBeat > 10 * 60 * 1000) {
+        lastBeat = Date.now()
+        badgeLog({ event: 'daemon-alive', uptime: Math.round(process.uptime()), cdp: !!(cdp && !cdp.closed) })
+      }
       const conn = await connect()
       if (conn) {
         const ok = await ensureUi(conn, args.httpPort)

@@ -11,12 +11,16 @@
 // - 自动快照是确定性抽取（不调模型），精炼交接仍归 /handoff。
 // - 同一会话只落一次快照（sessions/<id>.json 的 finalizedAt 幂等标记）。
 import fs from 'node:fs'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import {
   appendJournal, digestText, finalizeSession, gitCommitMemory, projectDirOf,
   readJson, sessionStateFile, writeJson,
 } from './memory-lib.mjs'
 
 const cmd = process.argv[2] || 'session-start'
+const BADGE_SCRIPT = fileURLToPath(new URL('./badge.mjs', import.meta.url))
 
 /** 从 stdin 读取 hook payload（ZCode 会写一行 JSON 后关闭）。读不到就返回 {}。 */
 function readStdin () {
@@ -83,6 +87,28 @@ function noteActivity (sessionId) {
   writeJson(file, { ...state, lastActivityAt: Date.now() })
 }
 
+/**
+ * 会话中途自愈：守护进程由 SessionStart 拉起，但一旦在会话进行中崩掉就没东西
+ * 会再拉起它（胶囊消失直到下次开窗）。每条用户消息顺手探一次 /health：
+ * 正常时 ~2ms；不通就 detached 起一个 badge ensure，由它经 WMI 把守护进程
+ * 重新提到作业之外。不阻塞本回合，失败静默。
+ * MEOW_MEMORY_BADGE_PORT 被显式设置时（自检隔离）绝不启动真实守护进程。
+ */
+function ensureBadgeAlive () {
+  if (process.env.MEOW_MEMORY_BADGE_PORT) return
+  if (!toggle('BADGE_AUTOSTART', true)) return
+  fetch('http://127.0.0.1:57324/health', { signal: AbortSignal.timeout(1200) })
+    .then((res) => res.ok ? null : Promise.reject(new Error('bad health')))
+    .catch(() => {
+      try {
+        const child = spawn(process.execPath, [BADGE_SCRIPT, 'ensure'], {
+          detached: true, stdio: 'ignore', windowsHide: true, cwd: path.dirname(BADGE_SCRIPT),
+        })
+        child.unref()
+      } catch { /* 自愈失败也不能影响会话 */ }
+    })
+}
+
 async function main () {
   if (cmd === 'session-start') {
     const payload = readStdin()
@@ -99,6 +125,8 @@ async function main () {
     const payload = readStdin()
     const sessionId = sessionIdOf(payload)
     const prompt = String(payload.prompt || '').trim()
+    // 顺手看一眼胶囊守护进程是否还活着（正常情况下就是一次本地 health 请求）。
+    ensureBadgeAlive()
     if (!prompt) return
     // ZCode 注入的上下文以 system-reminder 形式出现，不当作用户意图记录。
     const synthetic = /^<(?:system-reminder|command-name|local-command-stdout)/.test(prompt)

@@ -305,6 +305,21 @@ check('git.commit', () => {
 })
 check('git.notRepo', () => L.gitCommitMemory(path.join(root, 'no-repo-here'), 'x').ok === false)
 
+/* ---------------- 守护进程静默死亡回归（v0.2.5） ---------------- */
+// 09:0x 那次事故：async HTTP handler 向已断开的 socket 写 → unhandled rejection
+// → 进程没有任何日志就消失。下面两条锁住「必留痕 + 必自愈」的最小契约。
+const BADGE = path.join(HERE, 'badge.mjs')
+const HOOK_SRC = fs.readFileSync(HOOK, 'utf8')
+const BADGE_SRC = fs.readFileSync(BADGE, 'utf8')
+check('daemon.crashIsLogged', () => {
+  return BADGE_SRC.includes("'uncaughtException'") &&
+    BADGE_SRC.includes("'unhandledRejection'") &&
+    BADGE_SRC.includes("event: 'daemon-crash'")
+})
+check('daemon.exitIsLogged', () => BADGE_SRC.includes("event: 'daemon-exit'") && BADGE_SRC.includes('daemon-alive'))
+check('daemon.replyGuardsClosedSocket', () => BADGE_SRC.includes('writableEnded') && BADGE_SRC.includes("res.on('error'"))
+check('hook.healsDeadBadge', () => HOOK_SRC.includes('ensureBadgeAlive') && HOOK_SRC.includes('MEOW_MEMORY_BADGE_PORT'))
+
 /* ---------------- 结果 ---------------- */
 if (!process.argv.includes('--keep')) fs.rmSync(root, { recursive: true, force: true })
 else console.log(`保留临时目录：${root}`)
