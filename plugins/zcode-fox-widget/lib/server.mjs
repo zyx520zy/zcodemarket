@@ -67,6 +67,7 @@ import { findProviderBaseUrl, findProviderEntry } from './discover.mjs'
 import { pluginEnabledStateNow } from './plugin-state.mjs'
 import { stopOverlay } from './overlay.mjs'
 import { resolveBillingSource } from './source.mjs'
+import { readWorkBuddyCredits } from './workbuddy-credits.mjs'
 import { readPlanBalance, readPlanQuota, turnPlanUsage } from './plan-balance.mjs'
 import { readCmdgoQuota } from './cmdgo.mjs'
 import { readVolcProviderView } from './volc-view.mjs'
@@ -996,6 +997,11 @@ const SOURCE_BALANCE_TEMPLATES = {
 const VENDOR_BALANCE_TTL_MS = 60_000
 const vendorBalanceCache = new Map()
 async function attachVendorBalance(payload) {
+  // WorkBuddy 免费模型按积分结算：余额/本轮消耗来自连接器的会话积分数据。
+  if (payload.source === 'workbuddy') {
+    try { payload.workbuddyCredits = readWorkBuddyCredits() } catch (err) {}
+    return payload
+  }
   const ids = SOURCE_BALANCE_TEMPLATES[payload.source]
   if (!ids) return payload
   try {
@@ -1693,6 +1699,16 @@ function createRequestHandler(port) {
     if (pathname === '/whale/zcode-theme.json') {
       try {
         sendJson(res, 200, Object.assign({ ok: true }, readZcodeTheme()))
+      } catch (err) {
+        sendJson(res, 200, { ok: false, reason: String((err && err.message) || err).slice(0, 200) })
+      }
+      return
+    }
+
+    // WorkBuddy 会话积分（只读连接器数据文件）：余额 + 本会话/本轮消耗。
+    if (pathname === '/whale/workbuddy-credits.json') {
+      try {
+        sendJson(res, 200, readWorkBuddyCredits(url.searchParams.get('sessionId') || undefined))
       } catch (err) {
         sendJson(res, 200, { ok: false, reason: String((err && err.message) || err).slice(0, 200) })
       }

@@ -20,6 +20,34 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/session-credits.cjs"],
+            "timeoutMs": 15000,
+            "statusMessage": "WorkBuddy: 记录积分基线…"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/session-credits.cjs"],
+            "timeoutMs": 15000,
+            "statusMessage": "WorkBuddy: 结算本轮积分…"
+          }
+        ]
+      }
     ]
   }
 }

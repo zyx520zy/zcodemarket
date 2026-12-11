@@ -11,6 +11,7 @@ const P = require('./pool.cjs')
 const O = require('./oauth.cjs')
 const D = require('./daily.cjs')
 const E = require('./switch-events.cjs')
+const CREDITS = require('./session-credits.cjs')
 
 function keyHash(value) {
   return crypto.createHash('sha256').update(String(value || '')).digest('hex').slice(0, 12)
@@ -107,7 +108,7 @@ async function dispatch(action, args = {}) {
       if (!regions.cn.signedIn && regions.global.signedIn) {
         hints.push('国内版未发现独立凭证：请登录 CodeBuddy 国内版，或用 workbuddy_login --region cn 保存令牌。')
       }
-      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.9', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
+      return ok({ schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.5.0', dataDir: S.dataDir(), regions, hints, status: regions.cn.signedIn || regions.global.signedIn ? 'signed-in' : 'signed-out' })
     }
 
     case 'doctor': {
@@ -125,7 +126,7 @@ async function dispatch(action, args = {}) {
         hints.push(`国内版未发现独立凭证：桌面端当前登录的是国际版（${discovered.global.credential.domain || '域未知'}）。`)
       }
       return ok({
-        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.4.9',
+        schemaVersion: 1, package: 'zcode-workbuddy-connect', version: '0.5.0',
         node: process.version, dataDir: S.dataDir(), fingerprint: S.fingerprint(),
         discoveryDirs: S.discoveryDirs(), regions: discovered,
         billingBases: {
@@ -666,6 +667,18 @@ async function dispatch(action, args = {}) {
     }
 
     case 'catalog_cache': return ok({ region, catalog: state.catalog?.[region] || null })
+
+    // 按会话的积分消耗（钩子写，面板/挂件/MCP 读）
+    case 'session_credits':
+    case 'session_credits_summary': {
+      return ok(CREDITS.summary(String(args.sessionId || process.env.ZCODE_SESSION_ID || '')))
+    }
+    case 'session_credits_recent': {
+      return ok({ sessions: CREDITS.recent(args.limit || 20) })
+    }
+    case 'session_credits_apply': {
+      return await CREDITS.apply({ event: args.event, sessionId: args.sessionId, gapMs: args.gapMs || 0 })
+    }
 
     case 'reset': {
       for (const r of ['cn', 'global']) S.clearCredential(r)

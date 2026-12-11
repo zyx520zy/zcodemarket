@@ -9,6 +9,7 @@
 | 国内/国际双区登录与凭证发现 | ✅ 环境变量 → 插件私有存储 → 桌面端凭证只读发现 | `workbuddy_status` / `workbuddy_doctor` / `workbuddy_login` |
 | 模型目录、倍率、活动、新模型 | ✅ 拉取 `/v3/config` 并缓存；面板展示倍率/图片/视频能力 | `workbuddy_models` / 面板「模型」 |
 | 剩余积分与加量包 | ✅ 个人/企业两种账单接口；按 `CycleCapacityRemain`/`*Precise` 解析月度与赠送包，已过期或耗尽的赠送包自动剔除 | `workbuddy_credits` / 面板 |
+| 按会话的积分消耗 | ✅ 对话开始/结束各取一次积分快照，按 `session_id` 算本轮与会话累计消耗，多账号/换号都能覆盖 | `workbuddy_session_credits` / `workbuddy_session_credits_recent` |
 | 每日签到、签到状态 | ✅ CN 签到接口；支持后台自动签到（默认关） | `workbuddy_checkin` / `workbuddy_checkin_status` / `workbuddy_daily_*` |
 | 账号池自动挑号 | ✅ 只对可换号的失败换下一个；模型繁忙/平台排队/渠道校验/请求不合法四类不换 | 面板「自动任务」/ 聊天栏徽标 |
 | 自动兑换成长奖励、自动点亮「今日活跃」 | ✅ 连签档位只兑 `available`、今日已活跃不重发；国内版与国际版均可用 | `workbuddy_daily_run` / 面板 / 聊天栏徽标 |
@@ -87,6 +88,14 @@ node scripts/inject-provider.cjs --remove
 - 徽标使用独立 Shadow DOM 与控制端口 `57322`，与阿里云余额徽标并存不冲突；渲染数据只包含账号 ID、昵称、状态、积分与任务进度，不含令牌。
 - 积分显示复用控制中心的「展示积分」开关（`showCredits`）：关闭后胶囊与弹层都不再显示积分，也不再后台请求账单接口。
 - 也可手动运行 `node scripts/switch-badge.cjs start|ensure|stop|status|daily|inject` 管理该控件与每日任务，通常由 SessionStart 钩子自动拉起。
+
+### 按会话的积分消耗（v0.5.0）
+
+每次对话在 `UserPromptSubmit`（调模型前）取一次账号池积分基线、`Stop`（回合结束）再取一次，按 `session_id` 分桶算出**本轮**与**本次会话累计**消耗；不同对话互不串账，账号自动切换/多账号同时消耗也能覆盖。只读余额差，忽略签到/兑换/充值带来的积分增加；回合因模型失败死亡（不触发 Stop）漏记的消耗，在下一回合开始时补记。所有异常静默退出，绝不影响 ZCode。
+
+- MCP：`workbuddy_session_credits`（传 `sessionId` 或默认当前会话）、`workbuddy_session_credits_recent`。
+- CLI：`node scripts/workbuddy.cjs session_credits [sessionId]` / `session_credits_recent [limit]`。
+- 数据文件：`<dataDir>/session-credits.json`（token-free）；挂件与面板通过徽标守护进程的 `GET /session-credits?sessionId=…` 或 `zcode-fox-widget` 的只读快照读取。
 
 ### 限流冷却自动换号 + 详情页显示结果（v0.4.5）
 

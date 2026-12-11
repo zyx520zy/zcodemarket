@@ -21,6 +21,8 @@ const USAGE = `用法: workbuddy.cjs <命令> [参数] [cn|global] [--json]
   daily_run     立即运行今日任务：[checkin|redeem|activate]，省略则全部
   daily_toggle  切换自动任务：<pool|checkin|redeem|activate> <on|off>
   switch_events 最近的自动挑号/手动换号结果
+  session_credits [sessionId]        本会话积分消耗（累计 + 本轮）
+  session_credits_recent [limit]     最近若干会话的消耗摘要
   config_get    当前配置
   logout        清除插件私有凭证
   help          显示本帮助
@@ -43,7 +45,7 @@ async function main () {
     console.log(USAGE)
     return
   }
-  const known = ['status', 'doctor', 'logout', 'credits', 'models', 'checkin', 'daily', 'daily_run', 'daily_toggle', 'switch_events', 'config_get']
+  const known = ['status', 'doctor', 'logout', 'credits', 'models', 'checkin', 'daily', 'daily_run', 'daily_toggle', 'switch_events', 'config_get', 'session_credits', 'session_credits_recent']
   if (!known.includes(action)) {
     console.error(USAGE)
     process.exit(2)
@@ -58,6 +60,9 @@ async function main () {
     } else if (action === 'daily_run') {
       const capability = positional.slice(1).find(a => ['checkin', 'redeem', 'activate'].includes(a))
       data = await dispatch('daily_run', { capability, region: positional.find(a => a === 'cn' || a === 'global') })
+    } else if (action === 'session_credits' || action === 'session_credits_recent') {
+      const sid = positional[1] || process.env.ZCODE_SESSION_ID || ''
+      data = await dispatch(action, action === 'session_credits' ? { sessionId: sid } : { limit: Number(positional[1]) || 20 })
     } else {
       data = await dispatch(action === 'daily' ? 'daily_status' : action, { region })
     }
@@ -117,6 +122,17 @@ async function main () {
           const who = (x) => (x && (x.nickname || String(x.accountId || '').slice(0, 8))) || '—'
           const stateText = ev.status === 'ok' ? '已生效' : ev.status === 'failed' ? '未成功' : '切换中'
           console.log(`最近换号（${ev.trigger === 'manual' ? '手动' : '自动'}）：${who(ev.from)} → ${who(ev.to)} · ${ev.reason || '—'} · ${stateText} · ${new Date(ev.at).toLocaleString('zh-CN', { hour12: false })}`)
+          break
+        }
+        case 'session_credits': {
+          if (!data.ok) { console.log(`会话 ${data.sessionId || '—'} 尚未有积分快照。`); break }
+          console.log(`会话 ${data.sessionId}：累计消耗 ${fmt(data.consumed)} 积分 · 本轮 ${fmt(data.lastTurnConsumed)} 积分 · ${data.turns} 轮 · ${data.accounts} 个账号`)
+          break
+        }
+        case 'session_credits_recent': {
+          const rows = data.sessions || []
+          if (!rows.length) { console.log('还没有会话积分记录。'); break }
+          for (const s of rows) console.log(`- ${s.sessionId}: 累计 ${fmt(s.consumed)} · 本轮 ${fmt(s.lastTurnConsumed)} · ${s.turns} 轮${s.open ? ' · 进行中' : ''}`)
           break
         }
         case 'config_get': console.log(JSON.stringify(data, null, 2)); break

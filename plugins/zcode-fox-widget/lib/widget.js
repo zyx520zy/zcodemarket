@@ -4345,6 +4345,12 @@
   function fmt(balance, currency) {
     return fmtMoney(balance, currency)
   }
+  // 积分数（无货币符号）：最多两位小数，整数不显示小数点。
+  function formatNum(n) {
+    var num = Number(n)
+    if (!isFinite(num)) return '--'
+    return num.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+  }
   // 系统是否开启「减少动态效果」（判定不了就按未开启）。CSS 过渡已被媒体查询
   // 压到 .01ms，但 JS 侧的「淡出 190ms → 换字 → 淡入」调度照跑：过渡没了，
   // 调度只剩白等约 400ms，看起来像「愣一下才换」，比直接换更怪。所以这几个
@@ -4447,6 +4453,7 @@
     qwen: { label: 'Qwen 今日已用', kind: 'money', todayVendor: 'Qwen' },
     minimax: { label: 'MiniMax 今日已用', kind: 'money', todayVendor: 'MiniMax' },
     kimi: { label: 'Kimi 余额', kind: 'vendor-balance', todayVendor: 'Kimi' },
+    workbuddy: { label: 'WorkBuddy 积分', kind: 'workbuddy', todayVendor: null },
     gemini: { label: 'Gemini 今日已用', kind: 'money', todayVendor: 'Gemini' },
     glm: { label: 'GLM 今日已用', balanceLabel: 'GLM 余额', kind: 'money', todayVendor: 'GLM' },
     tokens: { label: '今日消耗', kind: 'tokens', todayVendor: null },
@@ -4731,7 +4738,27 @@
         return
       }
     }
-    if (view.kind === 'balance') {
+    if (view.kind === 'workbuddy') {
+      // WorkBuddy 免费模型按积分结算：主数字 = 当前活跃账号剩余积分，
+      // 小字 = 本轮消耗 + 会话累计（按 session_id 区分，不同对话互不串账）。
+      // 数据由 /whale/session.json 的 workbuddyCredits 提供（只读连接器数据文件）。
+      var wb = sessionState && sessionState.workbuddyCredits
+      if (!wb || !wb.ok || !Number.isFinite(Number(wb.total))) {
+        amountText = '--'
+        hintText = !wb
+          ? 'WorkBuddy 积分加载中…'
+          : 'WorkBuddy 积分读取失败' + (wb.reason ? ' · ' + wb.reason : '')
+        hintWrap = true
+      } else {
+        amountText = formatNum(wb.total) + ' 分'
+        var wbParts = []
+        if (Number.isFinite(Number(wb.lastTurnConsumed))) wbParts.push('本轮 -' + formatNum(wb.lastTurnConsumed))
+        if (Number.isFinite(Number(wb.consumed))) wbParts.push('本会话 -' + formatNum(wb.consumed))
+        if (wb.accountStale) wbParts.push('积分缓存')
+        hintText = wbParts.length ? wbParts.join(' · ') : 'WorkBuddy 剩余积分'
+        if (wbParts.length > 2) hintWrap = true
+      }
+    } else if (view.kind === 'balance') {
       if (state.status === 'error' && state.todayUsage !== null && state.todayUsage !== undefined) {
         // 余额拿不到但今日已用有值（本机库/真实账单）：主数字显示今日已用，
         // 标题换相应口径，余额错误只在 hint 里带一笔，不再整颗气泡全是错误
@@ -7583,6 +7610,13 @@
           main: planState && typeof planState.percentRemaining === 'number'
             ? Math.round(planState.percentRemaining * 1000) / 10 + '%'
             : '--',
+        }
+      }
+      if (view.kind === 'workbuddy') {
+        var wbc = sessionState && sessionState.workbuddyCredits
+        return {
+          head: head,
+          main: wbc && wbc.ok && Number.isFinite(Number(wbc.total)) ? formatNum(wbc.total) + ' 分' : '--',
         }
       }
       if (view.kind === 'balance') {

@@ -27,7 +27,7 @@ const SELF = __filename
 const RENDERER_FILE = path.join(HERE, 'switch-badge-renderer.js')
 const RENDERER_VERSION = 8
 /** 守护进程协议版本：与旧版不同，ensure 会替换旧进程。 */
-const DAEMON_VERSION = '0.4.9'
+const DAEMON_VERSION = '0.5.0'
 const DEFAULT_HTTP_PORT = 57322
 const DEFAULT_CDP_PORT = 9222
 const DEFAULT_INTERVAL_MS = 60000
@@ -532,6 +532,16 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
     if (url.pathname === '/accounts') {
       if (!latest) return reply(503, { ok: false, error: lastError || '还没有数据' })
       return reply(200, { ok: true, data: latest })
+    }
+    // 当前会话的积分消耗（fox 挂件/面板读取；sessionId 可显式传，缺省用 ZCODE_SESSION_ID）
+    if (url.pathname === '/session-credits') {
+      const sid = String(payload.sessionId || url.searchParams.get('sessionId') || process.env.ZCODE_SESSION_ID || '')
+      try {
+        const s = require('../lib/session-credits.cjs').summary(sid)
+        return reply(200, { ok: true, data: s })
+      } catch (err) {
+        return reply(400, { ok: false, error: String((err && err.message) || err).slice(0, 200) })
+      }
     }
     if (url.pathname === '/switch' && req.method === 'POST') {
       const region = payload.region === 'global' ? 'global' : 'cn'

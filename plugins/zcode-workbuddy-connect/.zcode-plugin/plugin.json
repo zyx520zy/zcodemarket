@@ -1,6 +1,6 @@
 {
   "name": "zcode-workbuddy-connect",
-  "version": "0.4.9",
+  "version": "0.5.0",
   "description": "把 ZCode 连接到你自己的 CodeBuddy / WorkBuddy 额度：扫码/网页登录添加账号（控制中心或聊天栏徽标一键扫码）、一键切换当前账号（含聊天栏快捷切换、积分与今日任务进度）、账号池自动挑号（限流冷却自动换号并在聊天栏详情页显示结果）、每天自动签到、自动兑换成长奖励、自动点亮「今日活跃」、按凭证域区分国内/国际区、模型目录与倍率、精确积分与诊断。聊天栏徽标守护进程运行在 ZCode 会话作业之外并常驻，打开 ZCode 窗口数秒内自动注入。零依赖 stdio MCP 服务器与可视化控制中心面板。",
   "description_i18n": {
     "en": "Connect ZCode to your own CodeBuddy / WorkBuddy credits: QR/web sign-in to add accounts (from the control center or one tap in the chat-bar badge), one-click active-account switching (incl. chat-bar quick switch with credits and today's task progress), automatic account-pool selection with failover on rate-limit cooldown and the switch result shown in the chat-bar detail page, daily auto check-in, automatic growth-reward redemption, automatic \"active today\" lighting, region-aware CN + global accounts, model catalog, precise credits and diagnostics. The chat-bar badge daemon runs outside the ZCode session job and lives on, re-injecting within seconds of the window opening. Zero-dependency stdio MCP server with an interactive control-center panel.",

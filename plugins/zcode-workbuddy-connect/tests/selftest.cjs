@@ -862,6 +862,31 @@ const oauthFetch = async (url, opts) => {
       `renderer VERSION (${rendererVersion}) must equal daemon RENDERER_VERSION (${daemonVersion})`)
   })
 
+  check('session-credits: per-session accounting, turns and credit gains', () => {
+    const C = require('../lib/session-credits.cjs')
+    const snap = (a, b) => ({ accounts: { cn: { a: { total: a }, b: { total: b } }, global: {} } })
+    const near = (got, want) => Math.abs(got - want) < 1e-6
+    let s = C.empty()
+    s = C.fold(s, { sessionId: 'A', event: 'start', at: 1000, snapshot: snap(100, 50) })
+    assert.ok(near(s.sessions.A.consumed, 0))
+    s = C.fold(s, { sessionId: 'A', event: 'end', at: 2000, snapshot: snap(97, 48) })
+    assert.ok(near(s.sessions.A.consumed, 5) && near(s.sessions.A.lastTurnConsumed, 5))
+    s = C.fold(s, { sessionId: 'A', event: 'start', at: 3000, snapshot: null })
+    s = C.fold(s, { sessionId: 'A', event: 'end', at: 4000, snapshot: snap(95, 47.5) })
+    assert.ok(near(s.sessions.A.consumed, 7.5) && near(s.sessions.A.lastTurnConsumed, 2.5))
+    // 会话 B 独立基线；turn.failed（start 无 end）的消耗在下一回合 start 补记
+    s = C.fold(s, { sessionId: 'B', event: 'start', at: 1100, snapshot: snap(200, 100) })
+    assert.ok(near(s.sessions.B.consumed, 0))
+    s = C.fold(s, { sessionId: 'B', event: 'start', at: 1500, snapshot: snap(199, 100) })
+    assert.ok(near(s.sessions.B.consumed, 1), 'failed-turn gap must be backfilled')
+    s = C.fold(s, { sessionId: 'B', event: 'end', at: 2500, snapshot: snap(196, 100) })
+    assert.ok(near(s.sessions.B.consumed, 4))
+    // 积分增加（签到/兑换/充值）不算消耗
+    s = C.fold(s, { sessionId: 'B', event: 'start', at: 3000, snapshot: null })
+    s = C.fold(s, { sessionId: 'B', event: 'end', at: 3500, snapshot: snap(300, 100) })
+    assert.ok(near(s.sessions.B.consumed, 4), 'credit gains must not count as consumption')
+  })
+
   console.log(failed ? `\nselftest: ${failed} failed` : '\nselftest: all passed')
   process.exitCode = failed ? 1 : 0
 })()

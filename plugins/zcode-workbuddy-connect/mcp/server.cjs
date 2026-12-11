@@ -8,7 +8,7 @@ const fs = require('fs')
 const path = require('path')
 const { dispatch } = require('../lib/actions.cjs')
 
-const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.4.9' }
+const SERVER_INFO = { name: 'zcode-workbuddy-connect', version: '0.5.0' }
 const PANEL_URI = 'ui://zcode-workbuddy-connect/panel.html'
 const PANEL_MIME = 'text/html;profile=mcp-app'
 const PANEL_FILE = path.join(__dirname, '..', 'ui', 'panel.html')
@@ -109,6 +109,12 @@ const TOOLS = [
     imageToolEnabled: { type: 'boolean' }, videoToolEnabled: { type: 'boolean' },
     autoCheckin: { type: 'boolean' }, autoRedeemGrowth: { type: 'boolean' }, autoActivateToday: { type: 'boolean' },
     autoStartProxy: { type: 'boolean' }, showSwitch: { type: 'boolean' },
+  }),
+  tool('workbuddy_session_credits', '查看本会话（sessionId）的 WorkBuddy 积分消耗：会话累计与本轮消耗。不传 sessionId 时用当前会话。', {
+    sessionId: { type: 'string' },
+  }),
+  tool('workbuddy_session_credits_recent', '查看最近若干会话的积分消耗摘要（按会话区分，token-free）。', {
+    limit: { type: 'number' },
   }),
 ]
 

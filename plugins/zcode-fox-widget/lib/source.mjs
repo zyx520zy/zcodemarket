@@ -32,6 +32,9 @@ const SOURCE_DEFS = {
   qwen: { source: 'qwen', vendor: 'qwen', label: 'Qwen', currency: 'CNY', timeMode: 'none' },
   minimax: { source: 'minimax', vendor: 'minimax', label: 'MiniMax', currency: 'CNY', timeMode: 'none' },
   kimi: { source: 'kimi', vendor: 'kimi', label: 'Kimi', currency: 'CNY', timeMode: 'none' },
+  // WorkBuddy 免费模型（workbuddy-free/*，走本地 8787 桥）：按积分结算，
+  // 余额与本轮消耗来自 zcode-workbuddy-connect 的会话积分数据，不冒充任何厂商余额。
+  workbuddy: { source: 'workbuddy', vendor: 'workbuddy', label: 'WorkBuddy 积分', currency: null, timeMode: 'none' },
   tokens: { source: 'tokens', vendor: null, label: '未知来源', currency: null, timeMode: 'none' },
 }
 
@@ -70,6 +73,12 @@ export function volcModeByUrl(baseUrl) {
     if (pathname === '/api/plan' || pathname === '/api/plan/v3') return 'agent'
   } catch (err) {}
   return 'unknown'
+}
+
+function isWorkbuddyProvider(pid) {
+  const p = String(pid || '').trim().toLowerCase()
+  return p === 'workbuddy-free' ||
+    (p.indexOf('workbuddy') !== -1 && (p.indexOf('free') !== -1 || p.indexOf('bridge') !== -1))
 }
 
 function isGlmPlanProvider(pid) {
@@ -134,6 +143,10 @@ function sourceByModel(modelId) {
 // glm-plan-api 记下的账号事实走（见下面的 glue 与 lib/glm-plan-api.mjs）。
 export function resolveBillingSource(providerId, modelId, baseUrl, opts) {
   const pid = String(providerId || '').trim().toLowerCase()
+  // WorkBuddy 免费模型（本地 8787 桥）按积分结算，必须最先认领：
+  // 它挂的模型名可能是 deepseek-v4.1-flash / hy4flash-free，若按模型名归类
+  // 会被误算成 DeepSeek/OpenAI 的真金白银账单（与阿里云百炼托管同坑）。
+  if (isWorkbuddyProvider(pid)) return sourceDef('workbuddy')
   let source = null
   // providerId 仅用于查配置，不能靠名称猜火山套餐。未知火山路径保留按量估算。
   const hostSource = sourceByHost(hostnameOf(baseUrl))

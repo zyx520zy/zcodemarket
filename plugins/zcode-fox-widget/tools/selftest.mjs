@@ -30,6 +30,7 @@ import { MODEL_ROLE_RULES, roleIdForModel, BUILTIN_ROLES } from '../lib/paths.mj
 import { assertSafeUpstream, findApiKey, readPluginConfig, writePluginConfig, normalizeBalanceRefreshInterval } from '../lib/credentials.mjs'
 import { nodeBin } from '../lib/service.mjs'
 import { resolveBillingSource, isNightOffpeak } from '../lib/source.mjs'
+import { readWorkBuddyCredits } from '../lib/workbuddy-credits.mjs'
 import { buildWatchVbs, installWatch, uninstallWatch, watchStatus, loadRuntimeEnv } from '../lib/watch-install.mjs'
 import { waitDockOnline } from '../lib/boot-widget.mjs'
 import { dockQuitForThisBoot } from '../lib/dock-shim.mjs'
@@ -2058,6 +2059,46 @@ function check(name, ok, detail) {
 // 计费源解析：智能跟随的统一判据（providerId / modelId / 有效 baseURL）
 {
   const r = (pid, model, url) => resolveBillingSource(pid, model, url).source
+  check(
+    '计费源：WorkBuddy 免费模型 → workbuddy 积分（即便挂 deepseek 模型名也不误归厂商）',
+    r('workbuddy-free', 'hy4flash-free', 'http://127.0.0.1:8787/v1') === 'workbuddy' &&
+      r('workbuddy-free', 'deepseek-v4.1-flash', 'http://127.0.0.1:8787/v1') === 'workbuddy' &&
+      r('workbuddy-free', 'quick-answer') === 'workbuddy' &&
+      resolveBillingSource('workbuddy-free', 'hy4flash-free').label === 'WorkBuddy 积分'
+  )
+  check(
+    'WorkBuddy 积分读取：按会话区分，余额取活跃账号，消耗/本轮不串账',
+    (() => {
+      // 用显式环境变量隔离连接器数据目录（不碰真实 ~/.zcode）。
+      const fxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wbcred-'))
+      const wbData = path.join(fxRoot, 'cli', 'plugins', 'data', 'zcode-workbuddy-connect@zcodemarket')
+      fs.mkdirSync(wbData, { recursive: true })
+      fs.writeFileSync(path.join(wbData, 'state.json'), JSON.stringify({ activeAccounts: { cn: 'acct-1' } }))
+      fs.writeFileSync(path.join(wbData, 'credits-cache.json'), JSON.stringify({
+        at: 1000,
+        accounts: { cn: { 'acct-1': { total: 888.5, at: 1000 }, 'acct-2': { total: 100, at: 500 } }, global: {} },
+      }))
+      fs.writeFileSync(path.join(wbData, 'session-credits.json'), JSON.stringify({
+        version: 1,
+        sessions: {
+          sessA: { consumed: 12.5, lastTurnConsumed: 2.5, updatedAt: 3000, turns: [1, 2], openTurn: null },
+          sessB: { consumed: 99, lastTurnConsumed: 99, updatedAt: 2000, turns: [1], openTurn: null },
+        },
+      }))
+      const prev = process.env.ZCODE_HOME
+      process.env.ZCODE_HOME = fxRoot
+      try {
+        const a = readWorkBuddyCredits('sessA')
+        const b = readWorkBuddyCredits('sessB')
+        return a.ok && a.total === 888.5 && a.consumed === 12.5 && a.lastTurnConsumed === 2.5 &&
+          b.ok && b.consumed === 99 && b.lastTurnConsumed === 99
+      } finally {
+        if (prev === undefined) delete process.env.ZCODE_HOME
+        else process.env.ZCODE_HOME = prev
+        fs.rmSync(fxRoot, { recursive: true, force: true })
+      }
+    })()
+  )
   check(
     '计费源：订阅套餐 provider → Plan 配额',
     r('account:zai-start-plan', 'GLM-5.3') === 'plan' && r('x:coding-plan', 'any') === 'plan'

@@ -648,7 +648,7 @@
     {
       "name": "zcode-workbuddy-connect",
       "source": "./plugins/zcode-workbuddy-connect",
-      "version": "0.4.9",
+      "version": "0.5.0",
       "displayName": "WorkBuddy for ZCode",
       "displayName_i18n": {
         "en": "WorkBuddy for ZCode",
@@ -731,7 +731,7 @@
     {
       "name": "zcode-fox-widget",
       "source": "./plugins/zcode-fox-widget",
-      "version": "1.17.2",
+      "version": "1.18.0",
       "displayName": "Fox Widget",
       "displayName_i18n": {
         "en": "Fox Widget",
