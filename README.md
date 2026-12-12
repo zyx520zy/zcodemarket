@@ -10,18 +10,18 @@ English | [中文](README.zh.md)
 [![plugins](https://img.shields.io/badge/plugins-29-4657e6)](site/index.en.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
-A handy ZCode plugin marketplace: **browse / search / one-click install**. The `marketplace.json` at the repository root is the marketplace manifest — any ZCode client can add this repo directly, no server needed.
+A lightweight ZCode plugin marketplace built around three moves: **browse, search, install**. There is no server to run — the `marketplace.json` at the repository root is the entire marketplace manifest, and any ZCode client can add this repo as a source.
 
-👉 **[Browse the plugins online (with live filtering)](https://zyx520zy.github.io/zcodemarket/)** · **[Changelog](CHANGELOG.md)**
+👉 **[Browse the plugins online, live filtering included](https://zyx520zy.github.io/zcodemarket/)** · **[Changelog](CHANGELOG.md)**
 
 ## Features
 
-- **Serverless marketplace** — a plain GitHub repo; `marketplace.json` is the manifest, add it and go
-- **Browse & filter** — a [generated browse site](https://zyx520zy.github.io/zcodemarket/) with category jumps and a live filter, bilingual (zh/en)
-- **Community plugin import pipeline** — `scripts/import_plugins.py` searches GitHub for repos tagged "Z Code", verifies their plugin manifests, and vendors the reviewed ones from pinned upstream commits
-- **Real-install smoke test** — `scripts/smoke_test.py` installs every plugin with ZCode's own installer into a throwaway storage and fails unless it comes out enabled with the components it declares
-- **Automatic validation** — CI checks the manifest structure, plugin naming, local component paths, SKILL.md frontmatter, and category fields
-- **Curated third-party sources** — 7 community marketplace repos you can add as extra marketplace sources
+- **Serverless by design** — nothing but a GitHub repository; `marketplace.json` is the manifest, so adding the repo is all it takes
+- **Browse & filter** — a [generated browse site](https://zyx520zy.github.io/zcodemarket/) with category jumps and live filtering, in Chinese and English
+- **Community import pipeline** — `scripts/import_plugins.py` searches GitHub for repos tagged "Z Code", verifies their plugin manifests, and vendors the vetted ones from pinned upstream commits
+- **Real-install smoke test** — `scripts/smoke_test.py` puts every plugin through ZCode's own installer into a throwaway storage, failing unless the plugin comes out enabled with every component it declares
+- **Automatic validation** — CI checks manifest structure, plugin naming, local component paths, SKILL.md frontmatter, and category fields
+- **Curated third-party sources** — seven community marketplace repos you can add as extra sources
 
 ## Published plugins (29)
 
@@ -31,7 +31,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | --- | --- | --- | --- |
 | Commit Writer | Generate a conventional commit message from staged changes | 0.1.0 | built-in |
 | Plugin Scaffold | Generate a ZCode plugin scaffold ready to submit to this marketplace | 0.1.0 | built-in |
-| Demo Plugin | A demo plugin for demonstration | 0.1.0 | built-in |
+| Demo Plugin | A minimal demo plugin | 0.1.0 | built-in |
 | GLM Hammer | Engineering harness: 3-critic strong planning + worker-validator-critic loop with hook-enforced review gates | 0.6.0 | [tmdgusya/glm-hammer](https://github.com/tmdgusya/glm-hammer) |
 | pstack for ZCode | Full port of poteto's pstack workflow: all 54 skills + an optional summary hook | 0.15.50 | [ChHsiching/pstack-zcode](https://github.com/ChHsiching/pstack-zcode) |
 | Embedded Workbench | Embedded C/C++ toolbox: FreeRTOS, Keil MDK, ARMCLANG, HardFault triage, LVGL patterns | 0.9.11 | [AmethystLuna/embedded-workbench](https://github.com/AmethystLuna/embedded-workbench) |
@@ -74,11 +74,11 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | TokenBank | Connect ZCode to TokenBank: pair-login, balance & check-in, token trading, credential deposits, free models (zero-dependency MCP) | 0.1.1 | built-in |
 | Fox Widget | Desktop-pet widget (fox / whale) floating over the chat: DeepSeek balance with peak/off-peak pricing, GLM Plan and CommandCode quotas, per-vendor daily usage and per-turn cost bubbles, characters and themes, auto-update; optional real-bill reconciliation via read-only Aliyun BSS | 1.18.1 | built-in |
 
-> Community plugins are vendored into this repo's `plugins/` directory (the "Source" column points at their upstream repo). Every install pulls files from this marketplace repo itself — **no access to upstream GitHub needed** — so installs work even on networks where github.com is unstable. Versions track the upstream manifest and are re-checked by `python3 scripts/import_plugins.py verify`.
+> Community plugins are vendored into this repo's `plugins/` directory; the "Source" column points at the original upstream. Every install pulls its files from this marketplace repo itself, so **installs never touch upstream GitHub** and keep working even on networks where github.com is unreliable. Versions track the upstream manifest and are re-checked by `python3 scripts/import_plugins.py verify`.
 
 ## Third-party marketplace sources
 
-These repos are themselves ZCode plugin marketplaces and can be added as extra marketplace sources (full details in [marketplace-sources.json](marketplace-sources.json)):
+These repositories are ZCode plugin marketplaces in their own right and can be added as extra marketplace sources (full details in [marketplace-sources.json](marketplace-sources.json)):
 
 | Marketplace | Repo | Contents |
 | --- | --- | --- |
@@ -93,23 +93,23 @@ These repos are themselves ZCode plugin marketplaces and can be added as extra m
 ## Add to ZCode
 
 1. Open **Plugin Marketplace**.
-2. Click **Add → Add Plugin Marketplace**.
-3. Paste this repository: `zyx520zy/zcodemarket` (or the full URL `https://github.com/zyx520zy/zcodemarket`), click **Add**.
-4. Under **Personal**, find the plugins under zcodemarket and click **Install**.
-5. Manage enabled state under **Settings → Plugins**.
+2. Choose **Add → Add Plugin Marketplace**.
+3. Paste `zyx520zy/zcodemarket` (or the full URL `https://github.com/zyx520zy/zcodemarket`) and click **Add**.
+4. Under **Personal**, find the zcodemarket plugins and click **Install**.
+5. Toggle plugins on or off later under **Settings → Plugins**.
 
-> Network tip: if adding the marketplace fails with `RPC failed` / `timed out` / `early EOF`, set the environment variable `ZCODE_HTTP_PROXY=http://host:port` and retry (ZCode reads only this variable).
+> Network tip: if adding the marketplace fails with `RPC failed` / `timed out` / `early EOF`, set `ZCODE_HTTP_PROXY=http://host:port` and retry — ZCode reads no other proxy variable.
 
-You can also use it locally: `git clone` this repo and paste the cloned directory as the marketplace root. On Windows, run `python3 scripts/import_plugins.py normalize` first: git may check text files out with CRLF line endings, and the bash hooks some plugins ship fail on CRLF.
+Prefer working locally? `git clone` the repo and paste the cloned directory as the marketplace root. On Windows, run `python3 scripts/import_plugins.py normalize` first: git may check text files out with CRLF line endings, and the bash hooks some plugins ship fail on CRLF.
 
 ## Update plugins
 
-1. Gear button on the marketplace page → **Marketplace Sources** → find zcodemarket → **Refresh this marketplace**.
-2. Back under **Personal**, open the plugin detail and click **Update** when it appears.
+1. Click the gear button on the marketplace page, open **Marketplace Sources**, find zcodemarket and choose **Refresh this marketplace**.
+2. Return to **Personal**, open the plugin's detail page, and click **Update** when it appears.
 
 ## Plugin import & filtering (maintainers)
 
-The community plugins in this market were imported from GitHub repos tagged "Z Code" via a reproducible pipeline:
+Community plugins enter this market through a reproducible pipeline over GitHub repos tagged "Z Code":
 
 ```bash
 # 1. Search for candidate repos (default queries live in scripts/sources.json, all "Z Code"-tagged)
@@ -125,9 +125,9 @@ python3 scripts/import_plugins.py add <owner>/<repo> --category developer-tools
 python3 scripts/import_plugins.py vendor <owner>/<repo> --ref <commit> --category developer-tools
 ```
 
-Inclusion form: plugins that pass the filter are vendored into this repo's `plugins/` directory (installs and updates come from this marketplace repo, not the upstream network). `vendor` copies the tracked files of the pinned commit byte for byte, keeps upstream's executable bits and symlinks, and records `upstreamCommit` in [scripts/sources.json](scripts/sources.json), so a later `vendor --force` of a newer commit shows exactly what changed. Filtering rule: the repo root must contain `.zcode-plugin/plugin.json` (or the compatible `.claude-plugin/plugin.json`). Repos whose root contains a `marketplace.json` are not imported as plugins — they are listed as third-party marketplace sources instead. Rejected repos and the reasons are recorded in [scripts/sources.json](scripts/sources.json) for review.
+Once a plugin passes the filter, it is vendored into this repo's `plugins/` directory, so installs and updates come from the marketplace repo rather than the upstream network. `vendor` copies the tracked files of the pinned commit byte for byte, preserves upstream executable bits and symlinks, and records `upstreamCommit` in [scripts/sources.json](scripts/sources.json) — a later `vendor --force` against a newer commit then shows exactly what changed. The filtering rule: the repo root must contain `.zcode-plugin/plugin.json` (or the compatible `.claude-plugin/plugin.json`). Repos that instead carry a root `marketplace.json` are not imported as plugins but listed as third-party marketplace sources. Rejected repos and the reasons are kept in [scripts/sources.json](scripts/sources.json) for review.
 
-Curation bar: a plugin ships only after `smoke_test.py` installs it cleanly and its hooks and scripts have been read. Plugins that need a `python3` on PATH, that patch the desktop client's `app.asar`, or that carry always-on hooks on every tool call are left out unless they earn the intrusion.
+The curation bar is simple: a plugin ships only after `smoke_test.py` installs it cleanly and its hooks and scripts have been read. Plugins that need a `python3` on PATH, patch the desktop client's `app.asar`, or hang always-on hooks on every tool call stay out unless they clearly earn the intrusion.
 
 ## Submitting a plugin
 
@@ -146,14 +146,14 @@ plugins/<your-plugin>/
 Steps:
 
 1. Fork this repo and add the plugin directory under `plugins/`.
-2. Append an entry to the `plugins` array in the root `marketplace.json`: use a relative `source` (`./plugins/<your-plugin>`), keep `version`/`description` identical to the plugin manifest, and set a `category` (official taxonomy: `developer-tools` / `productivity` / `utilities` / `finance`).
+2. Append an entry to the `plugins` array in the root `marketplace.json`: point `source` at the relative path (`./plugins/<your-plugin>`), keep `version`/`description` identical to the plugin manifest, and set a `category` (`developer-tools` / `productivity` / `utilities` / `finance`).
 3. Open a PR. CI runs `scripts/validate.py` automatically; merge once it passes.
 
-Want the entry written for you? Install this market's **Plugin Scaffold** plugin and run `/new-plugin <name> <description>` in ZCode — it scaffolds the plugin and registers the entry.
+Prefer not to hand-write the entry? Install this market's **Plugin Scaffold** plugin and run `/new-plugin <name> <description>` in ZCode — it scaffolds the plugin and registers the entry for you.
 
 ### Option B: keep the plugin in your own GitHub repo
 
-The entry's `source` can point at an external repository:
+An entry's `source` can also point at an external repository:
 
 ```json
 {
@@ -167,8 +167,8 @@ The entry's `source` can point at an external repository:
 
 Requirements:
 
-- The target repo root contains `.zcode-plugin/plugin.json` (`.claude-plugin/plugin.json` also works).
-- The entry must declare `version` and `description` (remote manifests cannot be synced into the listing automatically).
+- The target repo root must contain `.zcode-plugin/plugin.json` (`.claude-plugin/plugin.json` also works).
+- The entry must declare `version` and `description`, since remote manifests cannot be synced into the listing automatically.
 - Submit the entry via PR; merge once CI passes.
 
 ## Local validation & build
@@ -182,7 +182,7 @@ ZCODE_EXE=/path/to/ZCode.exe python3 scripts/smoke_test.py
 ZCODE_EXE=/path/to/ZCode.exe python3 scripts/smoke_test.py --execute aegis   # also run reviewed hooks/MCP servers
 ```
 
-`smoke_test.py` needs the CLI bundled with the ZCode desktop client: point `ZCODE_EXE` at the executable, or `ZCODE_CJS` at its `resources/glm/zcode.cjs` to run it with `node`. It never touches `~/.zcode` and, without `--execute`, never runs plugin code.
+`smoke_test.py` talks to the CLI bundled with the ZCode desktop client: point `ZCODE_EXE` at the executable, or `ZCODE_CJS` at its `resources/glm/zcode.cjs` to run it through `node`. It never touches `~/.zcode`, and without `--execute` it never runs plugin code.
 
 ## Directory structure
 
