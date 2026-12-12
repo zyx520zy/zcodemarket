@@ -1,6 +1,24 @@
 # 更新日志（Changelog）
 
-本文件记录 zcodemarket 市场的插件上架与版本变更，按日期倒序排列。市场上架插件当前共 **28** 款，源码收编于仓库 `plugins/` 目录，安装与更新均来自本仓库，不依赖上游 GitHub。
+本文件记录 zcodemarket 市场的插件上架与版本变更，按日期倒序排列。市场上架插件当前共 **29** 款，源码收编于仓库 `plugins/` 目录，安装与更新均来自本仓库，不依赖上游 GitHub。
+
+## 2026-12-11
+
+### 新增插件
+
+- **Fox Widget** `1.18.1` — 聊天区上方的桌面宠物挂件（狐狸 / 鲸鱼）：DeepSeek 余额（峰谷价）、GLM Plan 与 CommandCode 三窗口额度、按厂商的当日用量与逐轮消耗气泡、按压气泡消息队列、6 个内置角色（按模型自动切换、可自定义配色）、三套主题、桌宠模式、面板内自动更新；可选只读阿里云 BSS 真实账单对账（自动识别账号，`WHALE_BILL_ACCOUNT` 可指定）。多账号且当天没有单账号账单时按合计口径求和；凭据与 zcode-aliyun-balance 插件实时同步；无 DeepSeek key 时回退展示阿里云账户余额。
+- **Edge Bridge Keepalive** `0.1.0` — 保持 Microsoft Edge 常驻，让 ZCode 浏览器桥扩展始终连得上：注册登录自启动项，并在每轮对话结束后复查 Edge 进程（不使用 `--no-startup-window`，否则扩展连不上）。
+
+### 插件更新
+
+- **Meow Memory Carry** `0.2.0 → 0.2.5` — 从「手动交接」升级为自动记忆层：SessionStart 注入摘要、会话空闲自动归档、聊天栏记忆胶囊（浏览 / 编辑 / 归档快照）；`0.2.1` 修复胶囊注入与工作区定位，`0.2.2` 在钩子没记录到会话时也能归档当前对话，`0.2.3` 折叠改用 visibility 而非 opacity，`0.2.4` 重做胶囊的阅读体验，`0.2.5` 修复守护进程静默死亡（WMI 出作业后 stderr 无人接收，崩溃时无日志；现在崩溃/退出/存活都有日志，UserPromptSubmit 每次探活自愈，ensure 先停旧版本再拉起）。
+- **WorkBuddy Connect** `0.4.9 → 0.5.1` — 聊天栏胶囊折叠后的详情弹层不再拦截点击（与 Aliyun、Finder 同步修复）；新增按 `session_id` 统计每轮 / 本会话积分消耗（UserPromptSubmit/Stop 取快照算差值，`turn.failed` 回填），MCP 工具无 sessionId 时回退到当前会话；Fox Widget 挂件据此显示 WorkBuddy 剩余积分与本轮/会话消耗。
+- **Aliyun Balance** `0.3.5` — 聊天栏胶囊折叠后的详情弹层退出命中测试，不再误挡点击。
+- **ZCode Plugin Finder** `0.1.3` — 同样的胶囊命中测试修复。
+
+### 市场与脚本
+
+- 登记 Fox Widget 与 Edge Bridge Keepalive 并重建浏览站点（29 款）；README / CHANGELOG 与 `marketplace.json` 对齐。
 
 ## 2026-12-10
 

@@ -7,7 +7,7 @@
 [中文](README.zh.md) | [English](README.md)
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-28-4657e6)](site/index.zh.html)
+[![plugins](https://img.shields.io/badge/plugins-29-4657e6)](site/index.zh.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 好用的 ZCode 插件市场：**浏览 / 搜索 / 一键安装**，仓库根目录的 `marketplace.json` 就是市场清单，任何 ZCode 客户端都可以直接添加，无需搭建任何服务。
@@ -23,7 +23,7 @@
 - **自动校验** — CI 对清单结构、插件命名、本地组件路径、SKILL.md frontmatter、分类字段逐项检查
 - **第三方市场源推荐** — 精选 7 个社区市场仓库，可作为额外市场源添加
 
-## 已收录插件（28）
+## 已收录插件（29）
 
 ### 开发工具
 
@@ -45,18 +45,18 @@
 | Prove It（证据驱动交付） | 「拿出证据才算完成」：从规格到测试再到交付，逐条证明测试能抓住缺陷 | 2.1.2 | [xtieume/proveit](https://github.com/xtieume/proveit) |
 | TUI Design（TUI 界面设计） | Bubble Tea、Textual、Ratatui、Ink 的生产级终端界面设计模式 | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
 | ZCode Rewind（对话回退） | 用原生 revert 掩码把对话回退到任意历史用户消息（消息永不删除），可同时把被跟踪文件还原到那一刻 | 0.1.0 | 内置 |
-| ZCode Plugin Finder（插件检索） | 聊天栏胶囊里搜索 GitHub 上的 ZCode 插件（topic:zcode-plugin）并一键安装，支持多插件仓库与 CLI | 0.1.0 | 内置 |
+| ZCode Plugin Finder（插件检索） | 聊天栏胶囊里搜索 GitHub 上的 ZCode 插件（topic:zcode-plugin）并一键安装，支持多插件仓库、清单兼容修正、LSP 帧 MCP 桥接与 CLI | 0.1.3 | 内置 |
 
 ### 效率
 
 | 插件 | 说明 | 版本 | 来源 |
 | --- | --- | --- | --- |
-| Meow Memory Carry（跨会话记忆交接） | /handoff 沉淀会话知识入库，/recall 新窗口载入继续 | 0.1.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
+| Meow Memory Carry（跨会话记忆交接） | /handoff 沉淀会话知识入库，/recall 新窗口载入继续；0.2 起自动运行——会话启动注入摘要、空闲自动归档，聊天栏胶囊可浏览、编辑、归档快照 | 0.2.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
 | Auto Continue（自动继续） | 对话结束时自动让 agent 继续，支持时长/自定义消息/agent 豁免 | 1.1.0 | [chr431/zcode-plugin-auto-continue](https://github.com/chr431/zcode-plugin-auto-continue) |
 | Auto Resume（自动恢复） | 因系统繁忙/限流/5xx 中断时自动恢复任务，永久性错误不盲目重试 | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents（研究型子代理） | 仓库地图、审计、CI 分诊、代码评审、论断核查、金融研究简报等子代理 | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper（产品需求交付包） | 从一句话产品想法到可开工的交付包：产品 Brief、竞品调研、用户声音、需求分层、技术框架 | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
-| WorkBuddy Connect（额度连接） | 把 ZCode 连到你自己的 CodeBuddy / WorkBuddy 额度：登录、账号切换、账号池、每日自动任务、模型目录、聊天栏挂件（含扫码添加账号、限流自动换号） | 0.4.6 | 内置 |
+| WorkBuddy Connect（额度连接） | 把 ZCode 连到你自己的 CodeBuddy / WorkBuddy 额度：登录、账号切换、账号池、每日自动任务、按会话统计积分消耗、模型目录、聊天栏挂件（含扫码添加账号、限流自动换号） | 0.5.1 | 内置 |
 
 ### 实用工具
 
@@ -64,13 +64,15 @@
 | --- | --- | --- | --- |
 | TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify（壁纸美化） | 静态 / 视频 / Wallpaper Engine 场景壁纸（无需 WE 即可实时渲染），Material Design 3 动态取色 | 0.3.4 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
+| Edge Bridge Keepalive（浏览器桥常驻） | 让 Edge 常驻，ZCode 浏览器桥扩展始终连得上：登录自启动项 + 每轮对话结束后复查 | 0.1.0 | 内置 |
 
 ### 财务
 
 | 插件 | 说明 | 版本 | 来源 |
 | --- | --- | --- | --- |
-| Aliyun Balance（阿里云余额看板） | 多账号「还能花的钱」= 代金券 + 余额合计，聊天栏悬浮窗含只读验证的快捷添加，只读 BSS OpenAPI | 0.3.2 | 内置 |
-| TokenBank（词元平台） | 连接 TokenBank：配对登录、余额与签到、词元交易、凭证托管、免费模型（零依赖 MCP） | 0.1.0 | 内置 |
+| Aliyun Balance（阿里云余额看板） | 多账号「还能花的钱」= 代金券 + 余额合计，聊天栏余额悬浮窗（重启 ZCode 后自动回归）含只读验证的快捷添加，只读 BSS OpenAPI | 0.3.5 | 内置 |
+| TokenBank（词元平台） | 连接 TokenBank：配对登录、余额与签到、词元交易、凭证托管、免费模型（零依赖 MCP） | 0.1.1 | 内置 |
+| Fox Widget（桌面宠物挂件） | 聊天区上方的狐狸 / 鲸鱼挂件：DeepSeek 余额（峰谷价）、GLM Plan 与 CommandCode 额度、按厂商的当日用量与逐轮消耗气泡、角色/主题与自动更新，可选只读阿里云 BSS 真实账单对账 | 1.18.1 | 内置 |
 
 > 社区插件的源码已收编进本仓库 `plugins/` 目录（表格中的「来源」列指向其上游仓库）。安装时全部文件都来自市场仓库本身，**无需访问上游 GitHub**——直连 GitHub 不稳定的网络环境也能正常安装。版本号与上游清单保持同步，由 `python3 scripts/import_plugins.py verify` 定期核对。
 

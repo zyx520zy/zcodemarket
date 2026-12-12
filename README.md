@@ -7,7 +7,7 @@
 English | [中文](README.zh.md)
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-28-4657e6)](site/index.en.html)
+[![plugins](https://img.shields.io/badge/plugins-29-4657e6)](site/index.en.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 A handy ZCode plugin marketplace: **browse / search / one-click install**. The `marketplace.json` at the repository root is the marketplace manifest — any ZCode client can add this repo directly, no server needed.
@@ -23,7 +23,7 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 - **Automatic validation** — CI checks the manifest structure, plugin naming, local component paths, SKILL.md frontmatter, and category fields
 - **Curated third-party sources** — 7 community marketplace repos you can add as extra marketplace sources
 
-## Published plugins (28)
+## Published plugins (29)
 
 ### Developer tools
 
@@ -45,18 +45,18 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | Prove It | Verification-first skills: spec to tests to shipped code, each test proven to catch its bug | 2.1.2 | [xtieume/proveit](https://github.com/xtieume/proveit) |
 | TUI Design | Polished terminal UIs with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
 | ZCode Rewind | Rewind a conversation to any earlier user message via the native revert mask (messages never deleted), optionally restoring tracked workspace files | 0.1.0 | built-in |
-| ZCode Plugin Finder | Search GitHub (topic:zcode-plugin) for ZCode plugins and install them with one click from a chat-bar capsule; multi-plugin repos, CLI fallback | 0.1.0 | built-in |
+| ZCode Plugin Finder | Search GitHub (topic:zcode-plugin) for ZCode plugins and install them with one click from a chat-bar capsule; multi-plugin repos, manifest normalization, LSP-framed MCP bridge, CLI fallback | 0.1.3 | built-in |
 
 ### Productivity
 
 | Plugin | Description | Version | Source |
 | --- | --- | --- | --- |
-| Meow Memory Carry | Carry session memory across windows: /handoff stores, /recall reloads | 0.1.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
+| Meow Memory Carry | Carry session memory across windows: /handoff stores, /recall reloads; since 0.2 it runs itself — SessionStart digest, idle auto-archive, and a chat-bar capsule to browse, edit and archive snapshots | 0.2.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
 | Auto Continue | Let the agent continue automatically when a conversation ends; duration limits, custom messages, agent exemptions | 1.1.0 | [chr431/zcode-plugin-auto-continue](https://github.com/chr431/zcode-plugin-auto-continue) |
 | Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents | Research subagents: repo maps, audits, CI triage, code review, claim verification, finance briefs | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper | From a one-sentence product idea to a development-ready package: brief, competitive research, user voice, requirements, tech framework | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
-| WorkBuddy Connect | Connect ZCode to your own CodeBuddy / WorkBuddy credits: sign-in, account switching, account pool, daily automations, model catalog, chat-bar badge (incl. QR add-account and cooldown failover) | 0.4.6 | built-in |
+| WorkBuddy Connect | Connect ZCode to your own CodeBuddy / WorkBuddy credits: sign-in, account switching, account pool, daily automations, per-session credit accounting, model catalog, chat-bar badge (incl. QR add-account and cooldown failover) | 0.5.1 | built-in |
 
 ### Utilities
 
@@ -64,13 +64,15 @@ A handy ZCode plugin marketplace: **browse / search / one-click install**. The `
 | --- | --- | --- | --- |
 | TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify | Wallpaper backgrounds (static / video / Wallpaper Engine scenes rendered live without WE) + Material Design 3 dynamic color | 0.3.4 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
+| Edge Bridge Keepalive | Keep Microsoft Edge running so the ZCode Browser Bridge extension stays connected: login autostart entry plus a turn-end re-check | 0.1.0 | built-in |
 
 ### Finance
 
 | Plugin | Description | Version | Source |
 | --- | --- | --- | --- |
-| Aliyun Balance | Aliyun balance & cash-coupon board: spendable total for one or many accounts, chat-bar badge with verified quick add, read-only BSS OpenAPI | 0.3.2 | built-in |
-| TokenBank | Connect ZCode to TokenBank: pair-login, balance & check-in, token trading, credential deposits, free models (zero-dependency MCP) | 0.1.0 | built-in |
+| Aliyun Balance | Aliyun balance & cash-coupon board: spendable total for one or many accounts, chat-bar badge with verified quick add that survives ZCode restarts, read-only BSS OpenAPI | 0.3.5 | built-in |
+| TokenBank | Connect ZCode to TokenBank: pair-login, balance & check-in, token trading, credential deposits, free models (zero-dependency MCP) | 0.1.1 | built-in |
+| Fox Widget | Desktop-pet widget (fox / whale) floating over the chat: DeepSeek balance with peak/off-peak pricing, GLM Plan and CommandCode quotas, per-vendor daily usage and per-turn cost bubbles, characters and themes, auto-update; optional real-bill reconciliation via read-only Aliyun BSS | 1.18.1 | built-in |
 
 > Community plugins are vendored into this repo's `plugins/` directory (the "Source" column points at their upstream repo). Every install pulls files from this marketplace repo itself — **no access to upstream GitHub needed** — so installs work even on networks where github.com is unstable. Versions track the upstream manifest and are re-checked by `python3 scripts/import_plugins.py verify`.
 
