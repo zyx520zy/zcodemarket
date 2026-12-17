@@ -207,3 +207,11 @@ zcodemarket/
 ## License
 
 MIT
+
+## Contact
+
+Questions, bug reports or plugin ideas? Scan the QR code to join the QQ group (group ID: **117352367**):
+
+<p align="center">
+  <img src="site/qq-group.png" width="260" alt="QQ group QR code, group 117352367">
+</p>

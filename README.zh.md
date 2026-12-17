@@ -207,3 +207,11 @@ zcodemarket/
 ## License
 
 MIT
+
+## 联系方式
+
+有问题、想反馈 bug 或交流插件想法？扫码加入 QQ 群（群号：**117352367**）：
+
+<p align="center">
+  <img src="site/qq-group.png" width="260" alt="QQ 群二维码（群号 117352367）">
+</p>
