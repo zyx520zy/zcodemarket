@@ -177,6 +177,26 @@ const oauthFetch = async (url, opts) => {
     assert.strictEqual(result.account.domain, 'www.codebuddy.cn')
   })
 
+  await asyncCheck('oauth: a poll that lands while the account is still being collected waits for it', async () => {
+    O.resetSessions()
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    const slowFetch = async (url, opts) => {
+      if (/\/v2\/plugin\/account$/.test(url)) await gate
+      return oauthFetch(url, opts)
+    }
+    const started = await O.oauthStart('cn', { fetchImpl: oauthFetch })
+    const first = O.oauthPoll(started.loginId, 'cn', { fetchImpl: slowFetch })
+    // Let the first poll find the token and block inside collectAccount.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const second = O.oauthPoll(started.loginId, 'cn', { fetchImpl: oauthFetch })
+    release()
+    const [a, b] = await Promise.all([first, second])
+    assert.strictEqual(a.account && a.account.uid, 'u-123')
+    assert.strictEqual(b.account && b.account.uid, 'u-123')
+    assert.ok(!b.error, 'second poll must not report a failure: ' + b.error)
+  })
+
   await asyncCheck('oauth: cross-region poll is rejected before network I/O', async () => {
     O.resetSessions()
     const started = await O.oauthStart('cn', { fetchImpl: oauthFetch })

@@ -22,7 +22,7 @@ const GLOBAL_BILLING_BASE = 'https://www.workbuddy.ai'
 const API_PREFIX = '/v2/plugin'
 const SESSION_TTL_MS = 10 * 60 * 1000
 
-/** loginId -> { region, base, state, expiresAtMs, done, error, result } */
+/** loginId -> { region, base, state, expiresAtMs, done, error, pending } */
 const sessions = new Map()
 
 function normalizeBase(base) {
@@ -184,7 +184,13 @@ async function oauthPoll(loginId, region, { fetchImpl } = {}) {
     return { done: true, error: '登录会话属于另一个区域，请在对应标签页继续' }
   }
   if (session.done) {
-    return session.result ? { done: true, account: session.result } : { done: true, error: session.error || '登录已结束' }
+    // The poll that just found the token is still collecting the account:
+    // wait for its result rather than report a failure it is about to turn
+    // into a sign-in (panel and badge poll every two seconds).
+    if (session.pending) {
+      try { return { done: true, account: await session.pending } } catch (e) { return { done: true, error: messageOf(e) } }
+    }
+    return { done: true, error: session.error || '登录已结束' }
   }
   if (Date.now() > session.expiresAtMs) {
     session.done = true
@@ -207,8 +213,9 @@ async function oauthPoll(loginId, region, { fetchImpl } = {}) {
   const accessToken = firstString(data, ['accessToken', 'access_token', 'AccessToken'])
   if (!accessToken) return { done: false }
   session.done = true
+  session.pending = collectAccount(session, accessToken, data, doFetch)
   try {
-    const account = await collectAccount(session, accessToken, data, doFetch)
+    const account = await session.pending
     sessions.delete(loginId)
     return { done: true, account }
   } catch (e) {
