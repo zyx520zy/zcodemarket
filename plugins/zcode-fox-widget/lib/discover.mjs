@@ -318,18 +318,3 @@ export function findDiscoveredKey(templateId) {
   }
   return null
 }
-
-// 排查用：列出发现结果（不含任何密钥内容）
-export function listDiscoveries() {
-  return buildProviderEntries().map((e) => ({
-    templateId: matchTemplateId(e.matchParts),
-    providerId: e.providerId,
-    providerName: e.providerName,
-    host: e.host,
-    kind: e.source.split(':')[0],
-    file: e.source.slice(e.source.indexOf(':') + 1),
-    hasKey: !!e.apiKey,
-    keyEncrypted: e.keyEncrypted,
-    isLocal: e.isLocal,
-  }))
-}

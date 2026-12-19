@@ -50,7 +50,6 @@ function readZip(zipBuf) {
 }
 
 const entries = readZip(readFileSync(zipPath));
-const nameSet = new Set(entries.map((e) => e.name));
 const relSet = new Set(entries.map((e) => e.name.replace(`${wrapDir}/`, "")));
 const get = (rel) => entries.find((e) => e.name === `${wrapDir}/${rel}`)?.data.toString("utf8");
 

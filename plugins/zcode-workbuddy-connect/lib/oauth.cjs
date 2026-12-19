@@ -16,7 +16,6 @@
  * them and never include them in tool error messages.
  */
 const crypto = require('crypto')
-const { regionOfDomain } = require('./region.cjs')
 
 const CN_BILLING_BASE = 'https://www.codebuddy.cn'
 const GLOBAL_BILLING_BASE = 'https://www.workbuddy.ai'

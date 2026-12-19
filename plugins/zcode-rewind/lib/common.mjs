@@ -69,14 +69,6 @@ export function normalizePath(p) {
   return process.platform === 'win32' ? abs.replace(/\//g, '\\') : abs
 }
 
-/** True when `child` is inside `root` (path boundary aware, case-insensitive on Windows). */
-export function isInside(root, child) {
-  const norm = process.platform === 'win32' ? (p) => p.toLowerCase() : (p) => p
-  const r = norm(path.resolve(root))
-  const c = norm(path.resolve(child))
-  return c === r || c.startsWith(r + path.sep)
-}
-
 /**
  * Reject targets that could escape the workspace through a symlink or a
  * hard link. Mirrors dsh-rewind's isUnsafeTarget.
@@ -102,25 +94,6 @@ export function parentPin(absPath) {
   } catch {
     return null
   }
-}
-
-/** Extract a human preview from a message part list. */
-export function previewOf(parts, limit = 80) {
-  let text = ''
-  for (const part of parts || []) {
-    const data = typeof part?.data === 'string' ? safeParse(part.data) : part?.data
-    if (data?.type === 'text' && typeof data.text === 'string') {
-      text += data.text
-      break
-    }
-  }
-  text = text.replace(/\s+/g, ' ').trim()
-  return text.length > limit ? text.slice(0, limit) + '…' : text || '(no text)'
-}
-
-export function safeParse(value) {
-  if (typeof value !== 'string') return value
-  try { return JSON.parse(value) } catch { return undefined }
 }
 
 /** Read stdin fully (hooks receive a single JSON object). */

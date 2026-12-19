@@ -43,7 +43,6 @@ const num = (v) => {
   const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
-const round1 = (v) => Math.round(v * 10) / 10
 
 // unit × number → 窗口名。映射是实测归纳（见文件头），认不出的组合原样标注。
 export function windowLabel(unit, number) {
@@ -227,9 +226,4 @@ export async function fetchGlmPlanQuota({ force = false } = {}) {
   } finally {
     if (pending === task) pending = null
   }
-}
-
-// 让缓存立即失效（测试与强制刷新用）
-export function invalidateGlmPlanCache() {
-  cache = { at: 0, payload: null }
 }

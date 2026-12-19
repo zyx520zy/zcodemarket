@@ -404,10 +404,7 @@ async function openExternal (url) {
 function spawnDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
   const args = [SELF, 'daemon', '--port', String(httpPort), '--cdp-port', String(cdpPort), '--interval', String(intervalMs)]
   if (envFile) args.push('--env-file', envFile)
-  const child = spawn(process.execPath, args, {
-    detached: true, stdio: 'ignore', windowsHide: true,
-    env: { ...process.env, ZCODE_WORKBUDDY_SWITCH_DAEMON: '1' },
-  })
+  const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true })
   child.unref()
   return child
 }
@@ -490,7 +487,6 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
   let lastError = ''
   let lastOkAt = 0
   let loopBusy = false
-  let forceNext = false
   let shuttingDown = false
   let dailyBusy = false
   let lastDailyError = ''
@@ -549,8 +545,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
       if (!accountId) return reply(400, { ok: false, error: 'accountId required' })
       try {
         const result = await dispatch('pool_activate', { region, accountId })
-        forceNext = true
-        void loop(true)
+        void loop()
         void refreshCredits(true) // 切号后尽快让胶囊显示新账号的积分
         return reply(200, { ok: true, region, activeAccountId: result.activeAccountId })
       } catch (err) {
@@ -558,8 +553,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
       }
     }
     if (url.pathname === '/refresh' && req.method === 'POST') {
-      forceNext = true
-      void loop(true)
+      void loop()
       void maybeRefreshCredits() // 只在超过刷新间隔时重新取，避免频繁打账单接口
       return reply(202, { ok: true, refreshing: true })
     }
@@ -589,8 +583,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
         if (result.done) loginLinks.delete(loginId) // 成功/失败/过期：会话结束，链接不再可重开
         if (result.done && result.added) {
           // 新账号入池：立刻刷新账号列表与积分，徽标马上显示新账号。
-          forceNext = true
-          void loop(true)
+          void loop()
           void refreshCredits(true)
         }
         return reply(200, { ok: true, ...result })
@@ -620,8 +613,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
       const key = String(payload.key || '')
       try {
         const result = await dispatch('daily_toggle', { key, value: payload.value !== false })
-        forceNext = true
-        void loop(true)
+        void loop()
         // 刚打开一个每日任务：立刻尝试一次，不用等到下一个轮询周期。
         if (payload.value !== false && key !== 'pool') void dailyTick()
         return reply(200, { ok: true, key: result.key, value: result.value, settings: result.settings })
@@ -641,8 +633,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
           lastDailyError = String((err && err.message) || err).slice(0, 200)
         } finally {
           lastDailyAt = Date.now()
-          forceNext = true
-          void loop(true)
+          void loop()
           void refreshCredits(true) // 签到/兑换/点亮会改变积分
         }
       })()
@@ -695,13 +686,12 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
     cdp = found.cdp
     cdp.ws.addEventListener('close', () => {
       cdp = null
-      void loop(true) // 页面/进程消失立即重连，ZCode 重开时不用等下一轮轮询
+      void loop() // 页面/进程消失立即重连，ZCode 重开时不用等下一轮轮询
     })
     cdp.onEvent((msg) => {
       if (msg.method === 'Runtime.executionContextsCleared') {
         // 页面导航把注入的 DOM 清了（恢复页 → 会话页等）：立即重新注入，不等下一轮轮询。
-        forceNext = true
-        void loop(true)
+        void loop()
       }
     })
     try { await cdp.send('Runtime.enable') } catch { /* 老版本没有也不影响 */ }
@@ -731,8 +721,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
       }
       writeCreditsCache({ at: Date.now(), accounts: merged })
       lastCreditsError = ''
-      forceNext = true
-      void loop(true)
+      void loop()
     } catch (err) {
       lastCreditsError = String((err && err.message) || err).slice(0, 200)
     } finally {
@@ -758,7 +747,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
       lastDailyAt = Date.now()
       lastDailyError = ''
       const ran = Array.isArray(out.results) && out.results.some((r) => r && !r.reason && !r.busy && !r.error && Array.isArray(r.rows) && r.rows.length > 0)
-      if (ran) { forceNext = true; void loop(true); void refreshCredits(true) }
+      if (ran) { void loop(); void refreshCredits(true) }
     } catch (err) {
       lastDailyError = String((err && err.message) || err).slice(0, 200)
     } finally {
@@ -766,7 +755,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
     }
   }
 
-  const loop = async (force = false) => {
+  const loop = async () => {
     if (loopBusy || shuttingDown) return
     loopBusy = true
     try {
@@ -788,7 +777,6 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
         lastError = `连不上 ZCode 调试端口 127.0.0.1:${cdpPort}（需要以 --remote-debugging-port=${cdpPort} 启动）`
         return
       }
-      forceNext = false
       lastError = ''
       try {
         await ensureUi(conn, httpPort)
@@ -809,11 +797,11 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
 
   // 先出一版数据，再进入定时循环：CDP 在线时按常规节奏轮询，
   // 断开后自动换 3s 快节奏，ZCode 重新打开（调试端口恢复）后几秒内重新注入。
-  await loop(true)
+  await loop()
   let nextTimer = null
   const schedule = () => {
     const delay = (cdp && !cdp.closed) ? intervalMs : FAST_RETRY_MS
-    nextTimer = setTimeout(() => { void loop(false); schedule() }, delay)
+    nextTimer = setTimeout(() => { void loop(); schedule() }, delay)
     nextTimer.unref && nextTimer.unref()
   }
   schedule()
@@ -827,7 +815,7 @@ async function runDaemon ({ httpPort, cdpPort, intervalMs, envFile }) {
     const m = eventMtime()
     if (m !== lastEventMtime) {
       lastEventMtime = m
-      void loop(true)
+      void loop()
     }
   }, EVENT_POLL_MS)
   eventTimer.unref && eventTimer.unref()

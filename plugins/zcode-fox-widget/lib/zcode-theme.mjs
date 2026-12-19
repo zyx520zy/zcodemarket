@@ -104,7 +104,3 @@ export function readZcodeTheme() {
   readZcodeTheme.cache = { at: Date.now(), payload }
   return payload
 }
-
-export function invalidateZcodeThemeCache() {
-  readZcodeTheme.cache = null
-}

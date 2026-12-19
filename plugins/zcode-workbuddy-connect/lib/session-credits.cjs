@@ -116,7 +116,6 @@ function fold(state, { sessionId, event, at, snapshot }) {
 
 /** 串行锁：start/end 两个异步子进程可能重叠，用排他建锁文件保证顺序一致。 */
 const fs = require('fs')
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function withLock(fn) {
   const lock = file() + '.lock'
@@ -229,22 +228,3 @@ function recent(limit = 20) {
 }
 
 module.exports = { read, write, fold, apply, summary, recent, currentSessionId, file, empty }
-
-// CLI: node lib/session-credits.cjs <hook-start|hook-end|summary|recent> [sessionId]
-if (require.main === module) {
-  const [cmd, sid] = process.argv.slice(2)
-  const sessionId = sid || process.env.ZCODE_SESSION_ID || ''
-  ;(async () => {
-    if (cmd === 'hook-start' || cmd === 'hook-end') {
-      const r = await apply({ event: cmd === 'hook-start' ? 'start' : 'end', sessionId })
-      process.stdout.write(JSON.stringify(r) + '\n')
-    } else if (cmd === 'summary') {
-      process.stdout.write(JSON.stringify(summary(sessionId)) + '\n')
-    } else if (cmd === 'recent') {
-      process.stdout.write(JSON.stringify(recent(20)) + '\n')
-    } else {
-      process.stderr.write('usage: session-credits.cjs <hook-start|hook-end|summary|recent> [sessionId]\n')
-      process.exitCode = 2
-    }
-  })()
-}

@@ -67,12 +67,4 @@ function resolve (id, status, extra = {}) {
   return data.last
 }
 
-/** 兼容旧调用：只回填最新一条。 */
-function resolveLast (status, extra = {}) {
-  const data = read()
-  return data.last ? resolve(data.last.id, status, extra) : null
-}
-
-function clear () { write(empty()) }
-
-module.exports = { eventsPath, read, record, resolve, resolveLast, clear }
+module.exports = { eventsPath, read, record, resolve }

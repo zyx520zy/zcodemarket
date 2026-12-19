@@ -384,7 +384,6 @@ async function serve (args) {
   let projectDir = process.env.ZCODE_PROJECT_DIR ? projectDirOf(process.env.ZCODE_PROJECT_DIR) : ''
   let cdp = null
   let shuttingDown = false
-  let forceNext = false
   let lastSessionId = ''
   let lastSweep = 0
   let sweepBusy = false
@@ -499,12 +498,10 @@ async function serve (args) {
           }
         }
         if (body.sessionId) lastSessionId = String(body.sessionId)
-        forceNext = true
         void loop(true)
         return reply(200, { ok: true, projectDir })
       }
       if (url.pathname === '/refresh' && req.method === 'POST') {
-        forceNext = true
         void loop(true)
         return reply(200, { ok: true })
       }
@@ -568,7 +565,6 @@ async function serve (args) {
     cdp.onEvent((msg) => {
       if (msg.method === 'Runtime.executionContextsCleared') {
         // 页面导航把注入的 DOM 清了：立即重新注入，不等下一轮轮询。
-        forceNext = true
         void loop(true)
       }
     })
@@ -590,7 +586,6 @@ async function serve (args) {
       const conn = await connect()
       if (conn) {
         const ok = await ensureUi(conn, args.httpPort)
-        if (!ok) forceNext = true
         // 把当前会话 id 交给胶囊：手动归档时定位到正确会话。
         try {
           const sid = await evaluate(conn, `(() => { try { return (window.__zcbSessionId || (window.localStorage.getItem('zcode.sessionId') || '')) } catch { return '' } })()`)
@@ -612,7 +607,6 @@ async function serve (args) {
       badgeLog({ event: 'loop-failed', error: String((e && e.message) || e) })
     } finally {
       loopBusy = false
-      forceNext = false
       if (!shuttingDown) setTimeout(() => void loop(), fast ? FAST_RETRY_MS : args.intervalMs).unref()
     }
   }

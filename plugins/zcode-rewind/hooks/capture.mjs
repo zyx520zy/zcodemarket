@@ -8,7 +8,6 @@
 //   at the start of that turn, before the writes it triggered)
 
 import fs from 'node:fs'
-import path from 'node:path'
 import { readStdin, pick, defaultDataDir, debug, normalizePath } from '../lib/common.mjs'
 import { SnapshotStore } from '../lib/snapshot-store.mjs'
 
@@ -52,10 +51,10 @@ function extractToolPaths(toolName, input) {
     const move = /\*\*\* Move to: (.+)$/gm
     while ((m = move.exec(patch))) add(m[1]?.trim())
     if (Array.isArray(input.edits)) for (const e of input.edits) add(e.file_path ?? e.filePath)
-  } else if (name === 'bash' || name === 'powershell') {
-    // Conservative: only capture explicit redirections/write paths we can see.
-    // Do not guess from arbitrary shell text (avoids malicious path injection).
   }
+  // Shell tools are deliberately not matched: their writes cannot be read
+  // from the command text without guessing, and hooks.json leaves them out
+  // so no process is spawned for them at all.
   return [...out]
 }
 
@@ -63,7 +62,6 @@ async function main() {
   const raw = await readStdin()
   const event = String(pick(raw, 'hook_event_name', 'hookEventName') || '')
   const sessionId = String(pick(raw, 'session_id', 'sessionId') || 'unknown')
-  const cwd = String(pick(raw, 'cwd') || process.cwd())
   const dataDir = defaultDataDir()
   const store = new SnapshotStore({ dataDir })
 

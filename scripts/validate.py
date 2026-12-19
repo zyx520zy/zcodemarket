@@ -2,7 +2,8 @@
 """Validate the marketplace catalog and every plugin entry it references.
 
 Checks (stdlib only, runs locally and in CI):
-- marketplace.json parses and has a name plus a plugins array
+- marketplace.json parses and has a name plus a plugins array whose length
+  matches the plugin count stated in the description
 - plugin names match the ZCode plugin-name pattern and are unique
 - local directory sources exist, stay inside the repo, and contain a manifest
 - marketplace entry version/description agree with the plugin manifest
@@ -284,6 +285,15 @@ def main() -> int:
                 err(f"{pname}: url source needs a url field")
         else:
             err(f"{pname}: missing source")
+
+    # Both blurbs state the plugin count; it is the first thing to go stale
+    # when an entry is added or removed.
+    i18n = catalog.get("description_i18n")
+    blurbs = [catalog.get("description"), *(i18n.values() if isinstance(i18n, dict) else [])]
+    for text in {text for text in blurbs if isinstance(text, str)}:
+        for stated in re.findall(r"\b(\d+)\s*(?:plugins|款插件)", text):
+            if int(stated) != len(seen):
+                err(f"marketplace.json: description says {stated} plugins but {len(seen)} are listed")
 
     print_report(len(seen))
     return 1 if errors else 0

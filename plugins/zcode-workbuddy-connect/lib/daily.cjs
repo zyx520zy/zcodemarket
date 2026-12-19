@@ -18,7 +18,6 @@ const U = require('./upstream.cjs')
 const P = require('./pool.cjs')
 
 const CAPS = ['checkin', 'redeem', 'activate']
-const CAP_LABELS = { checkin: '自动签到', redeem: '成长奖励', activate: '今日活跃' }
 /** 只有国内版有每日签到；成长中心两区都可用。 */
 const CHECKIN_REGIONS = ['cn']
 const BATCH_GAP_MS = 400
@@ -416,7 +415,7 @@ async function runManual({ capability, region } = {}) {
 }
 
 module.exports = {
-  CAPS, CAP_LABELS, CHECKIN_REGIONS, BACKOFF_MS, TAIL_MS,
+  CAPS, CHECKIN_REGIONS, BACKOFF_MS, TAIL_MS,
   localDayKey, emptyState, statusPath, readStatus, writeStatus,
   settingsOf, toggle, TOGGLE_KEYS,
   targetsFor, scopedTargets, foldAttempt, summarize, isDue,

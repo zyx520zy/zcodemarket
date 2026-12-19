@@ -93,35 +93,6 @@ function nicknameFor(region, accountId) {
   return a ? String(a.nickname || '') : ''
 }
 
-/**
- * Pick the best available pool credential.
- * @param {string} region  cn | global
- * @param {{ respectRuntime?: boolean }} opts
- * @returns {{ credential, source, owned } | null}
- */
-function select(region, opts = {}) {
-  const accounts = poolAccounts(region)
-  if (!accounts.length) return null
-  const rt = readRuntime()
-  const now = Date.now()
-  let fallback = null
-  for (const a of accounts) {
-    const id = String(a.accountId)
-    if (opts.respectRuntime !== false) {
-      if (rt.exhausted[id]) continue
-      if (rt.cooldownUntil[id] && rt.cooldownUntil[id] > now) continue
-    }
-    const cred = S.normalizeCred(a, region) || a
-    if (!cred.accessToken) continue
-    if (!fallback) fallback = { credential: cred, source: `pool:${id}`, owned: true, accountId: id }
-    // Prefer the first account not marked exhausted/cooldown.
-    return { credential: cred, source: `pool:${id}`, owned: true, accountId: id }
-  }
-  // Everything is cooling down: use the first account anyway (user can still
-  // get a clear 429/error rather than a confusing "no credential").
-  return fallback
-}
-
 /** Build a safe, token-free view of the pool for status/config tools. */
 function poolSummary(region) {
   const rt = readRuntime()
@@ -147,5 +118,5 @@ module.exports = {
   poolAccounts, runtimePath, readRuntime, writeRuntime,
   markCooldown, markExhausted, clearRuntime, resetRuntime,
   isCooling, availableFirst, setActive, nicknameFor,
-  select, poolSummary,
+  poolSummary,
 }

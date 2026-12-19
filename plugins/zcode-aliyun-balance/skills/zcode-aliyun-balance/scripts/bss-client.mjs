@@ -3,7 +3,6 @@
 // - v3（默认）：ACS3-HMAC-SHA256，Action/Version 走 x-acs-* 头，业务参数默认进 query
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 
-export const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 const BSS_VERSION = '2017-12-14'
 
 const enc = (s) => encodeURIComponent(String(s))

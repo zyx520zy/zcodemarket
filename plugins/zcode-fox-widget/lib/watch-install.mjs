@@ -39,10 +39,6 @@ export function watchLockFile() {
   return path.join(DATA_DIR, 'zcode-watch.lock')
 }
 
-export function watchLogFile() {
-  return path.join(DATA_DIR, 'zcode-watch.log')
-}
-
 export function runtimeEnvFile() {
   return path.join(DATA_DIR, 'runtime-env.json')
 }

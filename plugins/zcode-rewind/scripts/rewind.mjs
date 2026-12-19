@@ -16,14 +16,11 @@
 // workspace files. Every write takes a timestamped DB backup first.
 
 import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { SnapshotStore } from '../lib/snapshot-store.mjs'
 import {
   openDb, getSession, listCandidates, visibleMessages, buildRevert, writeRevert,
   clearRevert, exportSession, resolveSession, defaultDbPath, defaultDataDir,
 } from '../lib/session-store.mjs'
-import { safeDir, readJson, pick } from '../lib/common.mjs'
 
 function parseArgs(argv) {
   const args = { flags: {}, positional: [] }

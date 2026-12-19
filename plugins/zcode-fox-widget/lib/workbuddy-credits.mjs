@@ -120,6 +120,3 @@ export function readWorkBuddyCredits(sessionId) {
   }
   return out
 }
-
-/** 供自检引用：判定 session.json 的 source 是否为 WorkBuddy。 */
-export const SOURCE = 'workbuddy'

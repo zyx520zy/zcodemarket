@@ -7658,20 +7658,6 @@
     var p = builtinViewParts()
     return p.head + ' ' + p.main
   }
-  function stepPreviewText(st) {
-    var prefix = st && st.variants ? 'A/B 加权 · ' : ''
-    var target = st && st.variants && st.variants.length ? st.variants[0] : st
-    if (stepIsViewLike(target)) return prefix + '内置视图（跟随余额 / 配额 / 峰谷）：' + builtinViewPreview()
-    var parts = []
-    var mods = (target && target.modules) || []
-    for (var i = 0; i < mods.length && parts.length < 2; i++) {
-      // 预览只列真正会出字的内容模块：没填字的文本模块出泡时不出字，列出来
-      // 只会让预览变成「（空文本） · 空闲时段」这种噪音
-      if (!moduleHasContent(mods[i])) continue
-      parts.push(modulePreviewText(mods[i]))
-    }
-    return prefix + (parts.length ? parts.join(' · ') : '内置视图（跟随余额 / 配额 / 峰谷）：' + builtinViewPreview())
-  }
   // 字号用「点击循环」的按钮而不是下拉：少一个原生弹层，状态一眼可见。
   // 四个档：大字 B / 时段 P（与内置视图的时段行同档）/ 中字 A / 小字 C
   function sizeCycleBtn(m) {

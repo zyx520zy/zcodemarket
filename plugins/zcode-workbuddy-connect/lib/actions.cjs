@@ -4,7 +4,7 @@ const path = require('path')
 const fs = require('fs')
 const http = require('http')
 const crypto = require('crypto')
-const { spawn } = require('child_process')
+const { spawn, execFileSync } = require('child_process')
 const U = require('./upstream.cjs')
 const S = require('./store.cjs')
 const P = require('./pool.cjs')
@@ -211,16 +211,12 @@ async function dispatch(action, args = {}) {
       const found = credentialFor(region, args)
       if (!found.credential) throw new Error(`${region}: not signed in`)
       const result = await U.fetchCatalog(found.credential, region, { cnBase, identity: args.identity || 'product' })
-      const stateModels = state.catalog?.[region] || {}
-      const enabled = new Set(stateModels.enabledModelIds || [])
-      const image = new Set(stateModels.imageModelIds || [])
-      const off = new Set(stateModels.offModelIds || [])
-      const models = result.models.map(m => ({ ...m, enabled: enabled.size ? enabled.has(m.id) : m.multiplier === 0, image: image.has(m.id), off: off.has(m.id) }))
+      // image / video come straight from normalizeModel: the cached list feeds
+      // pickFromCatalog, which relies on them to skip non-text models.
+      const models = result.models.map(m => ({ ...m, enabled: m.multiplier === 0 }))
       S.writeState({ catalog: { ...state.catalog, [region]: { lastCatalog: models, updatedAt: Date.now() } } })
       return ok({ region, count: models.length, promotions: result.promotions, models: models.map(({ raw, ...m }) => m) })
     }
-
-    case 'models_refresh': return dispatch('models', { ...args, force: true })
 
     case 'credits': {
       const found = credentialFor(region, args)
@@ -556,7 +552,6 @@ async function dispatch(action, args = {}) {
       // Re-run the injector with the discovered list to refresh the dropdown.
       let injected = null
       try {
-        const { execFileSync } = require('child_process')
         const script = path.join(__dirname, '..', 'scripts', 'inject-provider.cjs')
         const out = execFileSync(process.execPath, [script], {
           cwd: path.join(__dirname, '..'), timeout: 30000, encoding: 'utf8',
@@ -666,23 +661,12 @@ async function dispatch(action, args = {}) {
       return ok({ region, updated: Object.keys(patch) })
     }
 
-    case 'catalog_cache': return ok({ region, catalog: state.catalog?.[region] || null })
-
     // 按会话的积分消耗（钩子写，面板/挂件/MCP 读）
-    case 'session_credits':
-    case 'session_credits_summary': {
+    case 'session_credits': {
       return ok(CREDITS.summary(String(args.sessionId || process.env.ZCODE_SESSION_ID || '')))
     }
     case 'session_credits_recent': {
       return ok({ sessions: CREDITS.recent(args.limit || 20) })
-    }
-    case 'session_credits_apply': {
-      return await CREDITS.apply({ event: args.event, sessionId: args.sessionId, gapMs: args.gapMs || 0 })
-    }
-
-    case 'reset': {
-      for (const r of ['cn', 'global']) S.clearCredential(r)
-      return ok({ reset: true })
     }
 
     default: throw new Error(`unknown action: ${action}`)

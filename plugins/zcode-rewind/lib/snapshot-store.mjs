@@ -293,10 +293,6 @@ export class SnapshotStore {
     return { restored, deleted, skipped: plan.skipped, failed, noCheckpoint: plan.noCheckpoint }
   }
 
-  restore(sid, targetMessageId) {
-    return this.applyRestore(this.planRestore(sid, targetMessageId))
-  }
-
   gc(sid) {
     const cps = this.checkpoints(sid)
     for (const old of cps.slice(RETAIN_CHECKPOINTS)) {

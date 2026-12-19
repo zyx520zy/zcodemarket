@@ -470,17 +470,3 @@ export async function readAliyunBalance(force = false) {
     return balCache.payload
   }
 }
-
-// 给诊断/面板用的只读摘要（只回账号名与金额，无密钥外泄）。
-export async function aliyunBillStatus() {
-  const cfg = readBillAccounts()
-  const accounts = cfg ? cfg.accounts : {}
-  const hasCfg = Object.keys(accounts).some((n) => accounts[n] && accounts[n].ak && accounts[n].sk)
-  const bill = await readAliyunBill()
-  return {
-    ok: true,
-    configured: hasCfg,
-    account: BILL_ACCOUNT || (bill.ok && bill.hasBill ? bill.account : null),
-    bill: bill.ok ? bill : { ok: false, reason: bill.reason },
-  }
-}

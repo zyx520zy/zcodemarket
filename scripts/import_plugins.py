@@ -106,7 +106,7 @@ def cmd_search(args: argparse.Namespace) -> int:
     cfg = load(SOURCES)
     seen: dict[str, dict] = {}
     for query in cfg["searchQueries"]:
-        url = f"{API}/search/repositories?q={urllib.parse.quote(query)}&per_page=50&sort=stars"
+        url = f"{API}/search/repositories?q={urllib.parse.quote(query)}&per_page={args.limit}&sort=stars"
         try:
             data = http_json(url)
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:

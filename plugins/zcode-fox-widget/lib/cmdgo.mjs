@@ -426,11 +426,6 @@ export function accountCandidates(dir, hostAccounts) {
   return mergeAccountCandidates(local, extra)
 }
 
-export function invalidateCmdgoCache() {
-  cache.clear()
-  poolCache.clear()
-}
-
 const POOL_TIMEOUT_MS = 4_000
 
 function getLocalJson(url, key) {

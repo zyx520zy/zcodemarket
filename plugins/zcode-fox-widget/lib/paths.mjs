@@ -35,8 +35,6 @@ export const WIDGET_STATE_FILE = path.join(DATA_DIR, 'widget-state.json')
 export const LEDGER_FILE = path.join(DATA_DIR, 'usage-ledger.json')
 // 挂件服务运行信息（pid / port / url），供命令与 MCP 复用同一个服务
 export const SERVER_INFO_FILE = path.join(DATA_DIR, 'server.json')
-// 服务日志（启动失败时排查用）
-export const SERVER_LOG_FILE = path.join(DATA_DIR, 'server.log')
 // 每轮消耗气泡的 seq 计数（服务重启后续号，前端靠它区分"新的一轮"）
 export const TURN_SEQ_FILE = path.join(DATA_DIR, 'turn-seq.json')
 // 自定义角色：图片目录 + 索引（角色上传/选择，见 server.mjs 的 roles 路由）

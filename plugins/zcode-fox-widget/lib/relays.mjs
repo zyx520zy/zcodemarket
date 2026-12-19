@@ -142,15 +142,6 @@ function firstNum(obj, keys) {
   return null
 }
 
-function firstStr(obj, keys) {
-  if (!isRecord(obj)) return null
-  for (const k of keys) {
-    const v = str(getPath(obj, k))
-    if (v) return v
-  }
-  return null
-}
-
 function toMs(raw) {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw > 1e12 ? raw : raw * 1000
   if (typeof raw === 'string' && raw) {

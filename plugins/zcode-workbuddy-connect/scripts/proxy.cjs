@@ -117,7 +117,7 @@ function sendError(res, status, type, code, message, extra = {}) {
   const body = { error: { message: String(message || type), type, code: code || type } }
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'X-Should-Retry': type === 'quota_exceeded' || type === 'model_busy' ? 'false' : 'false',
+    'X-Should-Retry': 'false',
     ...extra,
   })
   res.end(JSON.stringify(body))
