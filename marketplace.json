@@ -1,9 +1,9 @@
 {
   "name": "zcodemarket",
-  "description": "A curated ZCode plugin marketplace with 29 plugins to browse, search and install with one click — developer tools, productivity, utilities and finance boards. A plain GitHub repo is the manifest, no server needed; community plugins are vetted and vendored so installs never depend on upstream GitHub.",
+  "description": "A curated ZCode plugin marketplace with 30 plugins to browse, search and install with one click — developer tools, productivity, utilities and finance boards. A plain GitHub repo is the manifest, no server needed; community plugins are vetted and vendored so installs never depend on upstream GitHub.",
   "description_i18n": {
-    "en": "A curated ZCode plugin marketplace with 29 plugins to browse, search and install with one click — developer tools, productivity, utilities and finance boards. A plain GitHub repo is the manifest, no server needed; community plugins are vetted and vendored so installs never depend on upstream GitHub.",
-    "zh-CN": "精选 ZCode 插件市场：29 款插件，浏览 / 搜索 / 一键安装，覆盖开发工具、效率、实用工具与财务看板。纯 GitHub 仓库即清单，无需服务器；社区插件经校验收编，安装不依赖上游网络。"
+    "en": "A curated ZCode plugin marketplace with 30 plugins to browse, search and install with one click — developer tools, productivity, utilities and finance boards. A plain GitHub repo is the manifest, no server needed; community plugins are vetted and vendored so installs never depend on upstream GitHub.",
+    "zh-CN": "精选 ZCode 插件市场：30 款插件，浏览 / 搜索 / 一键安装，覆盖开发工具、效率、实用工具与财务看板。纯 GitHub 仓库即清单，无需服务器；社区插件经校验收编，安装不依赖上游网络。"
   },
   "owner": {
     "name": "zyx520zy",
@@ -160,6 +160,9 @@
         "spec",
         "worktree",
         "pull-request"
+      ],
+      "dependencies": [
+        "skill-link@zcodemarket"
       ]
     },
     {
@@ -214,6 +217,9 @@
         "debugging",
         "skills",
         "hooks"
+      ],
+      "dependencies": [
+        "skill-link@zcodemarket"
       ]
     },
     {
@@ -241,6 +247,9 @@
         "debugging",
         "workflow",
         "hooks"
+      ],
+      "dependencies": [
+        "skill-link@zcodemarket"
       ]
     },
     {
@@ -431,6 +440,9 @@
         "stop-hook",
         "session",
         "automation"
+      ],
+      "dependencies": [
+        "skill-link@zcodemarket"
       ]
     },
     {
@@ -455,6 +467,9 @@
         "auto-resume",
         "retry",
         "stop-hook"
+      ],
+      "dependencies": [
+        "skill-link@zcodemarket"
       ]
     },
     {
@@ -589,6 +604,31 @@
         "search",
         "install",
         "chat-bar"
+      ]
+    },
+    {
+      "name": "skill-link",
+      "source": "./plugins/skill-link",
+      "version": "0.1.0",
+      "displayName": "Skill Link",
+      "displayName_i18n": {
+        "en": "Skill Link",
+        "zh-CN": "插件联动（Skill Link）"
+      },
+      "description": "跨插件联动层：当多个插件提供同名 skill（如 brainstorming、writing-plans）时，让它们同时可用且互不串线——限定名各归各，裸名按「当前流程所在插件优先、否则按声明顺序」确定解析；并在同类插件同时启用时注入协作说明。",
+      "description_i18n": {
+        "en": "Cross-plugin linkage: when several plugins ship same-named skills (brainstorming, writing-plans, ...), keeps every copy usable without cross-talk — qualified names stay with their plugin, bare names resolve to the plugin the current flow lives in, otherwise in declared order — and injects a coexistence note when sibling plugins are enabled together.",
+        "zh-CN": "跨插件联动层：当多个插件提供同名 skill（如 brainstorming、writing-plans）时，让它们同时可用且互不串线——限定名各归各，裸名按「当前流程所在插件优先、否则按声明顺序」确定解析；并在同类插件同时启用时注入协作说明。"
+      },
+      "author": {
+        "name": "zcodemarket"
+      },
+      "category": "developer-tools",
+      "keywords": [
+        "skill",
+        "link",
+        "conflict",
+        "workflow"
       ]
     },
     {

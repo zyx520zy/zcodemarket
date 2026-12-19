@@ -88,18 +88,18 @@ footer a{color:var(--ink2)}
 <div class="head">
   <h1>ZCode plugin marketplace</h1>
   <p>A GitHub-based plugin marketplace for ZCode. Add this repo as a marketplace source to install the plugins below; this page offers browsing and live filtering, generated from marketplace.json.</p>
-  <div class="stats"><span>29 plugins</span><span>4 categories</span><span>7 third-party sources</span></div>
+  <div class="stats"><span>30 plugins</span><span>4 categories</span><span>7 third-party sources</span></div>
   <div class="addbox">Add marketplace: Plugin Marketplace → Add → Add Plugin Marketplace, paste <code>zyx520zy/zcodemarket</code></div>
-  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>17</small></button> <button data-target="#cat-productivity">Productivity<small>6</small></button> <button data-target="#cat-utilities">Utilities<small>3</small></button> <button data-target="#cat-finance">Finance<small>3</small></button></nav>
+  <nav class="jump"><button data-target="#cat-developer-tools">Developer tools<small>18</small></button> <button data-target="#cat-productivity">Productivity<small>6</small></button> <button data-target="#cat-utilities">Utilities<small>3</small></button> <button data-target="#cat-finance">Finance<small>3</small></button></nav>
   <div class="filterrow">
     <input id="filter" class="filter" type="search" placeholder="Filter plugins (name / description / keyword)…" aria-label="Filter plugins (name / description / keyword)…" autocomplete="off">
-    <span class="count" id="count" aria-live="polite">29 plugins</span>
+    <span class="count" id="count" aria-live="polite">30 plugins</span>
   </div>
 </div>
 
 <main>
   <section class="cat" id="cat-developer-tools">
-    <h2>Developer tools<small>17 plugins</small></h2>
+    <h2>Developer tools<small>18 plugins</small></h2>
     <ul class="grid">
         <li>
           <div class="card-top">
@@ -107,6 +107,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v2.16.1</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            <span class="chip" title="overlaps with superpowers-zh, speccode (same-named skills or a similar role); handled by skill-link, see the skill-link plugin">linked by skill-link</span>
           </div>
           <p>Core skills library for coding agents: first-principles review, planning, TDD, systematic debugging, parallel subagents and code review, plus a session-start hook that injects its compact hot path.</p>
           <div class="kw"><code>skills</code> <code>tdd</code> <code>debugging</code> <code>workflow</code> <code>hooks</code></div>
@@ -121,6 +122,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.32.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Git-based engineering workflow skills: Conventional Commits from staged changes, daily work logs from Git history, code review of diffs and PRs, simplification refactors, self-evaluation write-ups and ZenTao bug/task handling.</p>
           <div class="kw"><code>git</code> <code>commit</code> <code>code-review</code> <code>workflow</code> <code>zentao</code></div>
@@ -135,6 +137,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>Generate a conventional commit message from staged changes</p>
           <div class="kw"><code>git</code> <code>commit</code> <code>conventional-commits</code></div>
@@ -149,6 +152,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>A demo plugin for demonstration</p>
           <div class="kw"><code>demo</code> <code>example</code></div>
@@ -163,6 +167,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.9.11</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Embedded C/C++ development toolbox: FreeRTOS, Keil MDK, ARMCLANG, HardFault triage, state machines, architecture, LVGL patterns, claim fact-checking.</p>
           <div class="kw"><code>embedded</code> <code>freertos</code> <code>keil</code> <code>arm</code> <code>lvgl</code></div>
@@ -177,6 +182,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.6.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Forge-and-hammer engineering harness: storyline-driven design tokens verified by a designer panel (crucible), recon-first strong planning verified by a 3-critic panel, and a worker-validator-critic implementation loop with security/QA review gates enforced by hooks.</p>
           <div class="kw"><code>planning</code> <code>workflow</code> <code>hooks</code> <code>engineering</code></div>
@@ -191,6 +197,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.15.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Opinionated Go development skill: architecture, conventions, production readiness, repo and CI hygiene, review and MCP/agent patterns, plus six language-agnostic companions: minimal-change mode, code review, audits, PR simplification and technical documentation.</p>
           <div class="kw"><code>go</code> <code>golang</code> <code>code-review</code> <code>architecture</code> <code>skills</code></div>
@@ -205,6 +212,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>Scaffold a new ZCode plugin ready to submit to this marketplace</p>
           <div class="kw"><code>scaffold</code> <code>template</code> <code>marketplace</code></div>
@@ -219,6 +227,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v2.1.2</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Agent skills that won&#x27;t call work done until a check proves it: spec to tests to shipped code, every test shown to catch the bug it guards, test-case generation and documentation gap review.</p>
           <div class="kw"><code>testing</code> <code>qa</code> <code>verification</code> <code>docs-review</code> <code>skills</code></div>
@@ -233,6 +242,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.15.50</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>The whole pstack collection for ZCode, adapted from Lauren @poteto&#x27;s workflow: all 54 skills plus an optional poteto-mode summary hook, off by default. One install carries everything.</p>
           <div class="kw"><code>workflow</code> <code>skills</code> <code>playbooks</code> <code>subagents</code></div>
@@ -243,10 +253,26 @@ footer a{color:var(--ink2)}
         </li>
         <li>
           <div class="card-top">
+            <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/skill-link" rel="noopener">Skill Link</a>
+            <span class="badge">v0.1.0</span>
+            <span class="chip">Developer tools</span>
+            <span class="chip">built-in</span>
+            
+          </div>
+          <p>Cross-plugin linkage: when several plugins ship same-named skills (brainstorming, writing-plans, ...), keeps every copy usable without cross-talk — qualified names stay with their plugin, bare names resolve to the plugin the current flow lives in, otherwise in declared order — and injects a coexistence note when sibling plugins are enabled together.</p>
+          <div class="kw"><code>skill</code> <code>link</code> <code>conflict</code> <code>workflow</code></div>
+          <div class="meta">
+            <span>skill-link · zcodemarket</span>
+            <a href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/skill-link" rel="noopener">repo</a>
+          </div>
+        </li>
+        <li>
+          <div class="card-top">
             <a class="name" href="https://github.com/zyx520zy/zcodemarket/tree/main/plugins/speccode" rel="noopener">Speccode</a>
             <span class="badge">v0.9.1</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            <span class="chip" title="overlaps with superpowers-zh, aegis (same-named skills or a similar role); handled by skill-link, see the skill-link plugin">linked by skill-link</span>
           </div>
           <p>Multi-requirement parallel development, in-repo spec hosting, standardized PR flow, and SDD methodology (explore / document / plan / subagent execution / review) — a process orchestration plugin.</p>
           <div class="kw"><code>sdd</code> <code>spec</code> <code>worktree</code> <code>pull-request</code></div>
@@ -261,6 +287,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v1.9.1</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            <span class="chip" title="overlaps with aegis, speccode (same-named skills or a similar role); handled by skill-link, see the skill-link plugin">linked by skill-link</span>
           </div>
           <p>Chinese-enhanced edition of superpowers: 21 skills (15 translated, 4 original, 2 kept from upstream) for brainstorming, planning, TDD, systematic debugging and Git workflow, plus a session-start hook that injects the skill index.</p>
           <div class="kw"><code>workflow</code> <code>tdd</code> <code>debugging</code> <code>skills</code> <code>hooks</code></div>
@@ -275,6 +302,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v1.0.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>DDD-driven development skills for Rust, React, WeChat mini-program, Flutter, Chrome Extension and Shopify App projects: decision, design, documentation and delivery workflows with sub-agents.</p>
           <div class="kw"><code>ddd</code> <code>rust</code> <code>react</code> <code>flutter</code> <code>miniapp</code></div>
@@ -289,6 +317,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.2.1</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Design and build polished terminal user interfaces (TUI) with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink.</p>
           <div class="kw"><code>tui</code> <code>terminal</code> <code>cli</code> <code>design</code> <code>skills</code></div>
@@ -303,6 +332,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v2.15.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">community</span>
+            
           </div>
           <p>UI/UX design intelligence with a searchable local database: 80 styles, 194 palettes, 74 font pairings, 25 charts and 23 stacks (React, Next.js, Vue, Svelte, Tailwind, Flutter and more). Use when designing, building or reviewing UI: pages, components, color schemes, typography, layout, accessibility, animation or data visualization. Needs Python 3; no third-party packages.</p>
           <div class="kw"><code>ui</code> <code>ux</code> <code>design-system</code> <code>color-palette</code> <code>typography</code></div>
@@ -317,6 +347,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.3</span>
             <span class="chip">Developer tools</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>Search ZCode plugins on GitHub (topic:zcode-plugin) and install them with one click from an injected chat-bar capsule. Detects single- and multi-plugin repositories, downloads the zipball, and writes the plugin cache, install records and enabledPlugins. Also available as /find-plugin and a CLI. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening.</p>
           <div class="kw"><code>zcode</code> <code>plugin</code> <code>marketplace</code> <code>github</code> <code>search</code> <code>install</code> <code>chat-bar</code></div>
@@ -331,6 +362,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.0</span>
             <span class="chip">Developer tools</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>Rewind a ZCode conversation to any earlier user message using the native session.revert mask (messages are never deleted), and optionally restore tracked workspace files to that moment. Adapted from dsh-rewind.</p>
           <div class="kw"><code>rewind</code> <code>undo</code> <code>conversation</code> <code>workspace</code> <code>restore</code> <code>snapshot</code></div>
@@ -350,6 +382,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v1.1.0</span>
             <span class="chip">Productivity</span>
             <span class="chip">community</span>
+            <span class="chip" title="overlaps with zcode-auto-resume (same-named skills or a similar role); handled by skill-link, see the skill-link plugin">linked by skill-link</span>
           </div>
           <p>Auto-continue: when enabled, automatically lets the agent continue when a conversation ends (including normal completion and error stops); supports duration limits, custom continue messages and per-agent exemptions; the /auto-continue command runs directly without model calls.</p>
           <div class="kw"><code>auto-continue</code> <code>stop-hook</code> <code>session</code> <code>automation</code></div>
@@ -364,6 +397,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v1.7.5</span>
             <span class="chip">Productivity</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Research subagents for repo, markets, and machine work: repo maps, doc-drift and release audits, CI triage and posture, workspace sweeps, code review, git archaeology, claim verification, dependency and test-gap audits, equity and ETF research briefs.</p>
           <div class="kw"><code>subagents</code> <code>research</code> <code>review</code> <code>audit</code></div>
@@ -378,6 +412,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.2.5</span>
             <span class="chip">Productivity</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Carry valuable session memory across AI coding windows: /handoff summarizes a window into a layered Markdown store, /recall reloads it in a new window. Since 0.2 it runs itself — SessionStart digest injection, idle-session auto-archive, and a chat-bar capsule to browse, edit and archive snapshots.</p>
           <div class="kw"><code>memory</code> <code>handoff</code> <code>session</code> <code>context</code> <code>auto-handoff</code> <code>badge</code> <code>capsule</code></div>
@@ -392,6 +427,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.5.0</span>
             <span class="chip">Productivity</span>
             <span class="chip">community</span>
+            
           </div>
           <p>From a one-sentence product idea to a development-ready delivery package: one orchestrator plus five PM skills covering product brief, competitive research, user voice, requirements layering and technical framework, with evidence grading and decision panels.</p>
           <div class="kw"><code>product-management</code> <code>prd</code> <code>requirements</code> <code>competitive-analysis</code> <code>skills</code></div>
@@ -406,6 +442,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.1</span>
             <span class="chip">Productivity</span>
             <span class="chip">community</span>
+            <span class="chip" title="overlaps with auto-continue (same-named skills or a similar role); handled by skill-link, see the skill-link plugin">linked by skill-link</span>
           </div>
           <p>Auto-resume when a turn is interrupted by transient errors (busy / rate limit / 5xx / timeout / network); permanent errors (auth, quota, unknown model) are not retried blindly.</p>
           <div class="kw"><code>auto-resume</code> <code>retry</code> <code>stop-hook</code></div>
@@ -420,6 +457,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.5.1</span>
             <span class="chip">Productivity</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>Connect ZCode to your own CodeBuddy / WorkBuddy credits: QR/web sign-in to add accounts, one-click active-account switching (incl. chat-bar quick switch with credits and today&#x27;s task progress), automatic account-pool selection, daily auto check-in, automatic growth-reward redemption, automatic &quot;active today&quot; lighting, region-aware CN + global accounts, model catalog, precise credits and diagnostics. The chat-bar badge daemon runs outside the ZCode session job and lives on, re-injecting within seconds of the window opening. Zero-dependency stdio MCP server with an interactive control-center panel.</p>
           <div class="kw"><code>workbuddy</code> <code>codebuddy</code> <code>credits</code> <code>check-in</code> <code>auto-checkin</code> <code>growth-rewards</code> <code>daily-active</code> <code>model-catalog</code> <code>qr-login</code> <code>account-switch</code> <code>account-pool</code> <code>mcp-app</code></div>
@@ -439,6 +477,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.3.4</span>
             <span class="chip">Utilities</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Beautify the ZCode desktop client: static / video / Wallpaper Engine scene wallpapers (live-rendered without WE), Material Design 3 (Monet) dynamic color, live settings panel.</p>
           <div class="kw"><code>wallpaper</code> <code>theme</code> <code>beautify</code> <code>monet</code></div>
@@ -453,6 +492,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.0</span>
             <span class="chip">Utilities</span>
             <span class="chip">community</span>
+            
           </div>
           <p>Keeps Microsoft Edge running so the ZCode Browser Bridge extension can stay connected. Registers a login autostart entry and re-checks Edge after every conversation turn.</p>
           <div class="kw"><code>browser</code> <code>edge</code> <code>bridge</code> <code>extension</code> <code>keepalive</code> <code>autostart</code></div>
@@ -467,6 +507,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.6.24</span>
             <span class="chip">Utilities</span>
             <span class="chip">community</span>
+            
           </div>
           <p>ZCode desktop enhancement suite: live TPS status bar, multi-model prompt polish, usage chart un-truncation and settings-page model pull. Idempotent, fully reversible, per-feature switches, auto-heals after client upgrades.</p>
           <div class="kw"><code>desktop</code> <code>tps</code> <code>statusbar</code> <code>prompt</code> <code>usage</code></div>
@@ -486,6 +527,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.3.5</span>
             <span class="chip">Finance</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>Aliyun balance &amp; cash-coupon board for ZCode: one-line spendable total (voucher + cash) for one or many accounts, a floating badge above the chat composer with verified quick account add, 5-minute cache, optional SessionStart status line. The badge daemon runs outside the ZCode session job and re-injects within seconds of the window opening. Read-only BSS OpenAPI V3 (ACS3-HMAC-SHA256).</p>
           <div class="kw"><code>aliyun</code> <code>balance</code> <code>billing</code> <code>cash-coupon</code> <code>finance</code> <code>multi-account</code></div>
@@ -500,6 +542,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v1.18.1</span>
             <span class="chip">Finance</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>ZCode desktop-pet widget (fox / whale) floating above the chat: DeepSeek balance with peak/off-peak pricing, GLM Plan quota, CommandCode triple-window quota, per-vendor daily usage and per-turn cost bubbles, press-bubble message queue, six built-in characters with per-model auto-switching and custom colors, three themes, desktop-pet mode, in-widget auto-update, and optional real-billing reconciliation via read-only Aliyun BSS (auto-detected account, configurable via WHALE_BILL_ACCOUNT).</p>
           <div class="kw"><code>deepseek</code> <code>balance</code> <code>widget</code> <code>whale</code> <code>usage</code> <code>pricing</code> <code>desktop-pet</code> <code>billing</code></div>
@@ -514,6 +557,7 @@ footer a{color:var(--ink2)}
             <span class="badge">v0.1.1</span>
             <span class="chip">Finance</span>
             <span class="chip">built-in</span>
+            
           </div>
           <p>Connect ZCode to https://bank.skillpie.cn (TokenBank): pair-login, balance &amp; check-in, token trading, credential deposits, free models. Zero-dependency MCP server over stdio.</p>
           <div class="kw"><code>tokenbank</code> <code>skillpie</code> <code>free-models</code> <code>api-key</code> <code>token-trading</code> <code>mcp</code></div>

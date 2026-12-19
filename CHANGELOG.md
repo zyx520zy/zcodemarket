@@ -1,6 +1,24 @@
 # 更新日志（Changelog）
 
-本文件记录 zcodemarket 市场的插件上架与版本变更，按日期倒序排列。市场上架插件当前共 **29** 款，源码收编于仓库 `plugins/` 目录，安装与更新均来自本仓库，不依赖上游 GitHub。
+本文件记录 zcodemarket 市场的插件上架与版本变更，按日期倒序排列。市场上架插件当前共 **30** 款，源码收编于仓库 `plugins/` 目录，安装与更新均来自本仓库，不依赖上游 GitHub。
+
+## 2026-12-19
+
+### 新增插件
+
+- **Skill Link（插件联动）** `0.1.0` — 跨插件联动层。ZCode 会保留每个插件各自的那份同名 skill，但裸名只认「第一个被发现的提供者」（即安装顺序），superpowers-zh / aegis / speccode 的 13 个同名 skill（brainstorming、writing-plans、test-driven-development 等）因此在流程中途互相串线。skill-link 用两个钩子解决：`PreToolUse`（仅匹配 `Skill` 工具）做确定性仲裁——限定名原样放行，裸名有多个启用中的提供者时改写为「当前流程所在的插件」的那一份，否则按声明顺序（superpowers-zh → aegis → speccode）；`SessionStart` 在两个及以上联动插件生效时注入协作说明。是否启用读的是 ZCode 自己的记录（`installed_plugins.json` 与 `enabledPlugins` 的显式条目），任何读不到的情况都静默放行。联动关系声明在 `plugins/skill-link/links.json`。
+
+### 插件变更
+
+- **跨插件联动** — `speccode`、`superpowers-zh`、`aegis`、`auto-continue`、`zcode-auto-resume` 的市场条目声明 `dependencies: ["skill-link@zcodemarket"]`，安装任意一个都会由 ZCode 自动装上并启用联动层（已用真实安装器验证：`Installed plugin skill-link … [enabled]` 先于插件本身）。此前已安装的用户不受影响也不会报错，更新其中任一插件或直接安装 Skill Link 即可带上。
+- **Auto Resume** — 本地补丁（版本号未变）：移除 `commands/auto-continue.md`。它与 auto-continue 的 `/auto-continue` 重名，而 ZCode 只保留先安装的那个插件的命令，两个插件同时安装时双方的直连钩子会抢答同一条命令（一方报「无法识别的参数」）。现在 `/auto-continue` 始终属于 auto-continue，zcode-auto-resume 保留 `/auto-resume`。补丁记录在 `scripts/sources.json`。
+- **冗余代码清理**（`1ff6a57`、`b767fa0`、`edbfc86`，无版本变更）— 删除第一方与收编插件里的死代码和无用导出（34 个文件，−957 行），并修掉顺带发现的问题：WorkBuddy 登录轮询在账号信息尚未收集完时落到「已结束」分支的竞态、rewind 的 HOME 回退、阿里云 BSS 请求不响应取消信号、TokenBank CLI 帮助文本里两个过期的动作名；fox-widget 与 edge-bridge-keepalive 清单里多余的 `hooks` 键（ZCode 报 `plugin_hook_invalid: Duplicate plugin hooks file ignored`）一并移除。
+
+### 市场与脚本
+
+- `scripts/validate.py` 新增检查：依赖必须指向本市场内的条目且不成环；任意两个插件不得命令重名；同名 skill 必须在 `links.json` 的家族里声明，家族成员必须依赖 skill-link。
+- `scripts/smoke_test.py` 适配依赖：安装后核对依赖确实被装上并启用，卸载被测插件时一并清掉随之装入的依赖；`--execute` 跑钩子改用私有 home，钩子自己解析的 `~/.zcode` 不会再落到真实目录。
+- 浏览站点：联动插件的卡片带「skill-link 联动」标识；README / CHANGELOG 与 `marketplace.json` 对齐（30 款）。
 
 ## 2026-12-11
 

@@ -7,7 +7,7 @@
 [English](README.md) | 中文
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-29-4657e6)](site/index.zh.html)
+[![plugins](https://img.shields.io/badge/plugins-30-4657e6)](site/index.zh.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 一个轻巧好用的 ZCode 插件市场，围绕三件事：**浏览、搜索、一键安装**。没有服务端要部署——仓库根目录的 `marketplace.json` 就是完整的市场清单，任何 ZCode 客户端都能直接添加。
@@ -21,9 +21,10 @@
 - **社区插件导入管线** — `scripts/import_plugins.py` 在 GitHub 上检索带 "Z Code" 标签的仓库，校验插件清单，再把通过审查的插件按固定的上游提交号收编入库
 - **真实安装冒烟测试** — `scripts/smoke_test.py` 用 ZCode 自带的安装器把每个插件装进一次性存储，只有启用成功、声明的组件全部解析出来才算通过
 - **自动校验** — CI 逐项检查清单结构、插件命名、本地组件路径、SKILL.md frontmatter 与分类字段
+- **跨插件联动** — 带同名 skill 的插件（superpowers-zh、aegis、speccode）同时可用、不再互相遮蔽：内置的 **skill-link** 仲裁层让每个插件的流程留在自己的实现里，重叠的插件安装时会自动把它带上
 - **第三方市场源推荐** — 精选 7 个社区市场仓库，可作为额外市场源添加
 
-## 已收录插件（29）
+## 已收录插件（30）
 
 ### 开发工具
 
@@ -46,6 +47,7 @@
 | TUI Design（TUI 界面设计） | Bubble Tea、Textual、Ratatui、Ink 的生产级终端界面设计模式 | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
 | ZCode Rewind（对话回退） | 用原生 revert 掩码把对话回退到任意历史用户消息（消息永不删除），可同时把被跟踪文件还原到那一刻 | 0.1.0 | 内置 |
 | ZCode Plugin Finder（插件检索） | 在聊天栏胶囊里搜索 GitHub 上的 ZCode 插件（topic:zcode-plugin）并一键安装，支持多插件仓库、清单兼容修正、LSP 帧 MCP 桥接与 CLI | 0.1.3 | 内置 |
+| Skill Link（插件联动） | 跨插件联动：多个插件带有同名 skill（brainstorming、writing-plans 等）时，限定名各归各，裸名解析到当前流程所在的插件、没有流程时按声明顺序；同类插件同时启用时注入协作说明 | 0.1.0 | 内置 |
 
 ### 效率
 
@@ -53,7 +55,7 @@
 | --- | --- | --- | --- |
 | Meow Memory Carry（跨会话记忆交接） | /handoff 沉淀会话知识入库，/recall 新窗口载入继续；0.2 起自动运行——会话启动注入摘要、空闲自动归档，聊天栏胶囊可浏览、编辑、归档快照 | 0.2.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
 | Auto Continue（自动继续） | 对话结束时自动让 agent 继续，支持时长 / 自定义消息 / agent 豁免 | 1.1.0 | [chr431/zcode-plugin-auto-continue](https://github.com/chr431/zcode-plugin-auto-continue) |
-| Auto Resume（自动恢复） | 因系统繁忙 / 限流 / 5xx 中断时自动恢复任务，永久性错误不盲目重试 | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
+| Auto Resume（自动恢复） | 因系统繁忙 / 限流 / 5xx 中断时自动恢复任务，永久性错误不盲目重试；由 /auto-resume 控制 | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents（研究型子代理） | 仓库地图、审计、CI 分诊、代码评审、论断核查、金融研究简报等子代理 | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper（产品需求交付包） | 从一句话产品想法到可开工的交付包：产品 Brief、竞品调研、用户声音、需求分层、技术框架 | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
 | WorkBuddy Connect（额度连接） | 把 ZCode 连到你自己的 CodeBuddy / WorkBuddy 额度：登录、账号切换、账号池、每日自动任务、按会话统计积分消耗、模型目录、聊天栏挂件（含扫码添加账号、限流自动换号） | 0.5.1 | 内置 |
@@ -106,6 +108,20 @@
 
 1. 点击插件市场页的齿轮按钮，打开 **市场源 / Marketplace Sources**，找到 zcodemarket，选择 **刷新该市场 / Refresh this marketplace**。
 2. 回到 **个人 / Personal**，打开插件详情页，出现 **更新 / Update** 时点击即可。
+
+ZCode 只在安装或更新某个插件时，才会一并处理它声明的依赖。如果 **superpowers-zh**、**aegis**、**speccode**、**auto-continue** 或 **zcode-auto-resume** 是在下文的联动上线之前装的，而已安装列表里没有 **Skill Link（插件联动）**，更新其中任意一个（或直接安装 Skill Link）即可带上。
+
+## 插件联动
+
+ZCode 会保留每个插件各自的那份同名 skill——`aegis:brainstorming`、`superpowers-zh:brainstorming`、`speccode:brainstorming` 同时可用，但不带插件前缀的裸名 `brainstorming` 只认「第一个被发现的提供者」，也就是**安装顺序**。于是在 A 插件的流程里，它引用的裸名可能被解析成 B 插件的实现，流程到一半就串线。这三份是各插件自己适配过的实现，所以既不合并成一份，也不改写它们的正文，而是由内置的 **skill-link** 插件在工具调用处仲裁：
+
+- **限定名永远优先。** `aegis:writing-plans` 一定加载 aegis 的那一份，不管还装了什么。
+- **裸名跟随当前流程。** 会话里加载过某个联动插件的 skill 之后，裸的兄弟 skill 名就解析到同一个插件；没有这种线索时按声明顺序：superpowers-zh → aegis → speccode。
+- **同时启用时会自我说明。** 两个及以上联动插件生效时，skill-link 在会话开始注入一段简短说明，让 agent 讲清楚自己接下来用的是哪一份。对 `auto-continue` 与 `zcode-auto-resume`，这段说明会点明 `/auto-continue` 是前者的常驻续跑开关、`/auto-resume` 是后者的出错恢复开关，于是「关闭自动继续」会把两个都处理掉。
+
+联动关系写在 [`plugins/skill-link/links.json`](plugins/skill-link/links.json)，`members` 的顺序就是默认解析顺序。每个联动条目都声明了 `"dependencies": ["skill-link@zcodemarket"]`，安装其中任意一个都会带上仲裁层。仲裁层一律「失败即放行」：读不到启用状态、或家族里的插件没启用时，它不输出任何内容，ZCode 的行为与没装它时完全一致。
+
+维护者须知：`scripts/validate.py` 会拒绝任意两个插件命令重名、未在 `links.json` 家族里声明的同名 skill、没有声明 skill-link 依赖的家族成员，以及格式错误或成环的依赖。
 
 ## 插件导入与筛选（维护者）
 

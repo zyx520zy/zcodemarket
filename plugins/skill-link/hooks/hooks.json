@@ -1,0 +1,31 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/skill-link.cjs", "session-start"],
+            "timeoutMs": 8000,
+            "statusMessage": "skill-link: 检查同名 skill 的联动插件"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "node",
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/skill-link.cjs", "pre-skill"],
+            "timeoutMs": 5000,
+            "statusMessage": "skill-link: 解析同名 skill"
+          }
+        ]
+      }
+    ]
+  }
+}

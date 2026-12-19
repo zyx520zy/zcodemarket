@@ -1,0 +1,32 @@
+{
+  "families": [
+    {
+      "id": "superpowers-workflow",
+      "title": "superpowers 系工作流技能",
+      "members": ["superpowers-zh", "aegis", "speccode"],
+      "skills": [
+        "brainstorming",
+        "dispatching-parallel-agents",
+        "executing-plans",
+        "finishing-a-development-branch",
+        "receiving-code-review",
+        "requesting-code-review",
+        "subagent-driven-development",
+        "systematic-debugging",
+        "test-driven-development",
+        "using-git-worktrees",
+        "verification-before-completion",
+        "writing-plans",
+        "writing-skills"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "id": "auto-continue",
+      "title": "自动继续的两个插件",
+      "members": ["auto-continue", "zcode-auto-resume"],
+      "text": "auto-continue 与 zcode-auto-resume 同时启用，两者都会在本轮结束时判断“要不要继续”：/auto-continue 只属于 auto-continue（常驻续跑：开启后每次对话结束都继续，/auto-continue off 关闭）；zcode-auto-resume 用 /auto-resume 控制（仅在限流、系统繁忙、输出截断等临时性中断时继续，/auto-resume off 关闭）。用户说“开启 / 关闭自动继续”而没有指明哪一个时，两个都处理并分别汇报；只处理了一个时，说明另一个仍在生效。"
+    }
+  ]
+}

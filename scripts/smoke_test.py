@@ -124,7 +124,7 @@ def hook_definitions(source_path: str) -> list[dict]:
     return [{"event": event, **hook} for event, groups in events.items() for group in groups for hook in group.get("hooks", [])]
 
 
-def run_hook(root: Path, data: Path, detail: dict, definition: dict, cwd: Path) -> list[str]:
+def run_hook(root: Path, data: Path, detail: dict, definition: dict, cwd: Path, home: Path) -> list[str]:
     """Feed a hook one fake event; ZCode accepts exit 0 with empty or JSON stdout."""
     event = detail.get("event", "")
     values = (("${CLAUDE_PLUGIN_ROOT}", root), ("${ZCODE_PLUGIN_ROOT}", root),
@@ -132,8 +132,11 @@ def run_hook(root: Path, data: Path, detail: dict, definition: dict, cwd: Path) 
     command = detail.get("command") or ""
     for var, value in values:
         command = command.replace(var, str(value))
+    # A private home as well as a private storage: hooks that resolve ~/.zcode
+    # themselves must land in the throwaway one, never in the real one.
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(root), ZCODE_PLUGIN_ROOT=str(root),
-               CLAUDE_PLUGIN_DATA=str(data), ZCODE_PLUGIN_DATA=str(data))
+               CLAUDE_PLUGIN_DATA=str(data), ZCODE_PLUGIN_DATA=str(data),
+               HOME=str(home), USERPROFILE=str(home))
     payload = json.dumps({"hook_event_name": event, "hookEventName": event, "session_id": "smoke",
                           "sessionId": "smoke", "cwd": str(cwd), **EVENT_FIELDS.get(event, {})})
     data.mkdir(parents=True, exist_ok=True)
@@ -245,6 +248,15 @@ def mcp_handshake(name: str, server: dict, root: Path, data: Path, cwd: Path) ->
     return problems
 
 
+def installed_ids(cli: ZCode, storage: Path) -> set[str]:
+    """Plugin ids ZCode currently lists for this storage."""
+    _, out, _ = cli.run(storage, "plugins", "list", "--json")
+    try:
+        return {row.get("id") for row in json.loads(out)}
+    except ValueError:
+        return set()
+
+
 def check(cli: ZCode, storage: Path, market: str, entry: dict, workdir: Path, execute: bool) -> dict:
     """Install one plugin into a throwaway storage and collect what ZCode resolved."""
     name = entry["name"]
@@ -254,10 +266,16 @@ def check(cli: ZCode, storage: Path, market: str, entry: dict, workdir: Path, ex
         result["problems"].append(f"install failed: {(out + err).strip()[-300:]}")
         return result
     code, out, _ = cli.run(storage, "plugins", "list", "--json")
-    row = next((r for r in json.loads(out) if r.get("id") == f"{name}@{market}"), None)
+    rows = json.loads(out)
+    row = next((r for r in rows if r.get("id") == f"{name}@{market}"), None)
     if row is None:
         result["problems"].append("installed but missing from `plugins list --json`")
         return result
+    # ZCode installs and enables an entry's dependencies before the entry itself.
+    for dep in entry.get("dependencies") or []:
+        dep_id = dep if "@" in dep else f"{dep}@{market}"
+        if not any(r.get("id") == dep_id and r.get("enabled") for r in rows):
+            result["problems"].append(f"dependency {dep_id} was not installed and enabled")
     result.update(version=row["version"], skills=row["skillCount"], commands=row["commandRootCount"],
                   hooks=len(row["hookDetails"]), mcp=len(row["mcpServerNames"]))
     if not row["enabled"]:
@@ -310,7 +328,7 @@ def check(cli: ZCode, storage: Path, market: str, entry: dict, workdir: Path, ex
             definition = next((d for d in definitions if d not in ran
                                and d["event"] == detail.get("event") and d.get("command") == detail.get("command")), {})
             ran.append(definition)
-            problems = run_hook(root, data, detail, definition, workdir)
+            problems = run_hook(root, data, detail, definition, workdir, cli.home)
             result["problems"] += problems
             print(f"      hook {detail.get('event')}: {'ok' if not problems else problems[0][:120]}")
         servers = manifest.get("mcpServers")
@@ -350,8 +368,14 @@ def main() -> int:
             sys.exit(f"could not add this repo as a marketplace: {(out + err).strip()}")
         for position, name in enumerate(selected, 1):
             print(f"[{position}/{len(selected)}] {name}", flush=True)
+            dependencies = catalog[name].get("dependencies") or []
+            before = installed_ids(cli, base) if dependencies else set()
             results.append(check(cli, base, market["name"], catalog[name], workdir, name in args.execute))
             cli.run(base, "plugins", "uninstall", f"{name}@{market['name']}", "--force")
+            # The dependencies ZCode pulled in stay behind; drop them too so every
+            # plugin starts from the same clean storage and has to bring its own.
+            for plugin_id in sorted(installed_ids(cli, base) - before) if dependencies else ():
+                cli.run(base, "plugins", "uninstall", plugin_id, "--force")
     finally:
         shutil.rmtree(native(workdir), ignore_errors=True)
 

@@ -7,7 +7,7 @@
 English | [中文](README.zh.md)
 
 [![validate](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml/badge.svg)](https://github.com/zyx520zy/zcodemarket/actions/workflows/validate.yml)
-[![plugins](https://img.shields.io/badge/plugins-29-4657e6)](site/index.en.html)
+[![plugins](https://img.shields.io/badge/plugins-30-4657e6)](site/index.en.html)
 [![license](https://img.shields.io/github/license/zyx520zy/zcodemarket)](LICENSE)
 
 A lightweight ZCode plugin marketplace built around three moves: **browse, search, install**. There is no server to run — the `marketplace.json` at the repository root is the entire marketplace manifest, and any ZCode client can add this repo as a source.
@@ -21,9 +21,10 @@ A lightweight ZCode plugin marketplace built around three moves: **browse, searc
 - **Community import pipeline** — `scripts/import_plugins.py` searches GitHub for repos tagged "Z Code", verifies their plugin manifests, and vendors the vetted ones from pinned upstream commits
 - **Real-install smoke test** — `scripts/smoke_test.py` puts every plugin through ZCode's own installer into a throwaway storage, failing unless the plugin comes out enabled with every component it declares
 - **Automatic validation** — CI checks manifest structure, plugin naming, local component paths, SKILL.md frontmatter, and category fields
+- **Cross-plugin linkage** — plugins that ship same-named skills (superpowers-zh, aegis, speccode) coexist instead of shadowing each other: the built-in **skill-link** arbiter keeps each plugin's workflow inside that plugin, and every overlapping plugin pulls it in automatically
 - **Curated third-party sources** — seven community marketplace repos you can add as extra sources
 
-## Published plugins (29)
+## Published plugins (30)
 
 ### Developer tools
 
@@ -46,6 +47,7 @@ A lightweight ZCode plugin marketplace built around three moves: **browse, searc
 | TUI Design | Polished terminal UIs with production-grade patterns for Bubble Tea, Textual, Ratatui and Ink | 0.2.1 | [pageton/tui-design-skill](https://github.com/pageton/tui-design-skill) |
 | ZCode Rewind | Rewind a conversation to any earlier user message via the native revert mask (messages never deleted), optionally restoring tracked workspace files | 0.1.0 | built-in |
 | ZCode Plugin Finder | Search GitHub (topic:zcode-plugin) for ZCode plugins and install them with one click from a chat-bar capsule; multi-plugin repos, manifest normalization, LSP-framed MCP bridge, CLI fallback | 0.1.3 | built-in |
+| Skill Link | Cross-plugin linkage: when several plugins ship same-named skills (brainstorming, writing-plans, ...), qualified names stay with their plugin and a bare name resolves to the plugin the current workflow lives in, otherwise in declared order; injects a coexistence note when sibling plugins are enabled together | 0.1.0 | built-in |
 
 ### Productivity
 
@@ -53,7 +55,7 @@ A lightweight ZCode plugin marketplace built around three moves: **browse, searc
 | --- | --- | --- | --- |
 | Meow Memory Carry | Carry session memory across windows: /handoff stores, /recall reloads; since 0.2 it runs itself — SessionStart digest, idle auto-archive, and a chat-bar capsule to browse, edit and archive snapshots | 0.2.5 | [Logocceai/meow-memorycarry-zcode](https://github.com/Logocceai/meow-memorycarry-zcode) |
 | Auto Continue | Let the agent continue automatically when a conversation ends; duration limits, custom messages, agent exemptions | 1.1.0 | [chr431/zcode-plugin-auto-continue](https://github.com/chr431/zcode-plugin-auto-continue) |
-| Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
+| Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly; controlled by /auto-resume | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents | Research subagents: repo maps, audits, CI triage, code review, claim verification, finance briefs | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper | From a one-sentence product idea to a development-ready package: brief, competitive research, user voice, requirements, tech framework | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
 | WorkBuddy Connect | Connect ZCode to your own CodeBuddy / WorkBuddy credits: sign-in, account switching, account pool, daily automations, per-session credit accounting, model catalog, chat-bar badge (incl. QR add-account and cooldown failover) | 0.5.1 | built-in |
@@ -106,6 +108,20 @@ Prefer working locally? `git clone` the repo and paste the cloned directory as t
 
 1. Click the gear button on the marketplace page, open **Marketplace Sources**, find zcodemarket and choose **Refresh this marketplace**.
 2. Return to **Personal**, open the plugin's detail page, and click **Update** when it appears.
+
+ZCode installs an entry's dependencies only when that entry itself is installed or updated. If **superpowers-zh**, **aegis**, **speccode**, **auto-continue** or **zcode-auto-resume** was installed before the linkage below existed and **Skill Link** is not listed as installed, update one of them (or install Skill Link on its own) and ZCode brings it in.
+
+## Plugin linkage
+
+ZCode keeps every plugin's copy of a same-named skill — `aegis:brainstorming`, `superpowers-zh:brainstorming` and `speccode:brainstorming` all stay available — but a bare name such as `brainstorming` goes to whichever providing plugin was discovered first, i.e. the install order. A workflow running in one plugin would drift into another plugin's implementation halfway through. The three copies are plugin-specific adaptations, so they are not merged and their text is not rewritten; the built-in **skill-link** plugin arbitrates at the tool call instead:
+
+- **Qualified names always win.** `aegis:writing-plans` loads aegis's copy, whatever else is installed.
+- **A bare name follows the current workflow.** Once a skill from one of the linked plugins has been loaded in the session, a bare sibling name resolves to that same plugin. Without such a lead, it resolves in the declared order: superpowers-zh → aegis → speccode.
+- **Enabled together, they announce themselves.** When two or more linked plugins are active, skill-link injects a short note at session start so the agent states which copy it is about to use. For `auto-continue` and `zcode-auto-resume` the note spells out that `/auto-continue` is the always-on switch of the former and `/auto-resume` the error-recovery switch of the latter, so "turn off auto-continue" is handled for both.
+
+The links live in [`plugins/skill-link/links.json`](plugins/skill-link/links.json); `members` order is the default resolution order. Each linked entry declares `"dependencies": ["skill-link@zcodemarket"]`, so installing any one of them installs the arbiter too. The arbiter fails open: if the enabled state cannot be read or a plugin listed in a family is not enabled, it prints nothing and ZCode behaves as if it were not installed.
+
+Maintainers: `scripts/validate.py` rejects any two plugins that ship the same command name, any same-named skill that is not declared in a `links.json` family, a family member without the skill-link dependency, and malformed or cyclic dependencies.
 
 ## Plugin import & filtering (maintainers)
 

@@ -132,6 +132,26 @@ def plugin_repo(entry: dict) -> str:
     return ""
 
 
+def linked_members(links_path: Path) -> dict[str, list[str]]:
+    """Plugin name -> the other plugins it is linked with, from plugins/skill-link/links.json.
+
+    Those plugins ship same-named skills (or otherwise overlap) and are
+    arbitrated by skill-link; their cards carry a chip saying so.
+    """
+    try:
+        groups = json.loads(links_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    linked: dict[str, list[str]] = {}
+    for group in [*(groups.get("families") or []), *(groups.get("notes") or [])]:
+        members = [m for m in (group.get("members") or []) if isinstance(m, str)]
+        for name in members:
+            for other in members:
+                if other != name and other not in linked.setdefault(name, []):
+                    linked[name].append(other)
+    return linked
+
+
 def group_by_category(plugins: list[dict]) -> "OrderedDict[str, list[dict]]":
     groups: OrderedDict[str, list[dict]] = OrderedDict()
     known = list(CATEGORY_LABELS)
@@ -143,7 +163,7 @@ def group_by_category(plugins: list[dict]) -> "OrderedDict[str, list[dict]]":
     return OrderedDict(sorted(groups.items(), key=lambda kv: (known.index(kv[0]) if kv[0] in known else len(known), kv[0])))
 
 
-def render_card(plugin: dict, lang: str, texts: dict) -> str:
+def render_card(plugin: dict, lang: str, texts: dict, linked: dict[str, list[str]]) -> str:
     name = html.escape(plugin.get("name", ""))
     display = html.escape(localized(plugin, "displayName", lang) or plugin.get("name", ""))
     version = html.escape(str(plugin.get("version", "")))
@@ -157,12 +177,18 @@ def render_card(plugin: dict, lang: str, texts: dict) -> str:
     # community imports stay distinguishable from the market's own plugins.
     source_label = texts["local"] if (plugin.get("author") or {}).get("name") == "zcodemarket" else texts["external"]
     repo_href = f"https://github.com/{plugin_repo(plugin)}" or REPO_URL
+    peers = linked.get(plugin.get("name", ""))
+    link_chip = (
+        f'<span class="chip" title="{html.escape(texts["linked_tip"].format(peers=", ".join(peers)))}">{texts["linked"]}</span>'
+        if peers else ""
+    )
     return f"""        <li>
           <div class="card-top">
             <a class="name" href="{repo_href}" rel="noopener">{display}</a>
             <span class="badge">v{version}</span>
             <span class="chip">{category}</span>
             <span class="chip">{source_label}</span>
+            {link_chip}
           </div>
           <p>{desc}</p>
           <div class="kw">{keywords}</div>
@@ -173,7 +199,7 @@ def render_card(plugin: dict, lang: str, texts: dict) -> str:
         </li>"""
 
 
-def render_page(lang: str, market: dict, sources: dict) -> str:
+def render_page(lang: str, market: dict, sources: dict, linked: dict[str, list[str]]) -> str:
     texts = {
         "zh-CN": {
             "title": "zcodemarket · ZCode 插件市场",
@@ -188,6 +214,8 @@ def render_page(lang: str, market: dict, sources: dict) -> str:
             "plugins_label": "插件",
             "local": "内置",
             "external": "社区",
+            "linked": "skill-link 联动",
+            "linked_tip": "与 {peers} 存在重叠（同名 skill 或同类功能），由 skill-link 联动处理，详见 skill-link 插件",
             "repo": "仓库",
             "nav_github": "GitHub",
             "nav_readme": "文档",
@@ -207,6 +235,8 @@ def render_page(lang: str, market: dict, sources: dict) -> str:
             "plugins_label": "plugins",
             "local": "built-in",
             "external": "community",
+            "linked": "linked by skill-link",
+            "linked_tip": "overlaps with {peers} (same-named skills or a similar role); handled by skill-link, see the skill-link plugin",
             "repo": "repo",
             "nav_github": "GitHub",
             "nav_readme": "Docs",
@@ -233,7 +263,7 @@ def render_page(lang: str, market: dict, sources: dict) -> str:
         cards.append(
             f'  <section class="cat" id="cat-{html.escape(cat)}">\n'
             f'    <h2>{html.escape(label[lang])}<small>{len(items)} {texts["plugins_label"]}</small></h2>\n'
-            f'    <ul class="grid">\n' + "\n".join(render_card(p, lang, texts) for p in items) + "\n    </ul>\n  </section>"
+            f'    <ul class="grid">\n' + "\n".join(render_card(p, lang, texts, linked) for p in items) + "\n    </ul>\n  </section>"
         )
     sections = "\n".join(cards)
 
@@ -383,11 +413,12 @@ LOGO_FILE = (
 def main() -> int:
     market = load_json(ROOT / "marketplace.json")
     sources = load_json(ROOT / "marketplace-sources.json")
+    linked = linked_members(ROOT / "plugins" / "skill-link" / "links.json")
     OUT.mkdir(exist_ok=True)
 
     pages = {
-        "index.zh.html": render_page("zh-CN", market, sources),
-        "index.en.html": render_page("en", market, sources),
+        "index.zh.html": render_page("zh-CN", market, sources, linked),
+        "index.en.html": render_page("en", market, sources, linked),
         "index.html": render_redirect(),
         "logo.svg": LOGO_FILE,
     }

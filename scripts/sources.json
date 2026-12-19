@@ -31,7 +31,7 @@
     },
     "vip-pan/speccode": {
       "category": "developer-tools",
-      "note": "SDD process orchestration"
+      "note": "SDD process orchestration. Ships 13 skills under the same names as superpowers-zh and aegis (brainstorming, writing-plans, ...), each a plugin-specific implementation; the marketplace entry depends on skill-link, whose hook arbitrates bare skill names between the three"
     },
     "Logocceai/meow-memorycarry-zcode": {
       "category": "productivity",
@@ -39,11 +39,11 @@
     },
     "chr431/zcode-plugin-auto-continue": {
       "category": "productivity",
-      "note": "auto-continue with /auto-continue command; local patch: the manifest's hooks key (a directory) was removed because ZCode reads it as a file and reported plugin_hook_read_failed; hooks/hooks.json is still picked up by default discovery"
+      "note": "auto-continue with /auto-continue command; local patch: the manifest's hooks key (a directory) was removed because ZCode reads it as a file and reported plugin_hook_read_failed; hooks/hooks.json is still picked up by default discovery; when zcode-auto-resume is enabled as well, the marketplace entry's skill-link dependency injects a note on handling the two together"
     },
     "cv-superding/zcode-auto-resume": {
       "category": "productivity",
-      "note": "auto-resume on transient errors; coexists with auto-continue as an alternative"
+      "note": "auto-resume on transient errors. Local patch: commands/auto-continue.md was removed because it duplicated auto-continue's /auto-continue and ZCode keeps only the first-installed plugin's command (with both installed the two hooks answered each other's command); /auto-resume remains. The marketplace entry depends on skill-link, which injects a note on handling the pair together"
     },
     "VirInvictus/dragon-agents": {
       "category": "productivity",
@@ -119,7 +119,7 @@
       "manifestPath": ".claude-plugin/plugin.json",
       "upstreamCommit": "e20b20b3a39d2b9d1474e8a8db9533edfff86763",
       "vendoredAt": "2026-12-04",
-      "note": "Chinese edition of superpowers: 21 skills plus a benign SessionStart hook that injects the skill index through a polyglot .cmd wrapper"
+      "note": "Chinese edition of superpowers: 21 skills plus a benign SessionStart hook that injects the skill index through a polyglot .cmd wrapper; 13 of its skills share a name with aegis and speccode, so the marketplace entry depends on skill-link, whose hook arbitrates bare skill names between the three"
     },
     "GanyuanRan/Aegis": {
       "category": "developer-tools",
@@ -127,7 +127,7 @@
       "manifestPath": ".claude-plugin/plugin.json",
       "upstreamCommit": "a44f592cbb5f937787500ba5dbee5a5d9890731d",
       "vendoredAt": "2026-12-04",
-      "note": "superpowers-style workflow library (23 skills) with a benign SessionStart hook; preferred over etr/groundwork, whose hooks use events ZCode does not have"
+      "note": "superpowers-style workflow library (23 skills) with a benign SessionStart hook; preferred over etr/groundwork, whose hooks use events ZCode does not have; 13 of its skills share a name with superpowers-zh and speccode, so the marketplace entry depends on skill-link, whose hook arbitrates bare skill names between the three"
     },
     "nextlevelbuilder/ui-ux-pro-max-skill": {
       "category": "developer-tools",

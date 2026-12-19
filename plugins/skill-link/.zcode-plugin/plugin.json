@@ -1,0 +1,20 @@
+{
+  "name": "skill-link",
+  "version": "0.1.0",
+  "description": "跨插件联动层：当多个插件提供同名 skill（如 brainstorming、writing-plans）时，让它们同时可用且互不串线——限定名各归各，裸名按「当前流程所在插件优先、否则按声明顺序」确定解析；并在同类插件同时启用时注入协作说明。",
+  "description_i18n": {
+    "en": "Cross-plugin linkage: when several plugins ship same-named skills (brainstorming, writing-plans, ...), keeps every copy usable without cross-talk — qualified names stay with their plugin, bare names resolve to the plugin the current flow lives in, otherwise in declared order — and injects a coexistence note when sibling plugins are enabled together.",
+    "zh-CN": "跨插件联动层：当多个插件提供同名 skill（如 brainstorming、writing-plans）时，让它们同时可用且互不串线——限定名各归各，裸名按「当前流程所在插件优先、否则按声明顺序」确定解析；并在同类插件同时启用时注入协作说明。"
+  },
+  "author": {
+    "name": "zcodemarket"
+  },
+  "license": "MIT",
+  "category": "developer-tools",
+  "keywords": [
+    "skill",
+    "link",
+    "conflict",
+    "workflow"
+  ]
+}
