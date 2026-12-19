@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { buildSignedRequest } from './bss-client.mjs'
+import { buildSignedRequest, callBss } from './bss-client.mjs'
 import { normalizeBalance, normalizeCoupons, spendableCents } from './normalize.mjs'
 import { DEFAULT_ALIAS, parseAccounts, selectAccounts, validAlias } from './accounts.mjs'
 import { buildReport, formatReport, formatSessionLine } from './report.mjs'
@@ -152,6 +152,12 @@ function unitTests(check) {
 /** 在临时 ZCODE_HOME 里跑真实 CLI，fetch 换成假的：不读写 ~/.zcode，不联网。 */
 async function cliTests(check) {
   const { run, cacheFileFor } = await import('./aliyun-balance.mjs')
+  // 超时信号必须真正交给 fetch：callBss 曾把 base.signal 丢掉，请求没有任何超时。
+  const signal = AbortSignal.timeout(5000)
+  let seenSignal = 'unset'
+  const probe = await callBss({ ak: 'test-ak', sk: 'test-sk', action: 'QueryAccountBalance', params: {}, signal },
+    async (_url, init) => { seenSignal = init.signal; return { ok: true, status: 200, json: async () => ({ Success: true }) } })
+  check('bss: the abort signal reaches fetch', probe.ok === true && seenSignal === signal)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aliyun-balance-selftest-'))
   const ENV = ['ZCODE_HOME', 'ALIYUN_BILLING_AK', 'ALIYUN_BILLING_SK', 'ZCODE_ALIYUN_BALANCE_HOOK',
     'ZCODE_PLUGIN_ALIYUN_BALANCE_SHOW_ON_SESSION_START', 'ZCODE_PLUGIN_CONFIG_SHOW_ON_SESSION_START']

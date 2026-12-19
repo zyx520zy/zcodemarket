@@ -62,7 +62,7 @@ export async function callBss(o, fetchImpl = fetch) {
   let res
   try {
     res = await fetchImpl(r.url + (r.queryString ? `?${r.queryString}` : ''), {
-      method: r.method, headers, body: r.body || undefined,
+      method: r.method, headers, body: r.body || undefined, signal: o.signal,
     })
   } catch (e) {
     return { ok: false, code: 'NetworkError', message: String(e && e.message || e) }

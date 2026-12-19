@@ -13,11 +13,11 @@ Login:
   status                  Login status + balance (call this first)
   pair_start              Start browser pair-login → returns loginUrl + code
   pair_poll --code HEX    Complete pair-login with the 64-hex code
-  logout                  Clear local session
+  login_logout            Clear local session
   captcha                 Captcha for email login (alias: login_captcha)
   login_email --email E --password P [--captchaId ID --captchaCode C] [--save-password]
   login_email_send_code --email E   Send a login-purpose email code (if supported)
-  send_code --email E     Email verification code for registration
+  register_send_code --email E      Email verification code for registration
   register --email E --code C --password P [--displayName N]
 
 Account:

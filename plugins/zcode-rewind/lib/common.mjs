@@ -6,7 +6,8 @@ import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
 
-const HOME = process.env.ZCODE_HOME || os.homedir()
+// Same ZCode home as the sibling plugins: the override, else ~/.zcode.
+const HOME = process.env.ZCODE_HOME || path.join(os.homedir(), '.zcode')
 
 /** ZCode's live session database (WAL mode). */
 export function defaultDbPath() {
