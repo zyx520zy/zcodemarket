@@ -58,6 +58,7 @@ A lightweight ZCode plugin marketplace built around three moves: **browse, searc
 | Auto Resume | Auto-resume turns interrupted by transient errors (busy / rate limit / 5xx); never retries permanent errors blindly; controlled by /auto-resume | 0.1.1 | [cv-superding/zcode-auto-resume](https://github.com/cv-superding/zcode-auto-resume) |
 | Dragon Agents | Research subagents: repo maps, audits, CI triage, code review, claim verification, finance briefs | 1.7.5 | [VirInvictus/dragon-agents](https://github.com/VirInvictus/dragon-agents) |
 | Vibe Helper | From a one-sentence product idea to a development-ready package: brief, competitive research, user voice, requirements, tech framework | 0.5.0 | [3091485956-png/Vibe_helper](https://github.com/3091485956-png/Vibe_helper) |
+| [ReMynd](https://remyndai.com) | Desktop app that gives your computer local photographic memory for you and your AI agents; works with Claude Code, Codex, or any MCP agent on the free plan. | - | - |
 | WorkBuddy Connect | Connect ZCode to your own CodeBuddy / WorkBuddy credits: sign-in, account switching, account pool, daily automations, per-session credit accounting, model catalog, chat-bar badge (incl. QR add-account and cooldown failover) | 0.5.1 | built-in |
 
 ### Utilities
