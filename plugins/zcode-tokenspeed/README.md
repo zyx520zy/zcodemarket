@@ -1,7 +1,7 @@
 # zcode-tokenspeed · ZCode 客户端一站式原生增强套件
 
 <p align="left">
-  <a href="https://github.com/c80361619/zcode-toolkit/releases"><img src="https://img.shields.io/badge/version-0.6.24-blue.svg?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/c80361619/zcode-toolkit/releases"><img src="https://img.shields.io/badge/version-0.6.25-blue.svg?style=flat-square" alt="Version"></a>
   <img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/dependencies-0%20(std%20only)-success.svg?style=flat-square" alt="Dependencies">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square" alt="Platform">
@@ -154,6 +154,10 @@ run.cmd                        # Windows
 
 <details>
 <summary><b>📜 历史版本审计与故障排查记录</b></summary>
+
+#### 0.6.25（zcodemarket 本地修复：客户端升级后 TokenBank 挂件不再被看护重打）
+- **清单漏声明 `tokenbank_widget` 开关**：`plugin.json` 的 `userConfig` 只声明了 4 项（用量/TPS/拉取/润色），而 `sync.py` 的 `PATCHES` 有 5 项。`resolve_wanted()` 按「清单默认值 + 已保存开关」算期望状态，tokenbank 这个键两边都不在 → 看护永远收不到它。客户端升级后（如 4.2.0→4.2.1）其他 4 项自动重打，唯独 TokenBank 挂件悄悄消失。现在补上声明（默认开），升级场景下与其余 4 项一同自愈。
+- 仅清单与文档变化，补丁逻辑本身未动。
 
 #### 0.6.24（zcodemarket 本地修复：Windows 上「退出后写入」一次也没发生过）
 > 本版由 zcodemarket 市场在上游 0.6.23 基础上打的本地补丁，补丁内容本身与 0.6.23 相同，只改了看护的启动方式与几处读写卫生。
