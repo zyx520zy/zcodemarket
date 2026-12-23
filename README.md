@@ -64,7 +64,7 @@ A lightweight ZCode plugin marketplace built around three moves: **browse, searc
 
 | Plugin | Description | Version | Source |
 | --- | --- | --- | --- |
-| TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
+| TokenSpeed Toolkit | Desktop enhancement suite: live TPS status bar, prompt polish, usage charts; per-feature switches, reversible | 0.6.25 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify | Wallpaper backgrounds (static / video / Wallpaper Engine scenes rendered live without WE) + Material Design 3 dynamic color | 0.3.4 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 | Edge Bridge Keepalive | Keep Microsoft Edge running so the ZCode Browser Bridge extension stays connected: login autostart entry plus a turn-end re-check | 0.1.0 | built-in |
 
