@@ -93,6 +93,7 @@
 - **Aliyun Balance** `0.3.1` — 别名重命名后，不再于徽标中显示未保存的默认账号。
 - **ZCode Auto Resume** `0.1.1` — 新增 `/auto-resume` 别名与钩子心跳。
 - **ZCode TokenSpeed** `0.6.24` — TokenBank 401 视为已登出；新增 `--no-restart`；退出时看门狗改为在 ZCode 作业之外启动，避免随客户端退出被回收；注入 TokenBank 余额挂件。
+- **ZCode TokenSpeed** `0.6.25` — 插件清单补声明 `tokenbank_widget` 开关（默认开）：修复客户端升级后其余 4 项补丁被看护自动重打、唯独 TokenBank 挂件悄悄消失的问题。
 - **Auto Continue** — 移除目录形式的 hooks 键。
 - 全局 — 清理插件清单中冗余的 hooks 清单键。
 
