@@ -64,7 +64,7 @@
 
 | 插件 | 说明 | 版本 | 来源 |
 | --- | --- | --- | --- |
-| TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.24 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
+| TokenSpeed Toolkit（桌面增强套件） | TPS 实时状态栏、提示词润色、用量图表增强，可逐项开关、可还原 | 0.6.25 | [c80361619/zcode-toolkit](https://github.com/c80361619/zcode-toolkit) |
 | ZCode Beautify（壁纸美化） | 静态 / 视频 / Wallpaper Engine 场景壁纸（无需 WE 即可实时渲染），Material Design 3 动态取色 | 0.3.4 | [sorrowKnight123/zcode-beautify-for-wallpaper-engine](https://github.com/sorrowKnight123/zcode-beautify-for-wallpaper-engine) |
 | Edge Bridge Keepalive（浏览器桥常驻） | 让 Edge 常驻，ZCode 浏览器桥扩展始终连得上：登录自启动项 + 每轮对话结束后复查 | 0.1.0 | 内置 |
 
